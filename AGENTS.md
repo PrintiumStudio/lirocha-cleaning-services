@@ -1,0 +1,86 @@
+# AGENTS.md — Li Rocha Cleaning Services
+
+> CANONICAL PROJECT RULES — Version 1.0 — 2026-11-28  
+> Applies to ChatGPT, Codex, SentinelX, GitHub agents, developers and deployment automation.
+
+## 1. Mission and scope
+Maintain the official US-English website for Li Rocha Cleaning Services, serving southern New Hampshire.
+
+- Production domain: https://lirochacleaningservices.com (and www)
+- Host: Hostinger VPS, Ubuntu, Nginx, PHP-FPM 8.5 and Let's Encrypt (reported configuration; verify on server)
+- Web root: `/var/www/lirocha/`
+- Separate project: `/var/www/fernando/` — strictly out of scope
+- Quote API: `/var/www/lirocha/send-quote.php`
+- Private mail dependencies and credentials: `/opt/lirocha-mail/` — NEVER commit secret values
+- Business phone: (603) 406-3799
+- Business email: contato@lirochacleaningservices.com
+- Service areas: Manchester, Bedford, Goffstown, Hooksett, Auburn, Derry, Nashua and Salem, New Hampshire
+- Insurance: pending; do not advertise insured, bonded or licensed status without verification.
+
+These are reported details from prior deployment work, not a fresh audit of the live VPS. Verify before modifying.
+
+## 2. Canonical rules — NEVER BREAK
+1. **Keep production operating.** Never replace, delete, migrate or restart a functioning deployment without an approved, tested rollback plan.
+2. **Isolate projects.** Do not modify `/var/www/fernando/`, its Nginx site, its processes or any other projects sharing the VPS. Avoid broad destructive operations.
+3. **Preserve approved branding.** Retain the original Li Rocha logo, proportions and the approved green, deep navy and white visual identity unless the client explicitly approves a change.
+4. **Represent the business truthfully.** Never fabricate reviews, ratings, credentials, licenses, insurance, staff, results, pricing, guarantees, addresses or customer counts.
+5. **Protect secrets and personal data.** Never commit SMTP passwords, API tokens, private keys, server credentials, logs containing customer information, database dumps, or backup archives.
+6. **Least privilege.** Read-only investigation by default. Server changes, releases, third-party account actions and sending customer communications require explicit approval.
+7. **Protect TLS and infrastructure.** Preserve HTTPS, valid DNS, Certbot renewal and firewall/SSH protections. Run `nginx -t` before reloading Nginx. Never serve secret config files, source backups, `.git` or private directories.
+8. **Preserve the quote pipeline.** Keep form fields, API contract, SMTP handling and success/error feedback compatible. Test both frontend and backend together.
+9. **US English; accurate geography.** Customer-facing copy stays in natural American English. Do not silently add cities beyond the eight confirmed NH service areas.
+10. **No silent production releases.** Every release must be traceable, tested, reviewed and reversible; never claim it is live unless independently verified.
+
+## 3. Known implementation — verify on VPS
+- Responsive single-page HTML/CSS/JavaScript website with original `logo.jpg`, sections for services and service areas, and a quote form.
+- Client form fields previously reported: `name`, `phone`, `email`, `city`, `service`, `details`.
+- JavaScript maps `details` to backend `message` and POSTs to `/send-quote.php`.
+- PHP/PHPMailer sends via authenticated SMTP; secrets reside outside web root at `/opt/lirocha-mail/smtp.php`.
+- Nginx directs only the designated quote PHP endpoint to PHP-FPM; other PHP URLs should be inaccessible.
+- A basic Nginx per-IP rate limit was reportedly configured. It is NOT a complete anti-spam system.
+- The user reported a successful SMTP test and browser submission. No new audit of the live system has been performed here.
+
+## 4. Development and GitHub contract
+- Keep this repository **private** until explicitly approved otherwise.
+- `AGENTS.md` is the canonical set of working rules; `README.md` documents the system. Update both when architecture changes.
+- Use feature branches and pull requests rather than unreviewed direct pushes to `main` for application changes.
+- Require test evidence, security review, mobile/desktop checks, a diff summary and rollback instructions in each PR.
+- Keep application source in Git, but runtime secrets and client records only in properly secured infrastructure.
+- Respect `.gitignore`; before every commit check staged content for secrets, backups and customer data.
+- Never deploy automatically from GitHub without an explicitly approved, secured deployment process.
+
+## 5. Procedure before any change
+1. Read `AGENTS.md`, `README.md`, relevant source and last accepted changes.
+2. Define exact scope and touched paths; confirm requested user-facing behavior.
+3. Inspect actual state safely, without printing credentials.
+4. Verify restorable off-server backups for material changes.
+5. Develop in an isolated branch/staging environment when possible.
+6. Validate syntax, functionality, accessibility, responsive design and security. Check Nginx with `nginx -t` when applicable.
+7. Explain expected effect, test results and rollback plan; get explicit approval before production changes.
+8. Deploy only approved files, test live endpoints, then roll back immediately if degraded.
+
+## 6. Form and mail security
+- Validate all request data server-side; enforce HTTP method, size limits, length limits and allowed values.
+- Use PHPMailer with authenticated SMTP and TLS verification, with safe error messages and no user-controlled mail headers.
+- Add anti-bot defenses beyond rate limiting (honeypot, timing/CAPTCHA as appropriate), monitor abuse, and apply privacy minimization and retention practices.
+- Never report success to the visitor without successful backend acceptance.
+- Send customer acknowledgment only after successful intake, and avoid spoofed-address autoresponder abuse.
+- Keep SMTP credentials out of the web root, repository and logs.
+
+## 7. Planned roadmap — NOT automatically complete
+1. Customer confirmation email
+2. Stronger anti-spam protection
+3. Local SEO, verified structured data, sitemap and canonical URLs
+4. Search Console verification and sitemap submission
+5. Google Business Profile setup/verification
+6. Consent-conscious WhatsApp integration
+7. Genuine customer reviews (no fabricated testimonials)
+8. Secure quote dashboard: authentication, roles, audit and privacy
+9. Scheduling workflow with explicit confirmations
+10. Encrypted off-server backups with tested restore procedures
+
+## 8. Mandatory stop conditions
+Stop and get approval for production writes, destructive changes, firewall/DNS/SSL/SSH changes, credentials, billing, customer data processing, outgoing customer communications, third-party verification, or any action touching another project. If access is missing or current state is uncertain, say so; never improvise a success claim.
+
+## 9. Definition of done
+A completed change has verified behavior; no regression to the existing site, HTTPS or quote pipeline; security and privacy checks; mobile/desktop review; traceable PR or change log; a working rollback plan; and evidence of live verification if deployment was authorized.
