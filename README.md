@@ -45,6 +45,9 @@ A basic request-rate limit has reportedly been configured, but full anti-spam, p
 
 **Planned, not yet implemented or verified:** customer acknowledgment email, more advanced anti-spam, local SEO, Google Search Console, Google Business Profile, WhatsApp, authentic reviews, administrative quote dashboard, scheduling and encrypted off-site backups.
 
+## Owner approval and protected systems
+All implementations and alterations require explicit, prior, scope-specific owner approval, including code and staging changes. Production deployment requires separate approval. Critical or already configured and functioning components are frozen by default; prefer additive isolated work. Never alter a protected component without a separately authorized exact exception; never touch fernando. Follow the mandatory gate in AGENTS.md section 0. Roadmap entries do not constitute authorization.
+
 ## Development process
 Keep the repository private. Work in branches and pull requests; verify tests, responsive behavior, privacy and security before changes. Require human approval for production deployment. Do not commit passwords, SMTP credentials, customer data, `vendor/`, backups or private material.
 
