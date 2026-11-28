@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+**/smtp.php
+**/secrets/**
+**/private/**
+*.pem
+*.key
+*.log
+*.bak
+*.backup
+*backup-*
+vendor/
+node_modules/
+.DS_Store
