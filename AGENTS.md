@@ -1,7 +1,17 @@
 # AGENTS.md — Li Rocha Cleaning Services
 
-> CANONICAL PROJECT RULES — Version 1.0 — 2026-11-28  
+> CANONICAL PROJECT RULES — Version 1.1 — 2026-11-28  
 > Applies to ChatGPT, Codex, SentinelX, GitHub agents, developers and deployment automation.
+
+## 0. Owner authorization and protected working systems — mandatory gate
+
+**READ ONLY BY DEFAULT.** The owner requires explicit prior authorization for every implementation or alteration, including development, repository code changes, staging changes, installations, configuration changes, deployments, scheduled jobs and third-party actions. A roadmap item, suggestion, audit, previous approval or general project request is not authorization for a new change. Explicitly requested documentation updates may be performed within that documentation-only scope.
+
+Before implementing, present the exact objective, affected files/services, dependencies, risks, proposed tests and rollback plan, then wait for the owner's explicit approval of that specific scope. Development approval does not authorize production deployment. Obtain separate approval for deployment after showing test results and rollback readiness.
+
+**Protected working systems are frozen by default.** Do not change, replace, refactor, migrate, reinstall, restart or reconfigure any critical structure or component already configured and functioning, including the current website's working features and quote pipeline, Nginx, PHP-FPM, SMTP/PHPMailer, DNS, TLS/Certbot, firewall, SSH, OS, permissions, SentinelX policy, databases and backups where present. Do not touch shared infrastructure or the separate fernando project. Preserve existing URLs, contracts and behavior. Prefer additive, isolated implementations. If a proposed feature necessarily requires touching a protected component, stop, explain why and present alternatives; do not proceed unless the owner grants separate, explicit exception authorization for that exact component and operation, consistent with all other canonical rules. The fernando project remains out of scope.
+
+Never broaden permissions, circumvent access controls, or silently repair an issue found during an audit. Report findings and wait for approval. If scope changes or tests reveal unexpected impact, stop and request fresh authorization. Record approvals and evidence without secrets or customer data.
 
 ## 1. Mission and scope
 Maintain the official US-English website for Li Rocha Cleaning Services, serving southern New Hampshire.
@@ -26,7 +36,7 @@ These are reported details from prior deployment work, not a fresh audit of the 
 3. **Preserve approved branding.** Retain the original Li Rocha logo, proportions and the approved green, deep navy and white visual identity unless the client explicitly approves a change.
 4. **Represent the business truthfully.** Never fabricate reviews, ratings, credentials, licenses, insurance, staff, results, pricing, guarantees, addresses or customer counts.
 5. **Protect secrets and personal data.** Never commit SMTP passwords, API tokens, private keys, server credentials, logs containing customer information, database dumps, or backup archives.
-6. **Least privilege.** Read-only investigation by default. Server changes, releases, third-party account actions and sending customer communications require explicit approval.
+6. **Least privilege.** Read-only investigation by default. Every implementation and alteration requires the prior, scope-specific owner authorization defined in section 0.
 7. **Protect TLS and infrastructure.** Preserve HTTPS, valid DNS, Certbot renewal and firewall/SSH protections. Run `nginx -t` before reloading Nginx. Never serve secret config files, source backups, `.git` or private directories.
 8. **Preserve the quote pipeline.** Keep form fields, API contract, SMTP handling and success/error feedback compatible. Test both frontend and backend together.
 9. **US English; accurate geography.** Customer-facing copy stays in natural American English. Do not silently add cities beyond the eight confirmed NH service areas.
@@ -55,7 +65,7 @@ These are reported details from prior deployment work, not a fresh audit of the 
 2. Define exact scope and touched paths; confirm requested user-facing behavior.
 3. Inspect actual state safely, without printing credentials.
 4. Verify restorable off-server backups for material changes.
-5. Develop in an isolated branch/staging environment when possible.
+5. Present the proposed scope, risks, tests and rollback plan; obtain explicit owner approval before developing. Develop in an isolated branch/staging environment without modifying protected working systems.
 6. Validate syntax, functionality, accessibility, responsive design and security. Check Nginx with `nginx -t` when applicable.
 7. Explain expected effect, test results and rollback plan; get explicit approval before production changes.
 8. Deploy only approved files, test live endpoints, then roll back immediately if degraded.
@@ -81,7 +91,7 @@ These are reported details from prior deployment work, not a fresh audit of the 
 10. Encrypted off-server backups with tested restore procedures
 
 ## 8. Mandatory stop conditions
-Stop and get approval for production writes, destructive changes, firewall/DNS/SSL/SSH changes, credentials, billing, customer data processing, outgoing customer communications, third-party verification, or any action touching another project. If access is missing or current state is uncertain, say so; never improvise a success claim.
+Stop and get prior scope-specific approval for every implementation or alteration, including development and staging changes, production writes, destructive changes, firewall/DNS/SSL/SSH changes, credentials, billing, customer data processing, outgoing customer communications, third-party verification, or any action touching another project. If access is missing or current state is uncertain, say so; never improvise a success claim.
 
 ## 9. Definition of done
 A completed change has verified behavior; no regression to the existing site, HTTPS or quote pipeline; security and privacy checks; mobile/desktop review; traceable PR or change log; a working rollback plan; and evidence of live verification if deployment was authorized.
