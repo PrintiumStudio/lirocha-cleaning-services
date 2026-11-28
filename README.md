@@ -4,7 +4,7 @@
 **Company:** Li Rocha Cleaning Services  
 **Market:** Residential and commercial cleaning in southern New Hampshire, USA  
 **Phone:** (603) 406-3799  
-**Email:** contato@lirochacleaningservices.com
+**Email:** contact@lirochacleaningservices.com
 
 ## Project purpose
 A responsive, accessible, professional American-English website that describes the company’s cleaning services and receives requests for free quotes.
