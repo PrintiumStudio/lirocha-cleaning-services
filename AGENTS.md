@@ -13,7 +13,7 @@ Maintain the official US-English website for Li Rocha Cleaning Services, serving
 - Quote API: `/var/www/lirocha/send-quote.php`
 - Private mail dependencies and credentials: `/opt/lirocha-mail/` — NEVER commit secret values
 - Business phone: (603) 406-3799
-- Business email: contato@lirochacleaningservices.com
+- Business email: contact@lirochacleaningservices.com
 - Service areas: Manchester, Bedford, Goffstown, Hooksett, Auburn, Derry, Nashua and Salem, New Hampshire
 - Insurance: pending; do not advertise insured, bonded or licensed status without verification.
 
