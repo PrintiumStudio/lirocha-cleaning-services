@@ -1,0 +1,71 @@
+name: Frontend v3 isolated QA
+on:
+  push:
+    branches: [feature/frontend-v3]
+    paths: ['.github/workflows/frontend-v3-qa.yml']
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend-v3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Install from committed lockfile
+        run: npm ci --no-audit --no-fund
+      - name: Lockfile artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frontend-v3-lockfile
+          path: frontend-v3/package-lock.json
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Unit tests and production build
+        run: |
+          npm run test
+          npm run build
+      - name: Static SEO and build inventory
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync,readdirSync,statSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          const html=readFileSync('dist/index.html','utf8');
+          for(const s of ['lang="en"','<title>Li Rocha Cleaning Services','name="description"','rel="canonical"','https://lirochacleaningservices.com/','<h1>','data-styled','Manchester','Salem','/send-quote.php']) assert.ok(html.includes(s),'Missing '+s);
+          assert.equal((html.match(/<h1(?:>| )/g)||[]).length,1);
+          const files=readdirSync('dist',{recursive:true}).filter(p=>statSync('dist/'+p).isFile());
+          assert.ok(files.every(p=>!/(^|\/)(\.env|\.git|node_modules)(\/|$)|\.php$|\.map$/.test(p)),'Unexpected build output');
+          for(const p of files)console.log(p,statSync('dist/'+p).size);
+          NODE
+      - name: Install isolated Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser regression in four viewports
+        run: npm run test:e2e -- --reporter=line,html
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+      - name: Dependency security audit
+        if: always()
+        run: |
+          npm audit --json > npm-audit.json || true
+          npm audit --audit-level=high
+      - name: Test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: frontend-v3-qa-evidence
+          path: |
+            frontend-v3/dist/
+            frontend-v3/playwright-report/
+            frontend-v3/test-results/
+            frontend-v3/npm-audit.json
+          retention-days: 7
+          if-no-files-found: warn
