@@ -1,0 +1,92 @@
+<?php
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+
+final class QuoteHttpTest extends TestCase
+{
+    private const BASE = 'https://nginx';
+    private const MAIL = 'http://mailpit:8025/api/v1/messages';
+
+    /** @return array{int,string} */
+    private function http(string $url, ?array $data = null): array
+    {
+        $ch = curl_init($url);
+        if ($ch === false) { throw new RuntimeException('curl initialization failed'); }
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 25,
+            // Fixed container hostname and disposable self-signed TLS ONLY.
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => 0,
+            CURLOPT_FOLLOWLOCATION => false,
+        ]);
+        if ($data !== null) {
+            curl_setopt($ch, CURLOPT_POST, true);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));
+            curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/x-www-form-urlencoded']);
+        }
+        $body = curl_exec($ch);
+        self::assertIsString($body, curl_error($ch));
+        return [curl_getinfo($ch, CURLINFO_RESPONSE_CODE), $body];
+    }
+
+    private function mailbox(): array
+    {
+        [$code, $body] = $this->http(self::MAIL);
+        self::assertSame(200, $code);
+        $json = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        self::assertArrayHasKey('total', $json);
+        self::assertArrayHasKey('messages', $json);
+        return $json;
+    }
+
+    private function valid(): array
+    {
+        return [
+            'name'=>'QA Test', 'phone'=>'6035550100', 'email'=>'customer@example.invalid',
+            'city'=>'Manchester', 'service'=>'Deep Cleaning', 'message'=>'Isolated quote QA only',
+        ];
+    }
+
+    public function testActualEndpointAndMailpit(): void
+    {
+        $before = $this->mailbox()['total'];
+        [$code, $body] = $this->http(self::BASE.'/send-quote.php', $this->valid());
+        self::assertSame(200, $code);
+        self::assertTrue(json_decode($body, true, 512, JSON_THROW_ON_ERROR)['success']);
+        $mail = $this->mailbox();
+        self::assertSame($before + 1, $mail['total']);
+        self::assertSame('quotes@example.invalid', $mail['messages'][0]['To'][0]['Address']);
+
+        $invalid = [
+            ['email'=>'not-an-email'],
+            ['email'=>"customer@example.invalid\r"],
+            ['email'=>"\ncustomer@example.invalid"],
+            ['email'=>"customer@example.invalid\r\nBcc: injected@example.invalid"],
+            ['email'=>"customer@example.invalid\n"],
+            ['email'=>['customer@example.invalid']],
+            ['name'=>''],
+            ['phone'=>''],
+            ['city'=>''],
+            ['message'=>str_repeat('x', 17000)],
+        ];
+        foreach ($invalid as $patch) {
+            // Same 5/minute real Nginx limit as production, no forged client headers.
+            sleep(13);
+            [$code, $body] = $this->http(self::BASE.'/send-quote.php', array_replace($this->valid(), $patch));
+            if (isset($patch['message'])) {
+                self::assertSame(413, $code);
+            } else {
+                self::assertContains($code, [400, 422]);
+                self::assertFalse(json_decode($body, true, 512, JSON_THROW_ON_ERROR)['success']);
+            }
+            self::assertSame($before + 1, $this->mailbox()['total'], 'Invalid input caused mail delivery');
+        }
+        sleep(13);
+        [$code] = $this->http(self::BASE.'/send-quote.php');
+        self::assertSame(405, $code);
+        self::assertSame($before + 1, $this->mailbox()['total']);
+    }
+}
+

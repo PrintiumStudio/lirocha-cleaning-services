@@ -1,0 +1,2 @@
+# Production source import required
+This directory intentionally does NOT contain a mock send-quote.php. Import the exact owner-reviewed PHP source with no credentials, compare its hash with the production baseline, and preserve its public contract. Additional reviewed backend dependencies must be tracked and linted. A test-only SMTP configuration is required separately. The quality gate refuses to approve a release until the real source is available. Do not replace it with a dummy implementation to make CI green.

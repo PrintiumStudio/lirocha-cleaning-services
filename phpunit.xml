@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="/opt/lirocha-mail/vendor/autoload.php" colors="true" failOnWarning="true" failOnRisky="true" failOnSkipped="true" cacheResult="false">
+  <testsuites>
+    <testsuite name="quote-http"><directory>tests/integration</directory></testsuite>
+    <testsuite name="source-email-validation"><file>backend/tests/EmailBeforeMailerTest.php</file></testsuite>
+  </testsuites>
+</phpunit>
