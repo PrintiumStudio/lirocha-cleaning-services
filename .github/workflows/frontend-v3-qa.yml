@@ -24,6 +24,22 @@ jobs:
         run: |
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci --no-audit --no-fund
+      - name: Export public-registry lockfile for verified repository import
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const bytes=readFileSync('package-lock.json');
+          const lock=JSON.parse(bytes);
+          for(const [name,p] of Object.entries(lock.packages)) {
+            if(p.resolved && !p.resolved.startsWith('https://registry.npmjs.org/')) throw Error('Non-public registry '+name);
+          }
+          const b64=bytes.toString('base64');
+          console.log('LOCK_SHA256 '+createHash('sha256').update(bytes).digest('hex'));
+          console.log('LOCK_GIT_BLOB '+createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex'));
+          for(let i=0;i<b64.length;i+=3000)console.log('LOCK_CHUNK '+String(i/3000).padStart(4,'0')+' '+b64.slice(i,i+3000));
+          console.log('LOCK_END '+Math.ceil(b64.length/3000));
+          NODE
       - name: Lockfile artifact
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
