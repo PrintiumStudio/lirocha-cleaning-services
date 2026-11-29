@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class QuoteHttpTest extends TestCase
 {
@@ -49,7 +50,7 @@ final class QuoteHttpTest extends TestCase
         ];
     }
 
-    public function testActualEndpointAndMailpit(): void
+    public function testValidRequestReachesMailpit(): void
     {
         $before = $this->mailbox()['total'];
         [$code, $body] = $this->http(self::BASE.'/send-quote.php', $this->valid());
@@ -58,35 +59,45 @@ final class QuoteHttpTest extends TestCase
         $mail = $this->mailbox();
         self::assertSame($before + 1, $mail['total']);
         self::assertSame('quotes@example.invalid', $mail['messages'][0]['To'][0]['Address']);
+    }
 
-        $invalid = [
-            ['email'=>'not-an-email'],
-            ['email'=>"customer@example.invalid\r"],
-            ['email'=>"\ncustomer@example.invalid"],
-            ['email'=>"customer@example.invalid\r\nBcc: injected@example.invalid"],
-            ['email'=>"customer@example.invalid\n"],
-            ['email'=>['customer@example.invalid']],
-            ['name'=>''],
-            ['phone'=>''],
-            ['city'=>''],
-            ['message'=>str_repeat('x', 17000)],
-        ];
-        foreach ($invalid as $patch) {
-            // Same 5/minute real Nginx limit as production, no forged client headers.
-            sleep(13);
-            [$code, $body] = $this->http(self::BASE.'/send-quote.php', array_replace($this->valid(), $patch));
-            if (isset($patch['message'])) {
-                self::assertSame(413, $code);
-            } else {
-                self::assertContains($code, [400, 422]);
-                self::assertFalse(json_decode($body, true, 512, JSON_THROW_ON_ERROR)['success']);
-            }
-            self::assertSame($before + 1, $this->mailbox()['total'], 'Invalid input caused mail delivery');
-        }
+    public static function invalidCases(): iterable
+    {
+        yield 'invalid email' => [['email'=>'not-an-email']];
+        yield 'trailing CR' => [['email'=>"customer@example.invalid\r"]];
+        yield 'leading LF' => [['email'=>"\ncustomer@example.invalid"]];
+        yield 'embedded CRLF' => [['email'=>"customer@example.invalid\r\nBcc: injected@example.invalid"]];
+        yield 'trailing LF' => [['email'=>"customer@example.invalid\n"]];
+        yield 'array' => [['email'=>['customer@example.invalid']]];
+        yield 'missing name' => [['name'=>'']];
+        yield 'missing phone' => [['phone'=>'']];
+        yield 'missing city' => [['city'=>'']];
+        yield 'missing service' => [['service'=>'']];
+        yield 'oversize' => [['message'=>str_repeat('x',17000)]];
+    }
+
+    #[DataProvider('invalidCases')]
+    public function testInvalidRequestDoesNotSend(array $patch): void
+    {
+        // Preserve production-equivalent rate limit even across failed assertions.
         sleep(13);
-        [$code] = $this->http(self::BASE.'/send-quote.php');
-        self::assertSame(405, $code);
-        self::assertSame($before + 1, $this->mailbox()['total']);
+        $before = $this->mailbox()['total'];
+        [$code, $body] = $this->http(self::BASE.'/send-quote.php', array_replace($this->valid(), $patch));
+        self::assertSame($before, $this->mailbox()['total'], 'Invalid request caused mail delivery');
+        if (isset($patch['message'])) {
+            self::assertSame(413, $code);
+        } else {
+            self::assertContains($code, [400,422]);
+            self::assertFalse(json_decode($body,true,512,JSON_THROW_ON_ERROR)['success']);
+        }
+    }
+
+    public function testGetDoesNotSend(): void
+    {
+        sleep(13);
+        $before=$this->mailbox()['total'];
+        [$code]=$this->http(self::BASE.'/send-quote.php');
+        self::assertSame(405,$code);
+        self::assertSame($before,$this->mailbox()['total']);
     }
 }
-

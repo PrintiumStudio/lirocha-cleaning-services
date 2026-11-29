@@ -57,6 +57,18 @@ jobs:
         run: |
           docker compose cp php:/opt/lirocha-mail/composer.lock composer-lock.generated.json
           sha256sum composer-lock.generated.json
+          python3 - <<'PY'
+          import base64, hashlib, json, pathlib
+          p=pathlib.Path('composer-lock.generated.json').read_bytes()
+          lock=json.loads(p)
+          for pkg in lock['packages']+lock['packages-dev']:
+              assert pkg.get('dist',{}).get('url','').startswith('https://api.github.com/repos/'), 'Unexpected package source'
+          print('COMPOSER_LOCK_SHA256',hashlib.sha256(p).hexdigest())
+          print('COMPOSER_LOCK_BLOB',hashlib.sha1(b'blob '+str(len(p)).encode()+b'\x00'+p).hexdigest())
+          s=base64.b64encode(p).decode()
+          for i in range(0,len(s),3000): print('COMPOSER_LOCK_CHUNK',str(i//3000).zfill(4),s[i:i+3000])
+          print('COMPOSER_LOCK_END',(len(s)+2999)//3000)
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: composer-lock-review
@@ -80,19 +92,35 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Require reviewed actual backend, config, test and lock
-        run: bash scripts/require-backend.sh
+      - name: Require actual backend and tests for diagnostic execution
+        run: |
+          test -s backend/public/send-quote.php
+          test -s backend/config/smtp.test.php
+          test -s backend/tests/EmailBeforeMailerTest.php
       - run: docker compose up --build -d nginx php mailpit
       - name: Wait for isolated site and mail sink
+        id: ready
         run: |
           for i in {1..60}; do
             if curl -kfsS https://127.0.0.1:8443/ -o /dev/null && curl -fsS http://127.0.0.1:8025/api/v1/messages -o /dev/null; then exit 0; fi
             sleep 2
           done
           exit 1
-      - run: docker compose run --rm -T qa /opt/lirocha-mail/vendor/bin/phpstan analyse --configuration=phpstan.neon --no-progress
-      - run: docker compose run --rm -T qa /opt/lirocha-mail/vendor/bin/phpunit --configuration=phpunit.xml
-      - run: bash scripts/smtp-failure.sh
+      - name: PHPStan actual endpoint
+        if: always() && steps.ready.outcome == 'success'
+        run: docker compose run --rm -T qa /opt/lirocha-mail/vendor/bin/phpstan analyse --configuration=phpstan.neon --no-progress
+      - name: Raw email before PHPMailer (actual source, spy)
+        if: always() && steps.ready.outcome == 'success'
+        run: docker compose run --rm -T qa /opt/lirocha-mail/vendor/bin/phpunit --configuration=phpunit.xml --testsuite source-email-validation
+      - name: Actual HTTP endpoint and Mailpit
+        if: always() && steps.ready.outcome == 'success'
+        run: docker compose run --rm -T qa /opt/lirocha-mail/vendor/bin/phpunit --configuration=phpunit.xml --testsuite quote-http
+      - name: SMTP failure
+        if: always() && steps.ready.outcome == 'success'
+        run: bash scripts/smtp-failure.sh
+      - name: Require committed backend inputs and lock before passing
+        if: always()
+        run: bash scripts/require-backend.sh
       - if: always()
         run: docker compose down -v --remove-orphans
   quality-gate:
