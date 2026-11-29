@@ -1,0 +1,46 @@
+name: Three runtime lock preparation
+on:
+  push:
+    branches: [feature/three-runtime-r187]
+    paths: ['three-runtime/package.json', '.github/workflows/three-runtime-lock.yml']
+permissions:
+  contents: read
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: three-runtime
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify stable versions and generate review lock
+        run: |
+          test "$(npm view three dist-tags.latest)" = 0.187.0
+          test "$(npm view @types/three dist-tags.latest)" = 0.187.0
+          npm install --package-lock-only --ignore-scripts --no-fund
+          npm ci --ignore-scripts --no-fund
+          npm audit --audit-level=high
+          node --input-type=module -e 'import { REVISION } from "three"; if (REVISION !== "187") process.exit(1); console.log("THREE REVISION",REVISION)'
+          python3 - <<'PY'
+          import base64, hashlib, json, pathlib
+          p=pathlib.Path('package-lock.json').read_bytes()
+          lock=json.loads(p)
+          for k,v in lock['packages'].items():
+              if k: assert v.get('resolved','').startswith('https://registry.npmjs.org/') and v.get('integrity','').startswith('sha512-'), k
+          print('THREE_LOCK_SHA256',hashlib.sha256(p).hexdigest())
+          print('THREE_LOCK_BLOB',hashlib.sha1(b'blob '+str(len(p)).encode()+b'\x00'+p).hexdigest())
+          s=base64.b64encode(p).decode()
+          for i in range(0,len(s),3000): print('THREE_LOCK_CHUNK',str(i//3000).zfill(4),s[i:i+3000])
+          print('THREE_LOCK_END',(len(s)+2999)//3000)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: three-runtime-lock-review
+          path: three-runtime/package-lock.json
+          retention-days: 7
