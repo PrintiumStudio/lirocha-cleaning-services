@@ -2,13 +2,13 @@ name: Stage 1 read-only visual baseline
 on:
   push:
     branches: [audit/stage1-browser-evidence]
-    paths: ['.github/workflows/stage1-baseline-audit.yml','docs/audit/capture-baseline.mjs']
+    paths: ['.github/workflows/stage1-baseline-audit.yml','docs/audit/capture-baseline.mjs','docs/audit/cross-browser.mjs']
 permissions:
   contents: read
 jobs:
   evidence:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -17,9 +17,30 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --prefix frontend-v3 --no-audit --no-fund
-      - run: cd frontend-v3 && npx playwright install --with-deps chromium
+      - run: cd frontend-v3 && npx playwright install --with-deps chromium firefox webkit
       - name: Capture live public page (GET only, no forms)
         run: node docs/audit/capture-baseline.mjs
+      - name: Cross-browser baseline, mocked quote only
+        run: |
+          npm run build --prefix frontend-v3
+          npm run preview --prefix frontend-v3 -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/lr-audit-preview.log 2>&1 &
+          for i in {1..30}; do if curl -fsS http://127.0.0.1:4173/ -o /dev/null; then break; fi; sleep 1; done
+          node docs/audit/cross-browser.mjs
+      - name: Fresh isolated Lighthouse baseline (record scores, not new gate)
+        run: |
+          cd frontend-v3
+          npx --yes @lhci/cli@0.15.1 collect --url=http://127.0.0.1:4173/ --numberOfRuns=3 --settings.chromeFlags=--no-sandbox
+          python3 - <<'PY'
+          import json,pathlib
+          rows=[]
+          for p in sorted(pathlib.Path('.lighthouseci').glob('lhr-*.json')):
+              d=json.loads(p.read_text())
+              row={'categories':{k:round(v['score']*100) for k,v in d['categories'].items()},'metrics':{k:d['audits'][k].get('numericValue') for k in ['largest-contentful-paint','cumulative-layout-shift','total-blocking-time']}}
+              rows.append(row)
+          assert len(rows)==3,rows
+          print('LIGHTHOUSE_BASELINE',json.dumps(rows))
+          pathlib.Path('../audit-evidence/lighthouse.json').write_text(json.dumps(rows,indent=2))
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
