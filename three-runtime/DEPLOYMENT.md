@@ -8,11 +8,11 @@ needed. The current site does not import it until a separately reviewed feature
 uses a dynamic import. Three.js and @types/three are pinned in the separate
 runtime lock; Vite comes from the already locked frontend toolchain.
 Use `createRenderer(canvas)` and implement a 2D fallback if it returns null.
-Use `createGLTFLoader()` for local GLTF/Draco; dispose on teardown. No external
+Use `await createGLTFLoader()` for local GLTF/Draco and `await loadOrbitControls()` for orbit controls; dispose on teardown. Named WebGL exports replace the all-inclusive namespace. Both optional imports load only on demand. No external
 model URLs. Future assets require individual license review and size limits.
 
 ## Homologation
-Run the required Quality Gate, standalone runtime bundle, TypeScript API probe,
+Run the required Quality Gate, standalone tree-shaken runtime and lazy chunks (combined uncompressed JS maximum remains 2,500,000 bytes, excluding the separately fetched decoder binaries), TypeScript API probe,
 Nginx same-origin static smoke test, Chromium WebGL pixel readback, GLTF parse,
 WASM validation, no external request check and package allowlist/hash tests.
 Draco compressed model decoding and physical mobile GPU coverage are not
@@ -25,7 +25,7 @@ independently checked SHA-256 and the separately reviewed installer. Root owner
 must confirm exact target and no pre-existing r187, independently verify offsite
 backup/restore readiness and authorize release. Upload archive outside web root.
 Verify archive SHA-256, allowlist, no duplicate names/symlinks, manifest and
-every file hash. Extract into a root-owned private temporary directory outside
+every file hash, including hash-named chunks in the fixed chunks/ directory. Extract into a root-owned private temporary directory outside
 public web root on the same filesystem, then atomic rename into new
 `/var/www/lirocha/assets/three/r187`; fail if destination exists.
 Files 0644 and directories 0755; no chmod/chown of existing assets or directories.

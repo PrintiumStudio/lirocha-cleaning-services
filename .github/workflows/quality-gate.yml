@@ -145,6 +145,7 @@ jobs:
           path: |
             three-runtime/out/lirocha-three-r187.zip
             three-runtime/out/SHA256SUMS
+            three-runtime/install-release.py
           retention-days: 14
       - if: always()
         run: docker rm -f lirocha-three-qa || true

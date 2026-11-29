@@ -1,5 +1,5 @@
 import { build } from '../frontend-v3/node_modules/vite/dist/node/index.js';
-import { readFile, mkdir, copyFile, rm, stat } from 'node:fs/promises';
+import { readFile, mkdir, copyFile, rm, readdir, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { REVISION } from 'three';
@@ -10,8 +10,7 @@ if (pkg.version !== '0.187.0' || REVISION !== '187') throw Error('Unexpected Thr
 await rm(resolve(root,'out'),{recursive:true,force:true});
 await build({root,configFile:false,publicDir:false,build:{
   outDir:out,emptyOutDir:true,sourcemap:false,minify:'esbuild',
-  lib:{entry:resolve(root,'src/runtime.js'),formats:['es'],fileName:()=> 'runtime.js'},
-  rollupOptions:{output:{inlineDynamicImports:true}}
+  rollupOptions:{input:resolve(root,'src/runtime.js'),preserveEntrySignatures:'strict',output:{format:'es',entryFileNames:'runtime.js',chunkFileNames:'chunks/[name]-[hash].js'}}
 }});
 await mkdir(resolve(out,'draco'),{recursive:true});
 await copyFile(resolve(root,'node_modules/three/LICENSE'),resolve(out,'THREE-LICENSE.txt'));
@@ -20,6 +19,12 @@ for (const name of ['draco_decoder.js','draco_decoder.wasm','draco_wasm_wrapper.
 }
 // Google Draco's Apache-2.0 license, from the CI runner's standard license text.
 await copyFile('/usr/share/common-licenses/Apache-2.0',resolve(out,'draco/APACHE-2.0.txt'));
-const bundle=await stat(resolve(out,'runtime.js'));
-if(bundle.size>2500000)throw Error('Runtime exceeds 2.5 MB uncompressed budget');
-console.log('THREE RUNTIME BYTES',bundle.size);
+const files = ['runtime.js',...(await readdir(resolve(out,'chunks'))).map(n=>'chunks/'+n)];
+let total=0;
+for(const name of files){
+  const size=(await stat(resolve(out,name))).size;
+  total+=size;
+  console.log('THREE JS BYTES', name, size);
+}
+if(total>2500000)throw Error('All runtime JS including lazy modules exceeds original 2.5 MB uncompressed budget');
+console.log('THREE TOTAL JS BYTES',total);

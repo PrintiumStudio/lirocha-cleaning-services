@@ -4,6 +4,12 @@ import argparse, ctypes, hashlib, os, pathlib, re, shutil, stat, tempfile, zipfi
 
 FILES = {"runtime.js", "THREE-LICENSE.txt", "draco/draco_decoder.js",
          "draco/draco_decoder.wasm", "draco/draco_wasm_wrapper.js", "draco/APACHE-2.0.txt"}
+def valid_members(names):
+    chunks={n for n in names if re.fullmatch(r"chunks/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.js",n)}
+    if not 2 <= len(chunks) <= 12 or names != FILES | chunks | {"SHA256SUMS"}:
+        raise ValueError("Unexpected archive members")
+    return FILES | chunks
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -14,12 +20,16 @@ def inspect(archive, expected):
         raise ValueError("Archive hash or size mismatch")
     with zipfile.ZipFile(archive) as z:
         info=z.infolist()
-        if len(info)!=len(FILES)+1 or {i.filename for i in info}!=FILES|{"SHA256SUMS"}:
-            raise ValueError("Unexpected archive members")
+        names={i.filename for i in info}
+        if len(info)!=len(names):
+            raise ValueError("Duplicate archive members")
+        files=valid_members(names)
         if any(i.file_size>5_000_000 or stat.S_IFMT(i.external_attr>>16)!=stat.S_IFREG for i in info):
             raise ValueError("Unexpected member type or size")
-        data={n:z.read(n) for n in FILES}
-        manifest="".join(f"{digest(data[n])}  {n}\n" for n in sorted(FILES)).encode()
+        data={n:z.read(n) for n in files}
+        if sum(len(v) for n,v in data.items() if n=="runtime.js" or n.startswith("chunks/"))>2_500_000:
+            raise ValueError("Runtime JS exceeds reviewed budget")
+        manifest="".join(f"{digest(data[n])}  {n}\n" for n in sorted(files)).encode()
         if z.read("SHA256SUMS")!=manifest:
             raise ValueError("Manifest mismatch")
         return data
@@ -53,12 +63,14 @@ def install(root,data,live):
         candidate=pathlib.Path(temp)/"r187"
         candidate.mkdir(mode=0o755)
         (candidate/"draco").mkdir(mode=0o755)
+        (candidate/"chunks").mkdir(mode=0o755)
         for name,data_bytes in data.items():
             p=candidate/name
             p.write_bytes(data_bytes)
             p.chmod(0o644)
         candidate.chmod(0o755)
         (candidate/"draco").chmod(0o755)
+        (candidate/"chunks").chmod(0o755)
         if candidate.stat().st_dev!=versions.stat().st_dev:
             raise ValueError("No same-filesystem atomic install possible")
         rename_noreplace(candidate,target)
@@ -66,14 +78,14 @@ def install(root,data,live):
 
 def rollback(root,data,live):
     versions=root/"assets/three"
-    for p in (root.parent,root,root/"assets",versions,versions/"r187",versions/"r187/draco"):
+    for p in (root.parent,root,root/"assets",versions,versions/"r187",versions/"r187/draco",versions/"r187/chunks"):
         safe_dir(p,live)
     target=versions/"r187"
     for p in target.rglob("*"):
         if p.is_symlink(): raise ValueError("Unexpected symlink; stop")
     names={str(p.relative_to(target)) for p in target.rglob("*") if p.is_file()}
     dirs={str(p.relative_to(target)) for p in target.rglob("*") if p.is_dir()}
-    if names!=FILES or dirs!={"draco"} or any((target/n).read_bytes()!=v for n,v in data.items()):
+    if names!=set(data) or dirs!={"draco","chunks"} or any((target/n).read_bytes()!=v for n,v in data.items()):
         raise ValueError("Version differs from reviewed archive; stop")
     # Preserve exact version for recovery outside web root; do not delete any other asset.
     quarantine=pathlib.Path(tempfile.mkdtemp(prefix=".lirocha-three-rollback-",dir=root.parent))

@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Package only the immutable public asset allowlist. No server writes."""
-import hashlib, pathlib, zipfile
+import hashlib, pathlib, re, zipfile
 root=pathlib.Path(__file__).resolve().parent/"out/public/assets/three/r187"
 files=["runtime.js","THREE-LICENSE.txt","draco/draco_decoder.js","draco/draco_decoder.wasm","draco/draco_wasm_wrapper.js","draco/APACHE-2.0.txt"]
 actual=sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
+chunks=[n for n in actual if re.fullmatch(r"chunks/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8}\.js",n)]
+assert 2 <= len(chunks) <= 12, chunks
+files+=chunks
 assert actual==sorted(files),actual
+assert sum((root/n).stat().st_size for n in ["runtime.js",*chunks])<=2_500_000
+
 assert all(not p.is_symlink() for p in root.rglob("*"))
 manifest="".join(f"{hashlib.sha256((root/n).read_bytes()).hexdigest()}  {n}\n" for n in sorted(files))
 out=root.parents[3]
