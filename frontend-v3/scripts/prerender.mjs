@@ -1,0 +1,10 @@
+import {readFile,writeFile} from 'node:fs/promises';
+import {render} from '../.ssr/entry-server.js';
+const path=new URL('../dist/index.html',import.meta.url);
+const template=await readFile(path,'utf8');
+const root='<div id="root"></div>';
+if(!template.includes(root)||!template.includes('</head>'))throw new Error('Invalid build template');
+const {html,styles}=render();
+if(!html.includes('A cleaner home.')||!styles.includes('data-styled'))throw new Error('Prerender failed');
+const output=template.replace(root,()=>'<div id="root">'+html+'</div>').replace('</head>',()=>styles+'</head>');
+await writeFile(path,output);

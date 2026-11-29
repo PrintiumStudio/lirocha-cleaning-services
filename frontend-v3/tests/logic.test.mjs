@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {wrapSlide,canRotate,quotePayload,requestQuote,ROTATION_MS} from '../src/logic.ts';
+const state={ready:true,playing:true,hovering:false,focused:false,hidden:false};
+test('carousel wraps both directions',()=>{assert.equal(wrapSlide(-1,2),1);assert.equal(wrapSlide(2,2),0);assert.equal(ROTATION_MS,6000)});
+test('carousel waits for hydration and pauses on hover/focus/hidden/manual',()=>{assert.equal(canRotate(state),true);for(const patch of [{ready:false},{playing:false},{hovering:true},{focused:true},{hidden:true}])assert.equal(canRotate({...state,...patch}),false)});
+const data=new FormData();for(const [k,v] of Object.entries({name:' Test ',phone:'5550100',email:'test@example.invalid',city:'Manchester',service:'Deep Cleaning',details:' Mock only '}))data.set(k,v);
+test('quote payload keeps existing keys and trims values',()=>assert.deepEqual(Object.fromEntries(quotePayload(data)),{name:'Test',phone:'5550100',email:'test@example.invalid',city:'Manchester',service:'Deep Cleaning',message:'Mock only'}));
+test('quote posts to existing endpoint',async()=>{let call;await requestQuote(data,async(url,options)=>{call={url,options};return new Response('{"success":true}',{status:200})});assert.equal(call.url,'/send-quote.php');assert.equal(call.options.method,'POST');assert.equal(call.options.body.get('message'),'Mock only')});
+test('quote rejects error, invalid response or failed transport',async()=>{for(const send of [async()=>new Response('{"success":false}',{status:200}),async()=>new Response('{"success":true}',{status:500}),async()=>new Response('not json'),async()=>{throw Error('network')}])await assert.rejects(requestQuote(data,send))});
