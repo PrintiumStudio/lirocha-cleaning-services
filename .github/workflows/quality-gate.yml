@@ -112,8 +112,12 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPO: ${{ github.repository }}
         run: |
-          test "$FRONTEND" = success && test "$INFRA" = success && test "$SECRETS" = success && test "$BACKEND" = success
+          for result in "$FRONTEND" "$INFRA" "$SECRETS" "$BACKEND"; do
+            if [ "$result" != success ]; then echo "Quality Gate blocked: $result"; exit 1; fi
+          done
           if [ "$EVENT" = pull_request ] && [ "$BASE" = main ]; then
-            test "$HEAD" = staging && test "$HEAD_REPO" = "$REPO"
+            if [ "$HEAD" != staging ] || [ "$HEAD_REPO" != "$REPO" ]; then
+              echo "Promotion to main requires the same-repository staging branch"; exit 1
+            fi
           fi
           echo 'All quality checks passed. This workflow never deploys.'
