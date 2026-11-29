@@ -6,7 +6,7 @@ runs in the visitor's browser. No persistent Node service, CDN, Nginx/PHP restar
 configuration change, new permissions, controller change, or frontend rewrite is
 needed. The current site does not import it until a separately reviewed feature
 uses a dynamic import. Three.js and @types/three are pinned in the separate
-runtime lock; Vite comes from the already locked frontend toolchain.
+runtime lock; The runtime build uses the existing Vite toolchain's locked esbuild 0.28.2 directly, avoiding duplicate auto-emitted Draco assets. The existing Vite frontend remains unchanged.
 Use `createRenderer(canvas)` and implement a 2D fallback if it returns null.
 Use `await createGLTFLoader()` for local GLTF/Draco and `await loadOrbitControls()` for orbit controls; dispose on teardown. Named WebGL exports replace the all-inclusive namespace. Both optional imports load only on demand. No external
 model URLs. Future assets require individual license review and size limits.

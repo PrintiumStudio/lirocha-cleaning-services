@@ -1,4 +1,4 @@
-import { build } from '../frontend-v3/node_modules/vite/dist/node/index.js';
+import { build, version } from '../frontend-v3/node_modules/esbuild/lib/main.js';
 import { readFile, mkdir, copyFile, rm, readdir, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -8,10 +8,14 @@ const out = resolve(root,'out/public/assets/three/r187');
 const pkg = JSON.parse(await readFile(resolve(root,'node_modules/three/package.json'),'utf8'));
 if (pkg.version !== '0.187.0' || REVISION !== '187') throw Error('Unexpected Three revision');
 await rm(resolve(root,'out'),{recursive:true,force:true});
-await build({root,configFile:false,publicDir:false,build:{
-  outDir:out,emptyOutDir:true,sourcemap:false,minify:'esbuild',
-  rollupOptions:{input:resolve(root,'src/runtime.js'),preserveEntrySignatures:'strict',output:{format:'es',entryFileNames:'runtime.js',chunkFileNames:'chunks/[name]-[hash].js'}}
-}});
+// Use the existing locked Vite toolchain's esbuild directly: no asset URL
+// rewrite that would duplicate Draco's packaged binaries.
+if(version!=='0.28.2')throw Error('Unexpected locked esbuild version');
+await build({absWorkingDir:root,entryPoints:{runtime:resolve(root,'src/runtime.js')},
+  outdir:out,bundle:true,format:'esm',splitting:true,treeShaking:true,
+  minify:true,sourcemap:false,target:'es2022',platform:'browser',
+  entryNames:'[name]',chunkNames:'chunks/[name]-[hash]',legalComments:'inline'});
+
 await mkdir(resolve(out,'draco'),{recursive:true});
 await copyFile(resolve(root,'node_modules/three/LICENSE'),resolve(out,'THREE-LICENSE.txt'));
 for (const name of ['draco_decoder.js','draco_decoder.wasm','draco_wasm_wrapper.js']) {
