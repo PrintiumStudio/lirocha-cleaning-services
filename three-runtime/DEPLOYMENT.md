@@ -1,0 +1,40 @@
+# Permanent Three.js runtime — release preparation only
+
+The approved runtime is an additive, immutable static module at
+`/assets/three/r187/runtime.js`. Nginx serves it from the same origin; rendering
+runs in the visitor's browser. No persistent Node service, CDN, Nginx/PHP restart,
+configuration change, new permissions, controller change, or frontend rewrite is
+needed. The current site does not import it until a separately reviewed feature
+uses a dynamic import. Three.js and @types/three are pinned in the separate
+runtime lock; Vite comes from the already locked frontend toolchain.
+Use `createRenderer(canvas)` and implement a 2D fallback if it returns null.
+Use `createGLTFLoader()` for local GLTF/Draco; dispose on teardown. No external
+model URLs. Future assets require individual license review and size limits.
+
+## Homologation
+Run the required Quality Gate, standalone runtime bundle, TypeScript API probe,
+Nginx same-origin static smoke test, Chromium WebGL pixel readback, GLTF parse,
+WASM validation, no external request check and package allowlist/hash tests.
+Draco compressed model decoding and physical mobile GPU coverage are not
+established by these smoke tests; the estimator must test those as applicable.
+The visual reference belongs to the later estimator, not this runtime.
+
+## Deployment proposal (NOT authorized to execute)
+Use only a green, reviewed immutable CI archive `lirocha-three-r187.zip`, its
+independently checked SHA-256 and the separately reviewed installer. Root owner
+must confirm exact target and no pre-existing r187, independently verify offsite
+backup/restore readiness and authorize release. Upload archive outside web root.
+Verify archive SHA-256, allowlist, no duplicate names/symlinks, manifest and
+every file hash. Extract into a root-owned private temporary directory outside
+public web root on the same filesystem, then atomic rename into new
+`/var/www/lirocha/assets/three/r187`; fail if destination exists.
+Files 0644 and directories 0755; no chmod/chown of existing assets or directories.
+Do not use the current frontend controller (it is pinned to v3). No sudo grants.
+Validate MIME types (JS and WASM), HTTP 200 and SHA-256 for all public assets,
+verify homepage/controller hashes unchanged, then perform safe browser smoke test.
+No live mail tests. If validation fails, remove only the newly installed version
+after confirming its exact manifest; keep release archive and evidence outside
+web root. Never delete the existing site's assets directory. Future upgrades
+use a new versioned directory and separately approved switch/rollback.
+
+No production writes, installations or deployments have been performed.
