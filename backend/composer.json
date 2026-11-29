@@ -1,0 +1,17 @@
+{
+  "name": "lirocha/quote-quality-gate",
+  "description": "Isolated PHP QA tooling; not a production deployment",
+  "type": "project",
+  "require": {
+    "php": "~8.5.0",
+    "phpmailer/phpmailer": "7.2.0"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^12.5",
+    "phpstan/phpstan": "^2.1"
+  },
+  "config": {
+    "allow-plugins": false,
+    "sort-packages": true
+  }
+}

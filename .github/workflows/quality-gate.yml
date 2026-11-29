@@ -1,0 +1,132 @@
+name: Quality Gate
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: quality-gate-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend-v3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test && npm run build
+      - run: python3 ../scripts/check-release.py dist
+      - run: npm audit --audit-level=high
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -- --reporter=line
+      - name: Lighthouse thresholds (local preview)
+        run: npx --yes @lhci/cli@0.15.1 autorun --config=lighthouserc.cjs
+  infrastructure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: docker compose up --build -d nginx php mailpit
+      - name: Wait for local TLS
+        run: |
+          for i in {1..60}; do
+            if curl -kfsS https://127.0.0.1:8443/ -o /dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - run: bash scripts/security-http.sh
+      - run: bash scripts/rate-limit.sh
+      - name: Lint all versioned PHP
+        run: |
+          set -o pipefail
+          git ls-files -z -- '*.php' | docker compose run --rm -T --no-deps qa xargs -0 -r -n1 php -l
+      - name: Composer dependency audit
+        run: docker compose run --rm -T --no-deps qa composer --working-dir=/opt/lirocha-mail audit --no-interaction
+      - name: Verify immutable Composer lock
+        run: |
+          docker compose cp php:/opt/lirocha-mail/composer.lock composer-lock.installed.json
+          cmp backend/composer.lock composer-lock.installed.json
+          sha256sum backend/composer.lock
+      - if: always()
+        run: docker compose down -v --remove-orphans
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Redacted current-tree secret scan
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 dir /repo --redact --no-banner --exit-code 1
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Require actual backend, tests and committed lock
+        run: bash scripts/require-backend.sh
+      - run: docker compose up --build -d nginx php mailpit
+      - name: Wait for isolated site and mail sink
+        id: ready
+        run: |
+          for i in {1..60}; do
+            if curl -kfsS https://127.0.0.1:8443/ -o /dev/null && curl -fsS http://127.0.0.1:8025/api/v1/messages -o /dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: PHPStan actual endpoint
+        if: always() && steps.ready.outcome == 'success'
+        run: docker compose run --rm -T qa /opt/lirocha-mail/vendor/bin/phpstan analyse --configuration=phpstan.neon --no-progress
+      - name: Raw email before PHPMailer (actual source, spy)
+        if: always() && steps.ready.outcome == 'success'
+        run: docker compose run --rm -T qa /opt/lirocha-mail/vendor/bin/phpunit --configuration=phpunit.xml --testsuite source-email-validation
+      - name: Actual HTTP endpoint and Mailpit
+        if: always() && steps.ready.outcome == 'success'
+        run: docker compose run --rm -T qa /opt/lirocha-mail/vendor/bin/phpunit --configuration=phpunit.xml --testsuite quote-http
+      - name: SMTP failure
+        if: always() && steps.ready.outcome == 'success'
+        run: bash scripts/smtp-failure.sh
+      - name: Require committed backend inputs and lock before passing
+        if: always()
+        run: bash scripts/require-backend.sh
+      - if: always()
+        run: docker compose down -v --remove-orphans
+  quality-gate:
+    if: always()
+    needs: [frontend, infrastructure, secrets, backend]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce all checks and promotion path
+        env:
+          FRONTEND: ${{ needs.frontend.result }}
+          INFRA: ${{ needs.infrastructure.result }}
+          SECRETS: ${{ needs.secrets.result }}
+          BACKEND: ${{ needs.backend.result }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          for result in "$FRONTEND" "$INFRA" "$SECRETS" "$BACKEND"; do
+            if [ "$result" != success ]; then echo "Quality Gate blocked: $result"; exit 1; fi
+          done
+          if [ "$EVENT" = pull_request ] && [ "$BASE" = main ]; then
+            if [ "$HEAD" != staging ] || [ "$HEAD_REPO" != "$REPO" ]; then
+              echo "Promotion to main requires the same-repository staging branch"; exit 1
+            fi
+          fi
+          echo 'All quality checks passed. This workflow never deploys.'

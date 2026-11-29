@@ -1,0 +1,14 @@
+**
+!frontend-v3/
+!frontend-v3/**
+!docker/
+!docker/**
+!backend/
+!backend/composer.json
+!backend/composer.lock
+frontend-v3/node_modules
+frontend-v3/dist
+frontend-v3/.ssr
+frontend-v3/.env*
+frontend-v3/**/.env*
+frontend-v3/**/*.bak

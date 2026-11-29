@@ -1,0 +1,2 @@
+## Isolated SMTP configuration
+smtp.test.php uses the actual backend configuration keys, exclusively dummy addresses and local Mailpit:1025. The unchanged endpoint requires SMTPAuth=true, so Mailpit accepts dummy authentication over its local private network. Never use this configuration in production. No SMTP host port published; no relay/forward configuration. Do not copy the real /opt/lirocha-mail/smtp.php.
