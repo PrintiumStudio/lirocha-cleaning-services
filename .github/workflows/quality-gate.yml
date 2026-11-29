@@ -121,6 +121,8 @@ jobs:
         run: node frontend-v3/node_modules/typescript/bin/tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution Bundler three-runtime/tests/types.ts
       - run: node three-runtime/build.mjs
       - run: python3 three-runtime/package-release.py
+      - name: Verify installer and rollback in disposable sandbox
+        run: bash three-runtime/tests/installer.sh
       - name: Start disposable Nginx runtime host
         run: |
           cp -a three-runtime/out/public three-runtime/out/qa

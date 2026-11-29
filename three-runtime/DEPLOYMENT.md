@@ -38,3 +38,9 @@ web root. Never delete the existing site's assets directory. Future upgrades
 use a new versioned directory and separately approved switch/rollback.
 
 No production writes, installations or deployments have been performed.
+
+## Exact reviewed installer commands (for owner after separate approval)
+`python3 install-release.py verify /private/path/lirocha-three-r187.zip <reviewed-archive-sha256>`
+`python3 install-release.py install /private/path/lirocha-three-r187.zip <reviewed-archive-sha256> --live`
+`python3 install-release.py rollback /private/path/lirocha-three-r187.zip <reviewed-archive-sha256> --live`
+CI exercises only `--sandbox-root` under a fresh /tmp directory, including duplicate-install refusal, wrong-hash rejection and rollback that preserves the old site. The installer requires Linux atomic no-replace rename, existing safe web root/assets parent, root-only ownership for live directories and same filesystem; fails closed otherwise. Live rollback quarantines only the exact version outside web root, without changing any previous files. Verify the separately reviewed installer hash before using it and keep both files off the web root. Production install commands are NOT approved yet.
