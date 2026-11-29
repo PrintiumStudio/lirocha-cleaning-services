@@ -95,3 +95,6 @@ Stop and get prior scope-specific approval for every implementation or alteratio
 
 ## 9. Definition of done
 A completed change has verified behavior; no regression to the existing site, HTTPS or quote pipeline; security and privacy checks; mobile/desktop review; traceable PR or change log; a working rollback plan; and evidence of live verification if deployment was authorized.
+
+## 10. Frontend migration boundary
+Owner-approved isolated frontend v3 development uses React, TypeScript, Tailwind CSS, Styled Components and Vite under frontend-v3/ in feature/frontend-v3. This does not supersede sections 0–9 or authorize deployment. Production remains v2.0 until a separately approved release; preserve PHP/SMTP, Nginx, current URLs, branding, controller and permissions. Build offline from production in a separate environment; release requires reproducible lockfile, full tests and approved rollback. See PROJECT_MEMORY.md and draft PR #3 for current verification status.
