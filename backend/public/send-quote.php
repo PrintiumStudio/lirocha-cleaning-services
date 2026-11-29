@@ -22,7 +22,13 @@ function field($name, $limit) {
 
 $name = field('name', 120);
 $phone = field('phone', 40);
-$email = field('email', 254);
+// Inspect the complete raw value before trim() or substr() can remove CR/LF.
+$rawEmail = $_POST['email'] ?? '';
+$email = is_string($rawEmail) &&
+    !str_contains($rawEmail, "\r") &&
+    !str_contains($rawEmail, "\n")
+    ? field('email', 254)
+    : '';
 $city = field('city', 80);
 $service = field('service', 120);
 $message = field('message', 3000);

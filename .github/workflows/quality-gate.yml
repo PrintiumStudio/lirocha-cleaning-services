@@ -53,27 +53,11 @@ jobs:
           git ls-files -z -- '*.php' | docker compose run --rm -T --no-deps qa xargs -0 -r -n1 php -l
       - name: Composer dependency audit
         run: docker compose run --rm -T --no-deps qa composer --working-dir=/opt/lirocha-mail audit --no-interaction
-      - name: Export provisional Composer lock
+      - name: Verify immutable Composer lock
         run: |
-          docker compose cp php:/opt/lirocha-mail/composer.lock composer-lock.generated.json
-          sha256sum composer-lock.generated.json
-          python3 - <<'PY'
-          import base64, hashlib, json, pathlib
-          p=pathlib.Path('composer-lock.generated.json').read_bytes()
-          lock=json.loads(p)
-          for pkg in lock['packages']+lock['packages-dev']:
-              assert pkg.get('dist',{}).get('url','').startswith('https://api.github.com/repos/'), 'Unexpected package source'
-          print('COMPOSER_LOCK_SHA256',hashlib.sha256(p).hexdigest())
-          print('COMPOSER_LOCK_BLOB',hashlib.sha1(b'blob '+str(len(p)).encode()+b'\x00'+p).hexdigest())
-          s=base64.b64encode(p).decode()
-          for i in range(0,len(s),3000): print('COMPOSER_LOCK_CHUNK',str(i//3000).zfill(4),s[i:i+3000])
-          print('COMPOSER_LOCK_END',(len(s)+2999)//3000)
-          PY
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: composer-lock-review
-          path: composer-lock.generated.json
-          retention-days: 7
+          docker compose cp php:/opt/lirocha-mail/composer.lock composer-lock.installed.json
+          cmp backend/composer.lock composer-lock.installed.json
+          sha256sum backend/composer.lock
       - if: always()
         run: docker compose down -v --remove-orphans
   secrets:
@@ -92,11 +76,8 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Require actual backend and tests for diagnostic execution
-        run: |
-          test -s backend/public/send-quote.php
-          test -s backend/config/smtp.test.php
-          test -s backend/tests/EmailBeforeMailerTest.php
+      - name: Require actual backend, tests and committed lock
+        run: bash scripts/require-backend.sh
       - run: docker compose up --build -d nginx php mailpit
       - name: Wait for isolated site and mail sink
         id: ready

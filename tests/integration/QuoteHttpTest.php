@@ -68,6 +68,11 @@ final class QuoteHttpTest extends TestCase
         yield 'leading LF' => [['email'=>"\ncustomer@example.invalid"]];
         yield 'embedded CRLF' => [['email'=>"customer@example.invalid\r\nBcc: injected@example.invalid"]];
         yield 'trailing LF' => [['email'=>"customer@example.invalid\n"]];
+        yield 'leading CR' => [['email'=>"\rcustomer@example.invalid"]];
+        yield 'trailing CRLF' => [['email'=>"customer@example.invalid\r\n"]];
+        $maxLength = str_repeat('a',64).'@'.str_repeat('b',63).'.'.str_repeat('c',63).'.'.str_repeat('d',61);
+        yield 'CR beyond truncation boundary' => [['email'=>$maxLength."\rX"]];
+        yield 'LF beyond truncation boundary' => [['email'=>$maxLength."\nX"]];
         yield 'array' => [['email'=>['customer@example.invalid']]];
         yield 'missing name' => [['name'=>'']];
         yield 'missing phone' => [['phone'=>'']];

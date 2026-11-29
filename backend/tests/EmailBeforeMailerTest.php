@@ -18,6 +18,11 @@ final class EmailBeforeMailerTest extends TestCase
         yield 'trailing CRLF' => [$valid."\r\n", false];
         yield 'embedded CRLF' => [$valid."\r\nBcc: injected@example.invalid", false];
         yield 'array' => [[$valid], false];
+        yield 'ordinary spaces preserved' => [' '.$valid.' ', true];
+        $maxLength = str_repeat('a',64).'@'.str_repeat('b',63).'.'.str_repeat('c',63).'.'.str_repeat('d',61);
+        yield 'valid 254-byte positive control' => [$maxLength, true];
+        yield 'CR beyond truncation boundary' => [$maxLength."\rX", false];
+        yield 'LF beyond truncation boundary' => [$maxLength."\nX", false];
     }
 
     #[DataProvider('cases')]
