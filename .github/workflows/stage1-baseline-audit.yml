@@ -29,7 +29,8 @@ jobs:
       - name: Fresh isolated Lighthouse baseline (record scores, not new gate)
         run: |
           cd frontend-v3
-          npx --yes @lhci/cli@0.15.1 collect --url=http://127.0.0.1:4173/ --numberOfRuns=3 --settings.chromeFlags=--no-sandbox
+          printf '{"ci":{"collect":{}}}\n' > /tmp/lirocha-audit-lhci.json
+          npx --yes @lhci/cli@0.15.1 collect --config=/tmp/lirocha-audit-lhci.json --url=http://127.0.0.1:4173/ --numberOfRuns=3 --settings.chromeFlags=--no-sandbox
           python3 - <<'PY'
           import json,pathlib
           rows=[]
