@@ -1,0 +1,15 @@
+/* Stage 04: editorial Hero only; no styles leak to later sections. */
+.hero.lr-editorial-hero{background:linear-gradient(135deg,#f4f7f5 0%,#fff 55%,#eef2fb 100%);padding:clamp(2.5rem,6vw,5.5rem) 0;color:#24324b;overflow-wrap:anywhere}
+.lr-editorial-hero .wrap{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:clamp(1.5rem,5vw,4rem);align-items:center}
+.lr-editorial-hero__copy,.lr-editorial-hero__brand{min-inline-size:0}
+.lr-editorial-hero .eyebrow{font-size:.8rem;line-height:1.5;letter-spacing:.12em;color:#087c13;margin-bottom:1rem}
+.lr-editorial-hero h1{font-size:clamp(2rem,5.4vw,4.6rem);letter-spacing:-.05em;line-height:1.08;margin:0 0 1.25rem;color:#081d70}
+.lr-editorial-hero .lr-editorial-hero__description{font-size:clamp(1rem,1.7vw,1.2rem);line-height:1.65;max-inline-size:36rem;margin-bottom:1.5rem}
+.lr-editorial-hero__actions{display:flex;flex-wrap:wrap;gap:.75rem}
+.lr-editorial-hero__actions .btn{display:inline-flex;align-items:center;justify-content:center;min-block-size:44px;min-inline-size:44px;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere;text-align:center;border-radius:14px;line-height:1.35}
+.lr-editorial-hero__actions .btn:focus-visible{outline:3px solid #081d70;outline-offset:3px;box-shadow:0 0 0 3px white}
+.lr-editorial-hero__brand{display:grid;place-items:center;aspect-ratio:4/3;max-inline-size:27rem;width:100%;justify-self:center;border:1px solid #cdd5e5;border-radius:1.5rem;padding:clamp(1rem,3vw,2rem);background:white;box-shadow:0 18px 50px #081d7012}
+.lr-editorial-hero .lr-editorial-hero__brand img{display:block;max-inline-size:100%;max-block-size:100%;width:100%;height:auto;object-fit:contain;border-radius:0;box-shadow:none}
+@media(max-width:700px){.lr-editorial-hero .wrap{grid-template-columns:minmax(0,1fr)}.lr-editorial-hero__brand{max-inline-size:18rem}.lr-editorial-hero__actions .btn{flex:1 1 13rem}}
+@media(prefers-reduced-motion:reduce){.lr-editorial-hero *{transition:none!important;animation:none!important}}
+@media(forced-colors:active){.lr-editorial-hero__brand,.lr-editorial-hero__actions .btn{border:1px solid ButtonText}.lr-editorial-hero__actions .btn:focus-visible{outline:3px solid Highlight;box-shadow:none}}
