@@ -184,3 +184,7 @@ Stage05 tested head 9852c544a4aa2d8596f15c227848fd153e223629, CI46465837394 all 
 
 ## Owner decision — 2026-11-30: Stage 05 conditional homologation
 Owner explicitly conditionally homologated Stage05 (tested 9852c544a4aa2d8596f15c227848fd153e223629, CI46465837394 success), retaining every pending item. Owner authorized isolated Stage06 PostgreSQL 18/PHP 8.5 implementation and mandatory additive CI job according to docs/core/STAGE-06-CORE-ARCHITECTURE.md at b2ef7f3. No VPS installation, existing infrastructure change, quote integration, merge, deployment or Stage07 authorization.
+
+
+## Stage 06 homologation dossier prepared — 2026-11-30
+Final tested head 0463d1a6eeef93cc0b2acc0fd658a6c80c19b8f8, CI46473432047 seven jobs pass, 57 Core assertions and private HTTP smoke, 68 browser and five existing units. Owner requested documentation and Stage07 scope only; conditional owner homologation pending. See docs/core/STAGE-06-HOMOLOGATION.md and docs/estimator/STAGE-07-INTERACTIVE-3D-ESTIMATE.md. Exact original TXT/HTML reopened, PNG blob verified but pixels unavailable; direct visual comparison required. Stage07 proposed isolated 7A frontend/Three.js/price parity/private calculation and mock form handoff, protected legacy quote integration 7B needs separate exact exception; no public wiring, no VPS, no merge/deployment. All previous release blockers retained.
