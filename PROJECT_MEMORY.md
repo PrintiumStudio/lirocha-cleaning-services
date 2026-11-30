@@ -163,3 +163,7 @@ Final tested head 0463d1a6eeef93cc0b2acc0fd658a6c80c19b8f8, CI46473432047 seven 
 
 ## Owner decision — 2026-11-30: Stage 06 conditional homologation
 Owner expressly conditionally homologated Stage06, tested 0463d1a6eeef93cc0b2acc0fd658a6c80c19b8f8 CI46473432047 7/7, retaining all pending items. Owner authorized branch feature/stage-07-interactive-3d-estimate and exact isolated Stage07A scope in STAGE-07-INTERACTIVE-3D-ESTIMATE.md at 91eb3e2, original references, Three.js r187, canonical pricing, no dependencies, separate 7B protected integration authorization. No merge, deployment, VPS changes, real data or SMTP.
+
+
+## Stage 07A homologation dossier prepared — 2026-11-30
+Final tested head 3742c77e0a33e109093ec28b489dd8f39493b2a6, CI46492322860 7/7, 84 Chromium, 5+74 units, 350 PHP estimator assertions and 57 Core assertions; legacy 13/39 spy and 17/203 HTTP, SMTP failure handled. Owner requested docs-only conditional dossier and exact protected Stage07B exception proposal, not implementation/acceptance. See docs/estimator/STAGE-07A-HOMOLOGATION.md and docs/estimator/STAGE-07B-QUOTE-INTEGRATION.md. Proposed reuse private calculator/config, structured-only strict validation and verified acknowledgment, default-off flagged disposable lab, actual PHP/Mailpit browser test; no Core DB/persistence, no protected backend changes until explicit approval. Direct PNG visual comparison and all prior release blockers retained. No merge/deploy/VPS writes.
