@@ -17,7 +17,7 @@ function resetSession(){
  $('lead-list').replaceChildren();$('detail-fields').replaceChildren();$('detail').hidden=true;
  $('pricing-output').textContent='';$('pricing-output').hidden=true;$('estimate-output').textContent='';
  $('lead-count').textContent='—';$('new-count').textContent='—';$('role-metric').textContent='—';$('role').textContent='';
- $('rooms').replaceChildren();state.rooms=0;addRoom();showView('dashboard');
+ $('rooms').replaceChildren();state.rooms=0;addRoom();showView('dashboard');resetOperations();
 }
 async function api(path,body){
  const generation=state.generation;
@@ -27,7 +27,7 @@ async function api(path,body){
  const data=await response.json();
  if(generation!==state.generation)throw Error('Session changed.');
  if(response.status===401&&state.token){resetSession();throw Error('Session expired. Sign in again.');}
- if(!response.ok)throw Error(response.status===403?'Access denied.':response.status===429?'Too many attempts. Try later.':response.status===404?'Record not found.':'Request could not be completed.');
+ if(!response.ok)throw Error(response.status===403?'Access denied.':response.status===429?'Too many attempts. Try later.':response.status===404?'Record not found.':response.status===409?'State or pricing conflict. Refresh records.':'Request could not be completed.');
  return data;
 }
 async function action(fn){if(busy)return;busy=true;status('Working…');try{await fn();}catch(error){status(error instanceof Error?error.message:'Request failed.',true);}finally{busy=false;}}
@@ -58,13 +58,13 @@ $('login').addEventListener('submit',e=>{e.preventDefault();void action(async()=
  state.token=result.token;
  try{const me=await api('/v1/me');if(!['owner','staff','viewer'].includes(me.role))throw Error('Invalid role.');
  state.role=me.role;$('role').textContent=me.role;$('role-metric').textContent=me.role;
- $('create').hidden=me.role==='viewer';$('login-panel').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;
+ $('create').hidden=me.role==='viewer';$('ops-action').hidden=me.role==='viewer';$('save-estimate').hidden=me.role==='viewer';$('ops-kind').querySelector('[value=audit]').hidden=me.role!=='owner';$('login-panel').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;
  await loadLeads();}catch(error){resetSession();throw error;}
 });});
 $('logout').addEventListener('click',()=>void action(async()=>{
  try{await api('/v1/auth/logout',{});resetSession();status('Signed out.');}catch(error){resetSession();status('Local session cleared; server logout could not be confirmed.',true);}
 }));
-for(const b of document.querySelectorAll('[data-view]'))b.addEventListener('click',()=>{showView(b.dataset.view);if(b.dataset.view==='leads')void action(loadLeads);});
+for(const b of document.querySelectorAll('[data-view]'))b.addEventListener('click',()=>{showView(b.dataset.view);if(b.dataset.view==='leads')void action(loadLeads);if(b.dataset.view==='operations')void action(loadOperations);});
 $('refresh').addEventListener('click',()=>void action(loadLeads));
 $('prev').addEventListener('click',()=>void action(async()=>{state.offset=Math.max(0,state.offset-state.limit);await loadLeads();}));
 $('next').addEventListener('click',()=>void action(async()=>{state.offset+=state.limit;await loadLeads();}));
@@ -87,7 +87,8 @@ $('add-room').addEventListener('click',addRoom);addRoom();
 $('calculate').addEventListener('submit',e=>{e.preventDefault();void action(async()=>{
  const values=new FormData(e.currentTarget);const rooms=[...$('rooms').children].map((el,position)=>({id:Number(el.dataset.id),type:el.querySelector('[data-field=type]').value,size:el.querySelector('[data-field=size]').value,heavy:el.querySelector('[data-field=heavy]').checked,position}));
  if(!rooms.length)throw Error('Add at least one room.');
- const data=await api('/v1/estimates/calculate',{version:1,rooms,service:values.get('service'),frequency:values.get('frequency'),city:values.get('city')});
+ const input={version:1,rooms,service:values.get('service'),frequency:values.get('frequency'),city:values.get('city')};
+ const data=await api('/v1/estimates/calculate',input);lastEstimate={...input,estimated_price:data.price};
  $('estimate-output').textContent='Estimated price: $'+data.price+' · Estimated time: '+data.time;status('Server calculation complete.');
 });});
 $('lookup').addEventListener('submit',e=>{e.preventDefault();void action(async()=>{
@@ -96,3 +97,57 @@ $('lookup').addEventListener('submit',e=>{e.preventDefault();void action(async()
  const data=await api('/v1/pricing/versions/'+id);$('pricing-output').textContent=JSON.stringify(data,null,2);$('pricing-output').hidden=false;status('Published version loaded.');
 });});
 window.addEventListener('pagehide',()=>{state.token=null;state.generation++;});
+
+let opsOffset=0,lastEstimate=null;
+function resetOperations(){
+ opsOffset=0;lastEstimate=null;$('ops-kind').value='clients';$('ops-kind').querySelector('[value=audit]').hidden=true;
+ $('ops-list').replaceChildren();$('ops-detail').replaceChildren();$('ops-counts').textContent='';$('ops-page').textContent='Page 1';
+ $('ops-prev').disabled=true;$('ops-next').disabled=true;$('ops-action').reset();$('ops-action').hidden=true;$('ops-dates').hidden=true;
+ $('save-estimate').reset();$('save-estimate').hidden=true;
+}
+function writable(){return ['owner','staff'].includes(state.role);}
+function safeId(s){if(!/^[1-9][0-9]{0,17}$/.test(s))throw Error('Invalid record ID.');const id=Number(s);if(!Number.isSafeInteger(id))throw Error('Record ID exceeds safe browser range.');return id;}
+$('calculate').addEventListener('input',()=>{lastEstimate=null;});
+$('rooms').addEventListener('click',()=>{lastEstimate=null;});
+$('add-room').addEventListener('click',()=>{lastEstimate=null;});
+$('save-estimate').addEventListener('submit',e=>{e.preventDefault();void action(async()=>{
+ if(!writable())throw Error('Access denied.');if(!lastEstimate)throw Error('Calculate the current estimate first.');
+ const data=await api('/v1/admin/estimates',{...lastEstimate,lead_id:safeId($('estimate-lead').value)});
+ lastEstimate=null;$('save-estimate').reset();status('Estimate saved. ID '+data.id);
+});});
+async function loadOperations(){
+ const overview=await api('/v1/admin/overview');const sum=x=>Object.values(x).reduce((a,b)=>a+Number(b),0);
+ $('ops-counts').textContent='Leads: '+sum(overview.leads)+' · Clients: '+overview.clients+' · Estimates: '+sum(overview.estimates)+' · Jobs: '+sum(overview.jobs)+' · Upcoming: '+overview.upcoming;
+ const kind=$('ops-kind').value;if(kind==='audit'&&state.role!=='owner')throw Error('Access denied.');
+ const result=await api('/v1/admin/'+kind+'?limit=25&offset='+opsOffset);
+ $('ops-list').replaceChildren();$('ops-detail').replaceChildren();
+ $('ops-page').textContent='Page '+(opsOffset/25+1);$('ops-prev').disabled=opsOffset===0;$('ops-next').disabled=result.items.length<25;
+ for(const r of result.items){
+  const el=document.createElement('div');el.className='lead';
+  el.append(text('span','#'+r.id+' · '+(r.name??r.status??r.action??r.starts_at??'Record')));
+  const b=text('button','View '+kind+' '+r.id);b.type='button';b.addEventListener('click',()=>void action(async()=>{
+   const data=['clients','estimates','jobs'].includes(kind)?await api('/v1/admin/'+kind+'/'+encodeURIComponent(r.id)):r;
+   $('ops-detail').replaceChildren();for(const [key,value] of Object.entries(data))$('ops-detail').append(text('dt',key),text('dd',value!==null&&typeof value==='object'?JSON.stringify(value):value??'—'));
+   status('Record loaded.');
+  }));el.append(b);$('ops-list').append(el);
+ }
+ if(!result.items.length)$('ops-list').append(text('p','No records on this page.'));
+ status('Operations updated.');
+}
+$('ops-refresh').addEventListener('click',()=>void action(loadOperations));
+$('ops-kind').addEventListener('change',()=>{opsOffset=0;void action(loadOperations);});
+$('ops-prev').addEventListener('click',()=>void action(async()=>{opsOffset=Math.max(0,opsOffset-25);await loadOperations();}));
+$('ops-next').addEventListener('click',()=>void action(async()=>{opsOffset+=25;await loadOperations();}));
+$('ops-command').addEventListener('change',()=>{$('ops-dates').hidden=!['schedule','reschedule'].includes($('ops-command').value);});
+$('ops-action').addEventListener('submit',e=>{e.preventDefault();void action(async()=>{
+ if(!writable())throw Error('Access denied.');
+ const id=safeId($('ops-id').value),cmd=$('ops-command').value;
+ const transitions={contact:['leads','new','contacted'],'close-new':['leads','new','closed'],'close-contacted':['leads','contacted','closed'],request:['estimates','draft','requested'],accept:['estimates','requested','accepted'],decline:['estimates','requested','declined'],'expire-draft':['estimates','draft','expired'],'expire-requested':['estimates','requested','expired'],activate:['jobs','scheduled','active'],complete:['jobs','active','completed'],'cancel-pending':['jobs','pending','cancelled'],'cancel-scheduled':['jobs','scheduled','cancelled'],'cancel-active':['jobs','active','cancelled']};
+ let result;
+ if(cmd==='convert')result=await api('/v1/admin/leads/'+id+'/convert',{expected_status:'contacted'});
+ else if(cmd==='job')result=await api('/v1/admin/jobs',{estimate_id:id});
+ else if(['schedule','reschedule'].includes(cmd))result=await api('/v1/admin/jobs/'+id+'/schedule',{expected_status:cmd==='schedule'?'pending':'scheduled',starts_at:$('ops-start').value,ends_at:$('ops-end').value,timezone:'America/New_York'});
+ else if(transitions[cmd]){const [entity,expected_status,status]=transitions[cmd];result=await api('/v1/admin/'+entity+'/'+id+'/transition',{expected_status,status});}
+ else throw Error('Invalid action.');
+ await loadOperations();status('Record action completed. ID '+result.id);
+});});

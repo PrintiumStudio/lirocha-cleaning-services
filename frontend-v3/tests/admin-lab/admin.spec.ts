@@ -57,3 +57,48 @@ test('viewer reads leads but server denies direct write, staff can create, logou
  await f.getByRole('button',{name:'Create lead'}).click();await expect(page.locator('#status')).toHaveText('Lead created.');
  await page.reload();await expect(page.locator('#login-panel')).toBeVisible();await expect(page.locator('#workspace')).toBeHidden();
 });
+
+test('CRM lifecycle, persisted estimates, job scheduling and role boundaries through real Core',async({page,request,baseURL})=>{
+ await login(page,'staff');
+ await page.getByRole('button',{name:'Leads',exact:true}).click();await expect(page.locator('#status')).toHaveText('Lead list updated.');
+ const form=page.locator('#create');await form.locator('[name=name]').fill('Operations synthetic customer');await form.locator('[name=email]').fill('operations@example.invalid');await form.locator('[name=phone]').fill('5550101');
+ await form.locator('[name=city]').selectOption('Manchester');await form.locator('[name=service]').selectOption('Residential Cleaning');
+ const create=page.waitForResponse(r=>r.url().endsWith('/api/v1/leads')&&r.request().method()==='POST');
+ await form.getByRole('button',{name:'Create lead'}).click();const lead=(await (await create).json()).id;await expect(page.locator('#status')).toHaveText('Lead created.');
+ await page.getByRole('button',{name:'CRM & operations'}).click();await expect(page.locator('#status')).toHaveText('Operations updated.');
+ const action=async(cmd:string,id:number,dates?:[string,string])=>{
+  await page.locator('#ops-command').selectOption(cmd);await page.locator('#ops-id').fill(String(id));
+  if(dates){await page.locator('#ops-start').fill(dates[0]);await page.locator('#ops-end').fill(dates[1]);}
+  const pending=page.waitForResponse(r=>r.url().includes('/api/v1/admin/')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'Apply record action'}).click();const response=await pending;expect(response.ok()).toBe(true);
+  const body=await response.json();await expect(page.locator('#status')).toHaveText('Record action completed. ID '+body.id);return body;
+ };
+ await action('contact',lead);const client=(await action('convert',lead)).client_id;
+ await expect(page.locator('#ops-list')).toContainText('Operations synthetic customer');
+ await page.getByRole('button',{name:'Estimate calculator'}).click();
+ await page.getByRole('button',{name:'Calculate',exact:true}).click();await expect(page.locator('#estimate-output')).toContainText('$120');
+ await page.locator('#estimate-lead').fill(String(lead));
+ const saving=page.waitForResponse(r=>r.url().endsWith('/api/v1/admin/estimates')&&r.request().method()==='POST');
+ await page.getByRole('button',{name:'Save estimate',exact:true}).click();const saved=await saving;expect(saved.status()).toBe(201);const eid=(await saved.json()).id;
+ await expect(page.locator('#status')).toHaveText('Estimate saved. ID '+eid);
+ await page.getByRole('button',{name:'CRM & operations'}).click();await expect(page.locator('#status')).toHaveText('Operations updated.');
+ await action('request',eid);await action('accept',eid);const job=(await action('job',eid)).id;
+ await action('schedule',job,['2027-01-10T09:00:00-05:00','2027-01-10T10:00:00-05:00']);
+ await page.locator('#ops-kind').selectOption('jobs');await expect(page.locator('#status')).toHaveText('Operations updated.');
+ await page.getByRole('button',{name:'View jobs '+job,exact:true}).click();await expect(page.locator('#ops-detail')).toContainText('scheduled');
+ await page.getByRole('button',{name:'Sign out'}).click();await expect(page.locator('#login-panel')).toBeVisible();
+ await expect(page.locator('#ops-list')).toBeEmpty();await expect(page.locator('#ops-detail')).toBeEmpty();
+ await login(page,'viewer');await page.getByRole('button',{name:'CRM & operations'}).click();await expect(page.locator('#status')).toHaveText('Operations updated.');
+ await expect(page.locator('#ops-action')).toBeHidden();await expect(page.locator('#ops-kind option[value=audit]')).toHaveAttribute('hidden','');
+ await page.getByRole('button',{name:'View clients '+client,exact:true}).click();await expect(page.locator('#ops-detail')).toContainText('Operations synthetic customer');
+ await page.locator('#ops-kind').selectOption('estimates');await expect(page.locator('#status')).toHaveText('Operations updated.');
+ await page.getByRole('button',{name:'View estimates '+eid,exact:true}).click();await expect(page.locator('#ops-detail')).toContainText('12000');
+ const loginResponse=await request.post('/api/v1/auth/login',{headers:{Origin:baseURL!},data:{email:'viewer@example.invalid',password:passwords.viewer}});
+ expect(loginResponse.status()).toBe(200);const auth={Origin:baseURL!,Authorization:'Bearer '+(await loginResponse.json()).token};
+ expect((await request.post('/api/v1/admin/jobs/'+job+'/transition',{headers:auth,data:{expected_status:'scheduled',status:'active'}})).status()).toBe(403);
+ expect((await request.get('/api/v1/admin/audit',{headers:auth})).status()).toBe(403);
+ await page.getByRole('button',{name:'Sign out'}).click();await expect(page.locator('#login-panel')).toBeVisible();
+ await login(page,'owner');await page.getByRole('button',{name:'CRM & operations'}).click();await expect(page.locator('#status')).toHaveText('Operations updated.');
+ await page.locator('#ops-kind').selectOption('audit');await expect(page.locator('#status')).toHaveText('Operations updated.');
+ await expect(page.locator('#ops-list')).toContainText('login');await expect(page.locator('#ops-list')).not.toContainText('operations@example.invalid');
+});

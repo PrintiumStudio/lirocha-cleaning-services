@@ -28,6 +28,9 @@ if(isset($files[$path])){
 $routes=['/v1/auth/login'=>['POST'],'/v1/auth/logout'=>['POST'],'/v1/me'=>['GET'],'/v1/leads'=>['GET','POST'],'/v1/estimates/calculate'=>['POST']];
 $target=str_starts_with($path,'/api/')?substr($path,4):'';
 $allowed=$routes[$target]??(preg_match('~^/v1/(?:leads|pricing/versions)/[1-9][0-9]{0,17}$~D',$target)?['GET']:null);
+if(preg_match('~^/v1/admin/(overview|clients|estimates|jobs|schedules|audit)$~D',$target,$m))$allowed=in_array($m[1],['estimates','jobs'],true)?['GET','POST']:['GET'];
+if(preg_match('~^/v1/admin/(clients|estimates|jobs)/[1-9][0-9]{0,17}$~D',$target))$allowed=['GET'];
+if(preg_match('~^/v1/admin/(?:leads/[1-9][0-9]{0,17}/(?:transition|convert)|estimates/[1-9][0-9]{0,17}/transition|jobs/[1-9][0-9]{0,17}/(?:transition|schedule))$~D',$target))$allowed=['POST'];
 if($allowed===null)reply(404,['error'=>'Not found']);
 if(!in_array($method,$allowed,true))reply(405,['error'=>'Method not allowed']);
 if(isset($_SERVER['HTTP_ORIGIN'])&&$_SERVER['HTTP_ORIGIN']!=='http://'.$host)reply(403,['error'=>'Origin denied']);
@@ -36,7 +39,7 @@ if($method==='POST'&&($_SERVER['HTTP_ORIGIN']??'')!=='http://'.$host)reply(403,[
 $auth=$_SERVER['HTTP_AUTHORIZATION']??'';
 if($target!=='/v1/auth/login'&&!preg_match('/^Bearer [a-f0-9]{64}$/D',$auth))reply(401,['error'=>'Authentication required']);
 $query=parse_url($uri,PHP_URL_QUERY);
-if($query!==null&&($target!=='/v1/leads'||$method!=='GET'||!preg_match('/^(?:limit=[0-9]{1,2}|offset=[0-9]{1,5})(?:&(?:limit=[0-9]{1,2}|offset=[0-9]{1,5}))?$/D',$query)))reply(400,['error'=>'Invalid query']);
+if($query!==null&&(!in_array($target,['/v1/leads','/v1/admin/clients','/v1/admin/estimates','/v1/admin/jobs','/v1/admin/schedules','/v1/admin/audit'],true)||$method!=='GET'||!preg_match('/^(?:limit=[0-9]{1,2}|offset=[0-9]{1,5})(?:&(?:limit=[0-9]{1,2}|offset=[0-9]{1,5}))?$/D',$query)))reply(400,['error'=>'Invalid query']);
 $headers=['Accept: application/json','Connection: close'];
 if($target!=='/v1/auth/login')$headers[]='Authorization: '.$auth;
 $body='';

@@ -29,6 +29,8 @@ for role in owner staff viewer; do
 done
 # Publish exactly the canonical pricing version into the synthetic lab.
 dc run --rm -T test php -r 'require "src/Database.php"; $p=LiRocha\Core\Database::connect("migrator");$raw=file_get_contents("estimator-config.json");$q=$p->prepare("INSERT INTO core.pricing_versions(version,config_json,checksum,status,published_at) VALUES (1,?,?,?,now()) RETURNING id");$q->execute([$raw,hash("sha256",$raw),"published"]);if((int)$q->fetchColumn()!==1)exit(1);'
+# The migration grants only the explicitly reviewed lab operations.
+dc run --rm -T test php -r 'require "src/Database.php"; $p=LiRocha\Core\Database::connect();if($p->query("SELECT has_table_privilege(current_user, '\''core.clients'\'', '\''DELETE'\'')")->fetchColumn()!==false)exit(1);if($p->query("SELECT has_column_privilege(current_user, '\''core.audit_events'\'', '\''safe_metadata'\'', '\''SELECT'\'')")->fetchColumn()!==false)exit(1);'
 for service in db api; do
   test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$(dc ps -q "$service")")" = 0
 done
