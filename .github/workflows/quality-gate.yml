@@ -29,8 +29,30 @@ jobs:
         run: npm ci --prefix ../three-runtime --ignore-scripts --no-fund && node ../three-runtime/build.mjs
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --reporter=line
+      - name: Additional release browser matrix
+        run: |
+          npx playwright install --with-deps firefox webkit
+          npx playwright test --config=tests/release/playwright.config.ts --reporter=line
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: release-browser-evidence
+          path: frontend-v3/test-results
+          if-no-files-found: warn
+          retention-days: 14
       - name: Lighthouse thresholds (local preview)
         run: npx --yes @lhci/cli@0.15.1 autorun --config=lighthouserc.cjs
+      - name: Strict master-document Lighthouse goals
+        if: always()
+        run: node tests/release/lighthouse-evidence.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: release-lighthouse-evidence
+          path: frontend-v3/.lighthouseci
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
   infrastructure:
     runs-on: ubuntu-latest
     timeout-minutes: 25

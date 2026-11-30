@@ -1,0 +1,46 @@
+import {test,expect} from '@playwright/test';
+test.beforeEach(async({page,baseURL})=>{
+ // Explicit deterministic fallback across engines, not evidence of real WebGL.
+ await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type:string,...args:unknown[]){if(type.startsWith('webgl'))return null;return Reflect.apply(original,this,[type,...args]);} as typeof original;});
+ await page.route('**/*',route=>new URL(route.request().url()).origin===baseURL?route.continue():route.abort());
+});
+test('accessible navigation, keyboard carousel and complete-page reflow',async({page},info)=>{
+ await page.goto('/');
+ const nav=page.getByRole('navigation',{name:'Main navigation'});
+ await expect(nav).toBeVisible();
+ if(info.project.name.endsWith('mobile-width')){
+  const menu=nav.getByRole('button',{name:'Menu',exact:true});await menu.focus();await page.keyboard.press('Enter');
+  await expect(menu).toHaveAttribute('aria-expanded','true');await page.keyboard.press('Escape');
+  await expect(menu).toHaveAttribute('aria-expanded','false');await expect(menu).toBeFocused();
+ }
+ const carousel=page.getByRole('region',{name:'Cleaning services slideshow'});
+ await expect(carousel.getByRole('button',{name:'Play slideshow'})).toBeVisible();
+ const next=carousel.getByRole('button',{name:'Next slide'});await next.focus();await page.keyboard.press('Enter');
+ await expect(carousel.locator('figure:not([hidden])')).toHaveAttribute('aria-label',/^2 of /);
+ await page.keyboard.press('ArrowLeft');await expect(carousel.locator('figure:not([hidden])')).toHaveAttribute('aria-label',/^1 of /);
+ await expect(page.getByRole('heading',{level:1})).toHaveCount(1);
+ for(const id of ['services','about','areas','estimate','quote'])await expect(page.locator('#'+id)).toHaveCount(1);
+ for(const width of [320,390,768,1024,1440]){
+  await page.setViewportSize({width,height:900});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'page width '+width).toBe(true);
+ }
+ await page.setViewportSize({width:320,height:700});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'simulated 200% root text').toBe(true);
+ await page.screenshot({path:info.outputPath('reflow-200-percent.png'),fullPage:true,animations:'disabled'});
+});
+test('canonical quote fallback, accessible fields and blocked real structured submission',async({page},info)=>{
+ let posted=0;await page.route('**/send-quote.php',route=>{posted++;return route.fulfill({status:200,contentType:'application/json',body:'{"success":true}'});});
+ await page.goto('/');const e=page.locator('#estimate'),f=page.locator('#request');
+ await expect(e.getByRole('button',{name:'Request this quote →'})).toBeDisabled();
+ for(const room of ['Bedroom','Bathroom','Kitchen','Living','Dining','Office','Laundry','Hall'])await e.getByRole('button',{name:'Add '+room,exact:true}).click();
+ await expect(e.locator('.lr-est-scene')).toHaveAttribute('data-renderer','2d');
+ await expect(e.locator('.lr-est-total')).toHaveText('Estimated price: $164');
+ await e.getByLabel('Cleaning type',{exact:true}).selectOption('deep');await e.getByLabel('Frequency',{exact:true}).selectOption('weekly');await e.getByLabel('City',{exact:true}).selectOption('Nashua');
+ await expect(e.locator('.lr-est-total')).toHaveText('Estimated price: $209');await expect(e.locator('.lr-est-totals')).toContainText('5h 8m');
+ await e.getByRole('button',{name:'Request this quote →'}).click();
+ await expect(f.getByLabel('Full name')).toBeFocused();await f.getByLabel('Full name').fill('Synthetic QA');await f.getByLabel('Phone number').fill('5550100');await f.getByLabel('Email address').fill('qa@example.invalid');
+ await expect(f.getByLabel('City',{exact:true})).toHaveValue('Nashua');
+ await expect(f.getByLabel('Cleaning service')).toHaveValue('Deep Cleaning');
+ await f.getByRole('button',{name:'Request Free Quote'}).click();await expect(f.locator('#quote-status')).toContainText('Unable to send');expect(posted).toBe(0);
+ await e.screenshot({path:info.outputPath('estimator-fallback.png'),animations:'disabled'});
+});
