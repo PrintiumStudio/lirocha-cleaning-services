@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /api/
+Disallow: /send-quote.php
+Sitemap: https://lirochacleaningservices.com/sitemap.xml

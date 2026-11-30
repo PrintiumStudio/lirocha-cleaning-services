@@ -44,3 +44,20 @@ test('canonical quote fallback, accessible fields and blocked real structured su
  await f.getByRole('button',{name:'Request Free Quote'}).click();await expect(f.locator('#quote-status')).toContainText('Unable to send');expect(posted).toBe(0);
  await e.screenshot({path:info.outputPath('estimator-fallback.png'),animations:'disabled'});
 });
+
+test('real static robots and canonical XML sitemap without SPA fallback',async({request,page})=>{
+ const robots=await request.get('/robots.txt');expect(robots.status()).toBe(200);
+ expect(robots.headers()['content-type']).toMatch(/^text\/plain(?:;|$)/i);
+ const directives=(await robots.text()).trim().split(/\r?\n/);
+ expect(directives).toEqual(['User-agent: *','Disallow: /admin/','Disallow: /api/','Disallow: /send-quote.php','Sitemap: https://lirochacleaningservices.com/sitemap.xml']);
+ const sitemap=await request.get('/sitemap.xml');expect(sitemap.status()).toBe(200);
+ expect(sitemap.headers()['content-type']).toMatch(/^(?:application|text)\/xml(?:;|$)/i);
+ const xml=await sitemap.text();
+ const parsed=await page.evaluate(xml=>{
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  const ns='http://www.sitemaps.org/schemas/sitemap/0.9';
+  return {error:doc.getElementsByTagName('parsererror').length,root:doc.documentElement.localName,namespace:doc.documentElement.namespaceURI,urls:Array.from(doc.getElementsByTagNameNS(ns,'url')).length,locations:Array.from(doc.getElementsByTagNameNS(ns,'loc')).map(n=>n.textContent),rootChildren:Array.from(doc.documentElement.children).map(n=>n.localName)};
+ },xml);
+ expect(parsed).toEqual({error:0,root:'urlset',namespace:'http://www.sitemaps.org/schemas/sitemap/0.9',urls:1,locations:['https://lirochacleaningservices.com/'],rootChildren:['url']});
+ expect(xml).not.toMatch(/\/(?:admin\/|api\/|send-quote\.php)/);
+});
