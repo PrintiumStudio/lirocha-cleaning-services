@@ -1,5 +1,18 @@
 import {test,expect} from '@playwright/test';
-test.beforeEach(async({page,baseURL})=>{
+import {resolve,sep} from 'node:path';
+import {existsSync} from 'node:fs';
+test.beforeEach(async({page,baseURL},info)=>{
+ if(info.title.includes('@webgl-reference')){
+  await page.route('**/*',route=>new URL(route.request().url()).origin===baseURL?route.continue():route.abort());
+  const root=resolve('../three-runtime/out/public/assets/three/r187');
+  await page.route('**/assets/three/r187/**',async route=>{
+   const rel=new URL(route.request().url()).pathname.slice('/assets/three/r187/'.length);
+   const path=resolve(root,rel);
+   if(!path.startsWith(root+sep)||!path.endsWith('.js')||!existsSync(path))return route.abort();
+   await route.fulfill({path,contentType:'text/javascript'});
+  });
+  return;
+ }
  // Explicit deterministic fallback across engines, not evidence of real WebGL.
  await page.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type:string,...args:unknown[]){if(type.startsWith('webgl'))return null;return Reflect.apply(original,this,[type,...args]);} as typeof original;});
  await page.route('**/*',route=>new URL(route.request().url()).origin===baseURL?route.continue():route.abort());
@@ -60,4 +73,27 @@ test('real static robots and canonical XML sitemap without SPA fallback',async({
  },xml);
  expect(parsed).toEqual({error:0,root:'urlset',namespace:'http://www.sitemaps.org/schemas/sitemap/0.9',urls:1,locations:['https://lirochacleaningservices.com/'],rootChildren:['url']});
  expect(xml).not.toMatch(/\/(?:admin\/|api\/|send-quote\.php)/);
+});
+
+test('canonical eight-room WebGL visual reference @webgl-reference',async({page},info)=>{
+ await page.goto('/');
+ const e=page.locator('#estimate'),scene=e.locator('.lr-est-scene');
+ for(const room of ['Bedroom','Bathroom','Kitchen','Living','Dining','Office','Laundry','Hall'])await e.getByRole('button',{name:'Add '+room,exact:true}).click();
+ await e.getByRole('group',{name:'Bathroom 2 size'}).getByRole('button',{name:'S',exact:true}).click();
+ await e.getByRole('group',{name:'Kitchen 3 size'}).getByRole('button',{name:'L',exact:true}).click();
+ await e.getByRole('button',{name:'Heavy Kitchen 3'}).click();
+ await e.getByRole('group',{name:'Hall 8 size'}).getByRole('button',{name:'S',exact:true}).click();
+ await expect(e.getByLabel('Cleaning type',{exact:true})).toHaveValue('residential');
+ await expect(e.getByLabel('Frequency',{exact:true})).toHaveValue('onetime');
+ await expect(e.getByLabel('City',{exact:true})).toHaveValue('Manchester');
+ await expect(e.locator('.lr-est-total')).toHaveText('Estimated price: $194');
+ await expect(e.locator('.lr-est-totals')).toContainText('4h 2m');
+ await scene.scrollIntoViewIfNeeded();
+ await expect(scene).toHaveAttribute('data-renderer','webgl',{timeout:25000});
+ await expect(scene).toHaveAttribute('data-room-count','8');
+ const canvas=scene.locator('canvas');
+ const colors=()=>canvas.evaluate((c:HTMLCanvasElement)=>{const gl=c.getContext('webgl2');if(!gl||gl.isContextLost())return 0;const p=new Uint8Array(4),seen=new Set<string>();for(let y=1;y<12;y++)for(let x=1;x<12;x++){gl.readPixels(Math.floor(c.width*x/12),Math.floor(c.height*y/12),1,1,gl.RGBA,gl.UNSIGNED_BYTE,p);seen.add(Array.from(p).join(','));}return seen.size;});
+ await expect.poll(colors,{timeout:10000}).toBeGreaterThan(2);
+ await e.screenshot({path:info.outputPath('estimator-canonical-webgl.png'),animations:'disabled'});
+ await scene.screenshot({path:info.outputPath('house-canonical-webgl.png'),animations:'disabled'});
 });
