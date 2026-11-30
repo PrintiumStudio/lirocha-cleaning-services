@@ -41,6 +41,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Lighthouse thresholds (local preview)
+        if: always() && !cancelled()
         run: npx --yes @lhci/cli@0.15.1 autorun --config=lighthouserc.cjs
       - name: Strict master-document Lighthouse goals
         if: always()

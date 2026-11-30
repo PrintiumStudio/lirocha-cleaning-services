@@ -9,9 +9,9 @@ test('accessible navigation, keyboard carousel and complete-page reflow',async({
  const nav=page.getByRole('navigation',{name:'Main navigation'});
  await expect(nav).toBeVisible();
  if(info.project.name.endsWith('mobile-width')){
-  const menu=nav.getByRole('button',{name:'Menu',exact:true});await menu.focus();await page.keyboard.press('Enter');
-  await expect(menu).toHaveAttribute('aria-expanded','true');await page.keyboard.press('Escape');
-  await expect(menu).toHaveAttribute('aria-expanded','false');await expect(menu).toBeFocused();
+  const menu=nav.locator('button.lr-navbar__toggle');await expect(menu).toHaveAccessibleName('Menu');await menu.focus();await page.keyboard.press('Enter');
+  await expect(menu).toHaveAccessibleName('Close menu');await expect(menu).toHaveAttribute('aria-expanded','true');await page.keyboard.press('Escape');
+  await expect(menu).toHaveAccessibleName('Menu');await expect(menu).toHaveAttribute('aria-expanded','false');await expect(menu).toBeFocused();
  }
  const carousel=page.getByRole('region',{name:'Cleaning services slideshow'});
  await expect(carousel.getByRole('button',{name:'Play slideshow'})).toBeVisible();
