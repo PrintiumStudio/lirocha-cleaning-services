@@ -104,9 +104,54 @@ jobs:
         run: bash scripts/require-backend.sh
       - if: always()
         run: docker compose down -v --remove-orphans
+  three-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --prefix frontend-v3 --no-audit --no-fund
+      - run: npm ci --prefix three-runtime --ignore-scripts --no-fund
+      - run: npm audit --prefix three-runtime --audit-level=high
+      - name: TypeScript API probe
+        run: node frontend-v3/node_modules/typescript/bin/tsc --noEmit --strict --skipLibCheck --target ES2022 --module ESNext --moduleResolution Bundler three-runtime/tests/types.ts
+      - run: node three-runtime/build.mjs
+      - run: python3 three-runtime/package-release.py
+      - name: Verify installer and rollback in disposable sandbox
+        run: bash three-runtime/tests/installer.sh
+      - name: Start disposable Nginx runtime host
+        run: |
+          cp -a three-runtime/out/public three-runtime/out/qa
+          printf '<!doctype html><meta charset="utf-8"><title>QA only</title>' > three-runtime/out/qa/index.html
+          docker run --rm -d --name lirocha-three-qa -p 127.0.0.1:8089:80 -v "$PWD/three-runtime/out/qa:/usr/share/nginx/html:ro" nginx:1.28.3
+          for i in {1..30}; do if curl -fsS http://127.0.0.1:8089/ -o /dev/null; then exit 0; fi; sleep 1; done
+          exit 1
+      - name: Verify Nginx MIME and public file hashes
+        run: |
+          curl -fsSI http://127.0.0.1:8089/assets/three/r187/runtime.js | grep -iE 'content-type:.*(javascript|ecmascript)'
+          curl -fsSI http://127.0.0.1:8089/assets/three/r187/draco/draco_decoder.wasm | grep -i 'content-type: application/wasm'
+          while read -r digest name; do
+            test "$(curl -fsS "http://127.0.0.1:8089/assets/three/r187/$name" | sha256sum | cut -d' ' -f1)" = "$digest"
+          done < three-runtime/out/SHA256SUMS
+      - run: cd frontend-v3 && npx playwright install --with-deps chromium
+      - run: node three-runtime/tests/browser.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lirocha-three-r187-reviewed
+          path: |
+            three-runtime/out/lirocha-three-r187.zip
+            three-runtime/out/SHA256SUMS
+            three-runtime/install-release.py
+          retention-days: 14
+      - if: always()
+        run: docker rm -f lirocha-three-qa || true
   quality-gate:
     if: always()
-    needs: [frontend, infrastructure, secrets, backend]
+    needs: [frontend, infrastructure, secrets, backend, three-runtime]
     runs-on: ubuntu-latest
     steps:
       - name: Enforce all checks and promotion path
@@ -115,13 +160,14 @@ jobs:
           INFRA: ${{ needs.infrastructure.result }}
           SECRETS: ${{ needs.secrets.result }}
           BACKEND: ${{ needs.backend.result }}
+          THREE_RUNTIME: ${{ needs.three-runtime.result }}
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
           HEAD: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPO: ${{ github.repository }}
         run: |
-          for result in "$FRONTEND" "$INFRA" "$SECRETS" "$BACKEND"; do
+          for result in "$FRONTEND" "$INFRA" "$SECRETS" "$BACKEND" "$THREE_RUNTIME"; do
             if [ "$result" != success ]; then echo "Quality Gate blocked: $result"; exit 1; fi
           done
           if [ "$EVENT" = pull_request ] && [ "$BASE" = main ]; then
