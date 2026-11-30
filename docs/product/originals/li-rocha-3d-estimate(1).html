@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Li Rocha Cleaning — Interactive 3D Estimate</title>
+<style>
+  :root {
+    --navy: #081d70;
+    --navy-light: #1a3bbf;
+    --text: #1a1a1a;
+    --muted: #5a6270;
+    --bg: #f6f8fc;
+    --card: #ffffff;
+    --radius: 15px;
+    --shadow: 0 4px 18px rgba(8,29,112,0.08);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+    padding: 16px;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  header {
+    background: linear-gradient(135deg, var(--navy), var(--navy-light));
+    color: #fff;
+    padding: 28px 22px 24px;
+    border-radius: var(--radius);
+    margin-bottom: 18px;
+    box-shadow: var(--shadow);
+  }
+  .brand {
+    letter-spacing: 0.18em;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.9;
+    margin: 0 0 8px;
+  }
+  header h1 {
+    margin: 0 0 6px;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+  }
+  header p { margin: 0; opacity: 0.92; font-size: 15px; }
+  .card {
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 18px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+  }
+  .card h2 {
+    margin: 0 0 12px;
+    font-size: 17px;
+    color: var(--navy);
+  }
+  .rooms-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px;
+  }
+  .room-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 8px;
+    border: 1.5px solid #e4e8f0;
+    background: #fff;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    position: relative;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--navy);
+  }
+  .room-btn:hover { border-color: var(--navy-light); transform: translateY(-1px); }
+  .room-btn svg { width: 28px; height: 28px; stroke: var(--navy); fill: none; stroke-width: 1.8; }
+  .badge {
+    position: absolute;
+    top: 6px; right: 6px;
+    background: var(--navy);
+    color: #fff;
+    font-size: 11px;
+    min-width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700;
+  }
+  .canvas-wrap {
+    position: relative;
+    background: #f0f4fa;
+    border-radius: 12px;
+    overflow: hidden;
+    height: 380px;
+  }
+  canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+  .canvas-seal {
+    position: absolute;
+    top: 10px; left: 12px;
+    background: rgba(8,29,112,0.85);
+    color: #fff;
+    font-size: 11px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    pointer-events: none;
+  }
+  .canvas-hint {
+    position: absolute;
+    bottom: 10px; right: 12px;
+    background: rgba(255,255,255,0.9);
+    color: var(--muted);
+    font-size: 12px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    pointer-events: none;
+  }
+  .room-list { display: flex; flex-direction: column; gap: 10px; }
+  .room-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    background: #f8faff;
+    border-radius: 10px;
+    flex-wrap: wrap;
+  }
+  .room-row svg { width: 22px; height: 22px; stroke: var(--navy); fill: none; stroke-width: 1.7; flex-shrink: 0; }
+  .room-name { font-weight: 600; min-width: 90px; }
+  .seg {
+    display: flex;
+    background: #e8edf5;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    color: var(--muted);
+  }
+  .seg button.active { background: var(--navy); color: #fff; }
+  .heavy-btn, .remove-btn {
+    border: 1.5px solid #d0d6e0;
+    background: #fff;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .heavy-btn.on { background: #ff6b6b; color: #fff; border-color: #ff6b6b; }
+  .remove-btn { color: #c0392b; }
+  .selectors { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 640px) {
+    .selectors { grid-template-columns: 1fr 1fr 1fr; }
+  }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--navy); }
+  select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1.5px solid #e0e5ee;
+    border-radius: 10px;
+    font-size: 14px;
+    background: #fff;
+  }
+  .price-card {
+    background: linear-gradient(145deg, var(--navy), var(--navy-light));
+    color: #fff;
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+  }
+  .price-card h2 { color: #fff; margin-top: 0; }
+  .service-name { font-size: 15px; opacity: 0.9; margin-bottom: 10px; }
+  .breakdown { font-size: 14px; margin: 8px 0; }
+  .breakdown div { display: flex; justify-content: space-between; padding: 3px 0; }
+  .total-line { font-size: 28px; font-weight: 700; margin: 12px 0 6px; }
+  .time-line { opacity: 0.9; margin-bottom: 14px; }
+  .quote-btn {
+    background: #fff;
+    color: var(--navy);
+    border: none;
+    padding: 14px 18px;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: 700;
+    width: 100%;
+    cursor: pointer;
+    margin-bottom: 10px;
+  }
+  .disclaimer { font-size: 12px; opacity: 0.8; line-height: 1.4; }
+  .empty-msg {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 15px;
+    pointer-events: none;
+    text-align: center;
+    padding: 20px;
+  }
+  .modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal.show { display: flex; }
+  .modal-inner {
+    background: #fff;
+    border-radius: 16px;
+    padding: 22px;
+    max-width: 440px;
+    width: 100%;
+    max-height: 80vh;
+    overflow: auto;
+  }
+  .modal-inner h3 { margin-top: 0; color: var(--navy); }
+  .modal-inner pre { background: #f4f6fa; padding: 12px; border-radius: 8px; font-size: 13px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="brand">LI ROCHA CLEANING SERVICES</p>
+    <h1>Build your home, see your exact price</h1>
+    <p>Tap your rooms — they snap into an open 3D house you can spin. The price updates live.</p>
+  </header>
+
+  <div class="card">
+    <h2>Step 1 — Tap to add your rooms</h2>
+    <div class="rooms-grid" id="roomsGrid"></div>
+  </div>
+
+  <div class="card">
+    <h2>Your home in 3D</h2>
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="houseCanvas"></canvas>
+      <div class="canvas-seal">Open-top 3D · no roof</div>
+      <div class="canvas-hint">drag to spin</div>
+      <div class="empty-msg" id="emptyMsg">Tap a room above to start building</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Step 2 — Size & condition of each room</h2>
+    <div class="room-list" id="roomList"></div>
+  </div>
+
+  <div class="card">
+    <h2>Step 3 — Service & location</h2>
+    <div class="selectors">
+      <div>
+        <label for="cleaningType">Cleaning type</label>
+        <select id="cleaningType">
+          <option value="residential">Residential</option>
+          <option value="deep">Deep</option>
+          <option value="move">Move in/out</option>
+          <option value="commercial">Commercial</option>
+        </select>
+      </div>
+      <div>
+        <label for="frequency">Frequency</label>
+        <select id="frequency">
+          <option value="onetime">One-time</option>
+          <option value="monthly">Monthly</option>
+          <option value="biweekly">Every 2 weeks</option>
+          <option value="weekly">Weekly</option>
+        </select>
+      </div>
+      <div>
+        <label for="city">City</label>
+        <select id="city">
+          <option>Manchester</option>
+          <option>Bedford</option>
+          <option>Goffstown</option>
+          <option>Hooksett</option>
+          <option>Auburn</option>
+          <option>Derry</option>
+          <option>Nashua</option>
+          <option>Salem</option>
+          <option>Other</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="price-card">
+    <h2>Your estimate</h2>
+    <div class="service-name" id="serviceName">Residential · One-time</div>
+    <div class="breakdown" id="breakdown"></div>
+    <div class="time-line" id="timeLine">Estimated time on site: —</div>
+    <div class="total-line" id="totalPrice">Estimated price: $—</div>
+    <button class="quote-btn" id="quoteBtn">Request this quote →</button>
+    <div class="disclaimer">Instant estimate from the rooms you choose. Final price confirmed after a quick walkthrough. A $120 minimum applies. Serving Manchester, Bedford, Goffstown, Hooksett, Auburn, Derry, Nashua & Salem, NH.</div>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-inner">
+    <h3>Quote summary (ready for form)</h3>
+    <pre id="modalContent"></pre>
+    <button class="quote-btn" onclick="document.getElementById('modal').classList.remove('show')">Close</button>
+  </div>
+</div>
+
+<script>
+// ===================== CONFIG (easy to edit) =====================
+const CONFIG = {
+  RATE_PER_MIN: 0.80,          // US$ per minute (~$48/h)
+  MIN_PRICE: 120,              // minimum estimate in US$
+  SIZE_MULT: { S: 0.75, M: 1.0, L: 1.4 },
+  HEAVY_MULT: 1.5,
+  SERVICE_MULT: {
+    residential: 1.0,
+    deep: 1.5,
+    move: 1.8,
+    commercial: 1.2
+  },
+  FREQ_MULT: {
+    onetime: 1.0,
+    monthly: 0.95,
+    biweekly: 0.90,
+    weekly: 0.85
+  },
+  SERVICE_LABEL: {
+    residential: "Residential",
+    deep: "Deep",
+    move: "Move in/out",
+    commercial: "Commercial"
+  },
+  FREQ_LABEL: {
+    onetime: "One-time",
+    monthly: "Monthly",
+    biweekly: "Every 2 weeks",
+    weekly: "Weekly"
+  }
+};
+
+const ROOMS = [
+  { type: "bedroom", label: "Bedroom", icon: "bed", color: "#8FB7F0", minM: 25 },
+  { type: "bath", label: "Bathroom", icon: "drop", color: "#7FD7C4", minM: 40 },
+  { type: "kitchen", label: "Kitchen", icon: "pot", color: "#F3C969", minM: 45 },
+  { type: "living", label: "Living", icon: "sofa", color: "#A6D97A", minM: 30 },
+  { type: "dining", label: "Dining", icon: "utensils", color: "#C9A6E8", minM: 20 },
+  { type: "office", label: "Office", icon: "laptop", color: "#9AA7B8", minM: 20 },
+  { type: "laundry", label: "Laundry", icon: "washer", color: "#7FC0E8", minM: 15 },
+  { type: "hall", label: "Hall", icon: "door", color: "#D7B89A", minM: 10 }
+];
+
+// ===================== STATE =====================
+let rooms = []; // {id, type, size:'M', heavy:false, animHeight:0, targetHeight:1}
+let nextId = 1;
+let rotation = 0.6; // radians
+let targetRotation = 0.6;
+let autoSpin = true;
+let lastInteraction = 0;
+let dragging = false;
+let lastX = 0;
+
+const canvas = document.getElementById("houseCanvas");
+const ctx = canvas.getContext("2d");
+const emptyMsg = document.getElementById("emptyMsg");
+
+// ===================== ICONS (simple SVG stroke paths as data) =====================
+const ICONS = {
+  bed: `<svg viewBox="0 0 24 24"><path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6"/><path d="M3 14h18"/><path d="M5 12V8a2 2 0 0 1 2-2h3"/><path d="M14 6h3a2 2 0 0 1 2 2v4"/></svg>`,
+  drop: `<svg viewBox="0 0 24 24"><path d="M12 2.5c-4 5-7 8-7 12a7 7 0 0 0 14 0c0-4-3-7-7-12z"/></svg>`,
+  pot: `<svg viewBox="0 0 24 24"><path d="M4 10h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8z"/><path d="M8 6h8"/><path d="M10 10V6"/><path d="M14 10V6"/></svg>`,
+  sofa: `<svg viewBox="0 0 24 24"><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/><path d="M4 14h16"/><path d="M6 10a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4"/></svg>`,
+  utensils: `<svg viewBox="0 0 24 24"><path d="M3 3v18"/><path d="M8 3v18"/><path d="M3 12h5"/><path d="M14 3l4 9-4 9"/></svg>`,
+  laptop: `<svg viewBox="0 0 24 24"><path d="M4 6h16v10H4z"/><path d="M2 18h20"/></svg>`,
+  washer: `<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="13" r="4"/><path d="M8 8h.01"/><path d="M16 8h.01"/></svg>`,
+  door: `<svg viewBox="0 0 24 24"><path d="M5 21V3h10l4 4v14"/><path d="M15 3v4h4"/><path d="M12 15h.01"/></svg>`
+};
+
+// ===================== INIT UI =====================
+function initRoomsGrid() {
+  const grid = document.getElementById("roomsGrid");
+  ROOMS.forEach(r => {
+    const btn = document.createElement("button");
+    btn.className = "room-btn";
+    btn.setAttribute("aria-label", `Add ${r.label}`);
+    btn.innerHTML = `${ICONS[r.icon]}<span>${r.label}</span><span class="badge" id="badge-${r.type}">0</span>`;
+    btn.onclick = () => addRoom(r.type);
+    grid.appendChild(btn);
+  });
+}
+
+function addRoom(type) {
+  const roomDef = ROOMS.find(r => r.type === type);
+  const id = nextId++;
+  rooms.push({
+    id,
+    type,
+    size: "M",
+    heavy: false,
+    animHeight: 0,
+    targetHeight: 1
+  });
+  updateBadges();
+  renderRoomList();
+  updatePrice();
+  emptyMsg.style.display = "none";
+  lastInteraction = performance.now();
+  autoSpin = false;
+}
+
+function removeRoom(id) {
+  rooms = rooms.filter(r => r.id !== id);
+  updateBadges();
+  renderRoomList();
+  updatePrice();
+  if (rooms.length === 0) emptyMsg.style.display = "flex";
+}
+
+function updateBadges() {
+  const counts = {};
+  rooms.forEach(r => counts[r.type] = (counts[r.type] || 0) + 1);
+  ROOMS.forEach(r => {
+    const el = document.getElementById(`badge-${r.type}`);
+    if (el) el.textContent = counts[r.type] || 0;
+  });
+}
+
+function renderRoomList() {
+  const list = document.getElementById("roomList");
+  list.innerHTML = "";
+  rooms.forEach(room => {
+    const def = ROOMS.find(r => r.type === room.type);
+    const row = document.createElement("div");
+    row.className = "room-row";
+    row.innerHTML = `
+      ${ICONS[def.icon]}
+      <span class="room-name">${def.label}</span>
+      <div class="seg">
+        <button data-size="S" class="${room.size==='S'?'active':''}">S</button>
+        <button data-size="M" class="${room.size==='M'?'active':''}">M</button>
+        <button data-size="L" class="${room.size==='L'?'active':''}">L</button>
+      </div>
+      <button class="heavy-btn ${room.heavy?'on':''}" data-heavy>Heavy</button>
+      <button class="remove-btn" data-remove aria-label="Remove room">×</button>
+    `;
+    row.querySelectorAll(".seg button").forEach(b => {
+      b.onclick = () => {
+        room.size = b.dataset.size;
+        room.targetHeight = room.size === "S" ? 0.7 : room.size === "L" ? 1.3 : 1;
+        renderRoomList();
+        updatePrice();
+      };
+    });
+    row.querySelector("[data-heavy]").onclick = (e) => {
+      room.heavy = !room.heavy;
+      e.target.classList.toggle("on");
+      updatePrice();
+    };
+    row.querySelector("[data-remove]").onclick = () => removeRoom(room.id);
+    list.appendChild(row);
+  });
+}
+
+// ===================== PRICING =====================
+function updatePrice() {
+  const service = document.getElementById("cleaningType").value;
+  const freq = document.getElementById("frequency").value;
+  const city = document.getElementById("city").value;
+
+  let baseMin = 0;
+  const groups = {};
+
+  rooms.forEach(room => {
+    const def = ROOMS.find(r => r.type === room.type);
+    const sizeMult = CONFIG.SIZE_MULT[room.size];
+    const heavyMult = room.heavy ? CONFIG.HEAVY_MULT : 1;
+    const minutes = def.minM * sizeMult * heavyMult;
+    baseMin += minutes;
+
+    const key = `${room.type}|${room.size}|${room.heavy}`;
+    if (!groups[key]) groups[key] = { count: 0, minutes, def, size: room.size, heavy: room.heavy };
+    groups[key].count++;
+  });
+
+  const serviceMult = CONFIG.SERVICE_MULT[service];
+  const freqMult = CONFIG.FREQ_MULT[freq];
+  const laborMin = baseMin * serviceMult;
+  let price = Math.max(CONFIG.MIN_PRICE, laborMin * CONFIG.RATE_PER_MIN * freqMult);
+  price = Math.round(price);
+
+  // breakdown
+  const bd = document.getElementById("breakdown");
+  bd.innerHTML = "";
+  Object.values(groups).forEach(g => {
+    const sub = Math.round(g.minutes * CONFIG.RATE_PER_MIN * g.count);
+    const heavyTag = g.heavy ? " · Heavy" : "";
+    const label = g.count > 1 ? `${g.count}× ${g.def.label} (${g.size}${heavyTag})` : `${g.def.label} (${g.size}${heavyTag})`;
+    const div = document.createElement("div");
+    div.innerHTML = `<span>${label}</span><span>$${sub}</span>`;
+    bd.appendChild(div);
+  });
+
+  if (serviceMult !== 1) {
+    const adj = Math.round(baseMin * (serviceMult - 1) * CONFIG.RATE_PER_MIN);
+    const div = document.createElement("div");
+    div.innerHTML = `<span>Service adjustment (${CONFIG.SERVICE_LABEL[service]})</span><span>${adj >= 0 ? "+" : ""}$${adj}</span>`;
+    bd.appendChild(div);
+  }
+  if (freqMult !== 1) {
+    const disc = Math.round(laborMin * CONFIG.RATE_PER_MIN * (freqMult - 1));
+    const div = document.createElement("div");
+    div.innerHTML = `<span>Frequency discount</span><span>${disc >= 0 ? "+" : ""}$${disc}</span>`;
+    bd.appendChild(div);
+  }
+
+  const hours = Math.floor(laborMin / 60);
+  const mins = Math.round(laborMin % 60);
+  const timeStr = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+
+  document.getElementById("serviceName").textContent = `${CONFIG.SERVICE_LABEL[service]} · ${CONFIG.FREQ_LABEL[freq]} · ${city}`;
+  document.getElementById("timeLine").textContent = `Estimated time on site: ${timeStr}`;
+  document.getElementById("totalPrice").textContent = `Estimated price: $${price}`;
+}
+
+// ===================== 3D CANVAS =====================
+function resizeCanvas() {
+  const wrap = document.getElementById("canvasWrap");
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = wrap.clientWidth * dpr;
+  canvas.height = wrap.clientHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resizeCanvas);
+resizeCanvas();
+
+function isoProject(x, y, z, rot) {
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  const rx = x * cos - y * sin;
+  const ry = x * sin + y * cos;
+  const scale = 52;
+  const sx = (rx - ry) * 0.866 * scale;
+  const sy = (rx + ry) * 0.5 * scale - z * scale * 0.85;
+  return { x: sx, y: sy };
+}
+
+function drawFurniture(type, sizeScale, baseX, baseY, rot, height) {
+  // Simple isometric furniture primitives, scaled
+  const s = 0.28 * sizeScale;
+  ctx.save();
+  ctx.globalAlpha = 0.85;
+  // We'll draw relative to room center later; this is called per room
+  ctx.restore();
+}
+
+function drawHouse() {
+  const w = canvas.width / (window.devicePixelRatio || 1);
+  const h = canvas.height / (window.devicePixelRatio || 1);
+  ctx.clearRect(0, 0, w, h);
+
+  if (rooms.length === 0) return;
+
+  // Animate heights
+  const now = performance.now();
+  rooms.forEach(r => {
+    const target = r.targetHeight || 1;
+    r.animHeight += (target - r.animHeight) * 0.12;
+    if (Math.abs(r.animHeight - target) < 0.01) r.animHeight = target;
+  });
+
+  // Smooth rotation
+  if (autoSpin && now - lastInteraction > 3500) {
+    targetRotation += 0.003;
+  }
+  rotation += (targetRotation - rotation) * 0.08;
+
+  // Grid placement: 4 columns
+  const cols = 4;
+  const positions = rooms.map((room, i) => ({
+    ...room,
+    col: i % cols,
+    row: Math.floor(i / cols)
+  }));
+
+  // Depth sort (back to front)
+  const sorted = [...positions].sort((a, b) => {
+    const da = a.col + a.row;
+    const db = b.col + b.row;
+    return da - db;
+  });
+
+  const centerOffsetX = -((cols - 1) * 0.5);
+  const centerOffsetY = -(Math.ceil(rooms.length / cols) * 0.5);
+
+  sorted.forEach(room => {
+    const def = ROOMS.find(r => r.type === room.type);
+    const gx = room.col + centerOffsetX;
+    const gy = room.row + centerOffsetY;
+    const wallH = 0.55 * room.animHeight * (room.size === "L" ? 1.15 : room.size === "S" ? 0.85 : 1);
+
+    // Floor
+    const corners = [
+      isoProject(gx, gy, 0, rotation),
+      isoProject(gx + 1, gy, 0, rotation),
+      isoProject(gx + 1, gy + 1, 0, rotation),
+      isoProject(gx, gy + 1, 0, rotation)
+    ];
+    ctx.beginPath();
+    ctx.moveTo(w/2 + corners[0].x, h/2 + corners[0].y);
+    corners.forEach(c => ctx.lineTo(w/2 + c.x, h/2 + c.y));
+    ctx.closePath();
+    ctx.fillStyle = def.color;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.08)";
+    ctx.stroke();
+
+    // Furniture (simple shapes)
+    drawRoomFurniture(room, gx, gy, wallH, w, h);
+
+    // Outer walls only
+    const neighbors = {
+      n: positions.some(p => p.col === room.col && p.row === room.row - 1),
+      s: positions.some(p => p.col === room.col && p.row === room.row + 1),
+      w: positions.some(p => p.col === room.col - 1 && p.row === room.row),
+      e: positions.some(p => p.col === room.col + 1 && p.row === room.row)
+    };
+
+    const shade = 0.55 + 0.25 * Math.sin(rotation);
+    if (!neighbors.n) drawWall(gx, gy, gx + 1, gy, wallH, w, h, shade * 0.9);
+    if (!neighbors.s) drawWall(gx, gy + 1, gx + 1, gy + 1, wallH, w, h, shade * 1.1);
+    if (!neighbors.w) drawWall(gx, gy, gx, gy + 1, wallH, w, h, shade * 0.75);
+    if (!neighbors.e) drawWall(gx + 1, gy, gx + 1, gy + 1, wallH, w, h, shade * 1.05);
+  });
+}
+
+function drawWall(x1, y1, x2, y2, h, cw, ch, shade) {
+  const p1 = isoProject(x1, y1, 0, rotation);
+  const p2 = isoProject(x2, y2, 0, rotation);
+  const p3 = isoProject(x2, y2, h, rotation);
+  const p4 = isoProject(x1, y1, h, rotation);
+  ctx.beginPath();
+  ctx.moveTo(cw/2 + p1.x, ch/2 + p1.y);
+  ctx.lineTo(cw/2 + p2.x, ch/2 + p2.y);
+  ctx.lineTo(cw/2 + p3.x, ch/2 + p3.y);
+  ctx.lineTo(cw/2 + p4.x, ch/2 + p4.y);
+  ctx.closePath();
+  const base = Math.floor(180 + shade * 40);
+  ctx.fillStyle = `rgb(${base},${base+10},${base+30})`;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(8,29,112,0.15)";
+  ctx.stroke();
+}
+
+function drawRoomFurniture(room, gx, gy, wallH, cw, ch) {
+  const def = ROOMS.find(r => r.type === room.type);
+  const scale = room.size === "L" ? 1.2 : room.size === "S" ? 0.75 : 1;
+  const cx = gx + 0.5;
+  const cy = gy + 0.5;
+  const z = 0.02;
+
+  ctx.save();
+  ctx.globalAlpha = 0.9;
+
+  function drawBox(ox, oy, oz, w, d, h, color) {
+    const pts = [
+      isoProject(cx + ox, cy + oy, z + oz, rotation),
+      isoProject(cx + ox + w, cy + oy, z + oz, rotation),
+      isoProject(cx + ox + w, cy + oy + d, z + oz, rotation),
+      isoProject(cx + ox, cy + oy + d, z + oz, rotation),
+      isoProject(cx + ox, cy + oy, z + oz + h, rotation),
+      isoProject(cx + ox + w, cy + oy, z + oz + h, rotation),
+      isoProject(cx + ox + w, cy + oy + d, z + oz + h, rotation),
+      isoProject(cx + ox, cy + oy + d, z + oz + h, rotation)
+    ].map(p => ({ x: cw/2 + p.x, y: ch/2 + p.y }));
+
+    // top
+    ctx.beginPath();
+    ctx.moveTo(pts[4].x, pts[4].y);
+    ctx.lineTo(pts[5].x, pts[5].y);
+    ctx.lineTo(pts[6].x, pts[6].y);
+    ctx.lineTo(pts[7].x, pts[7].y);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    // side
+    ctx.beginPath();
+    ctx.moveTo(pts[1].x, pts[1].y);
+    ctx.lineTo(pts[2].x, pts[2].y);
+    ctx.lineTo(pts[6].x, pts[6].y);
+    ctx.lineTo(pts[5].x, pts[5].y);
+    ctx.closePath();
+    ctx.fillStyle = shadeColor(color, 0.8);
+    ctx.fill();
+  }
+
+  function shadeColor(hex, f) {
+    const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
+    return `rgb(${Math.floor(r*f)},${Math.floor(g*f)},${Math.floor(b*f)})`;
+  }
+
+  const s = 0.22 * scale;
+  switch (room.type) {
+    case "living":
+      drawBox(-0.28, -0.1, 0, 0.55, 0.28, 0.18, "#6a8a9a"); // sofa
+      drawBox(0.1, 0.15, 0, 0.22, 0.18, 0.06, "#c9b896"); // table
+      drawBox(-0.35, -0.35, 0, 0.12, 0.08, 0.28, "#4a5a6a"); // TV
+      break;
+    case "kitchen":
+      drawBox(-0.3, -0.25, 0, 0.5, 0.2, 0.12, "#d0d0d0"); // counter
+      drawBox(0.15, -0.2, 0, 0.18, 0.22, 0.32, "#e8e8e8"); // fridge
+      drawBox(-0.15, 0.1, 0, 0.25, 0.18, 0.08, "#888"); // stove
+      break;
+    case "bedroom":
+      drawBox(-0.22, -0.15, 0, 0.48, 0.32, 0.14, "#f0e6d8"); // bed
+      drawBox(-0.35, -0.05, 0, 0.12, 0.12, 0.1, "#c8b8a0"); // nightstand
+      break;
+    case "bath":
+      drawBox(-0.2, -0.2, 0, 0.35, 0.22, 0.1, "#e0f0f0"); // tub
+      drawBox(0.15, 0.05, 0, 0.12, 0.12, 0.16, "#f8f8f8"); // toilet
+      break;
+    case "dining":
+      drawBox(-0.15, -0.1, 0, 0.3, 0.22, 0.08, "#b09070"); // table
+      break;
+    case "office":
+      drawBox(-0.2, -0.05, 0, 0.35, 0.18, 0.1, "#a0a8b0"); // desk
+      drawBox(-0.05, 0.15, 0, 0.12, 0.12, 0.22, "#707880"); // chair
+      break;
+    case "laundry":
+      drawBox(-0.22, -0.1, 0, 0.18, 0.18, 0.22, "#d0d8e0"); // washer
+      drawBox(0.02, -0.1, 0, 0.18, 0.18, 0.22, "#c8d0d8"); // dryer
+      break;
+    case "hall":
+      drawBox(-0.1, -0.05, 0, 0.2, 0.08, 0.12, "#c8b8a0"); // console
+      break;
+  }
+  ctx.restore();
+}
+
+function loop() {
+  drawHouse();
+  requestAnimationFrame(loop);
+}
+loop();
+
+// Interaction
+function onPointerDown(e) {
+  dragging = true;
+  lastX = e.clientX || (e.touches && e.touches[0].clientX);
+  lastInteraction = performance.now();
+  autoSpin = false;
+  canvas.setPointerCapture?.(e.pointerId);
+}
+function onPointerMove(e) {
+  if (!dragging) return;
+  const x = e.clientX || (e.touches && e.touches[0].clientX);
+  const dx = x - lastX;
+  targetRotation += dx * 0.008;
+  lastX = x;
+  lastInteraction = performance.now();
+}
+function onPointerUp() {
+  dragging = false;
+  lastInteraction = performance.now();
+}
+
+canvas.addEventListener("pointerdown", onPointerDown);
+canvas.addEventListener("pointermove", onPointerMove);
+canvas.addEventListener("pointerup", onPointerUp);
+canvas.addEventListener("pointerleave", onPointerUp);
+canvas.addEventListener("touchstart", onPointerDown, { passive: true });
+canvas.addEventListener("touchmove", onPointerMove, { passive: true });
+canvas.addEventListener("touchend", onPointerUp);
+
+// Selects
+["cleaningType","frequency","city"].forEach(id => {
+  document.getElementById(id).addEventListener("change", updatePrice);
+});
+
+// Quote button
+document.getElementById("quoteBtn").onclick = () => {
+  const service = document.getElementById("cleaningType").value;
+  const freq = document.getElementById("frequency").value;
+  const city = document.getElementById("city").value;
+  const priceText = document.getElementById("totalPrice").textContent;
+  const timeText = document.getElementById("timeLine").textContent;
+
+  const roomSummary = rooms.map(r => {
+    const def = ROOMS.find(d => d.type === r.type);
+    return `${def.label} (${r.size}${r.heavy ? ", Heavy" : ""})`;
+  }).join("\n");
+
+  const summary = `SERVICE: ${CONFIG.SERVICE_LABEL[service]}
+FREQUENCY: ${CONFIG.FREQ_LABEL[freq]}
+CITY: ${city}
+
+ROOMS:
+${roomSummary || "(none)"}
+
+${timeText}
+${priceText}
+
+---
+Fields ready for existing "Request Free Quote" form:
+service, frequency, city, rooms, estimated_price`;
+
+  document.getElementById("modalContent").textContent = summary;
+  document.getElementById("modal").classList.add("show");
+};
+
+// Init
+initRoomsGrid();
+updatePrice();
+</script>
+</body>
+</html>
