@@ -183,3 +183,7 @@ Tested commit 8ed7179dd8d8f8148e3298aa66bd26191f0c8ecc tree 2cbec044f8992e07a1c3
 
 ## Stage08A passing evidence and protected 08B scope — 2026-11-30
 CI46509543219 7/7, 3/3 private admin browser, existing Core57 and estimate350; tested97f195f. See docs/admin/STAGE-08A-PRIVATE-WORKSPACE.md and STAGE-08B-CRM-OPERATIONS.md. Next protected extension uses exact 13 paths and narrow SQL grants in disposable lab only; separate explicit authorization required before implementing new Core operations/migration, no real permissions or production changes. Existing standing correction authority applies within approved scopes. No false 10/10 claim.
+
+
+## Stage08B passing evidence and proposed 08C scope — 2026-11-30
+CI46516707115 7/7, 342 new admin assertions, 4/4 private browser, existing Core57 and estimator350; tested6cc5fe2. See docs/admin/STAGE-08B-CRM-OPERATIONS.md and STAGE-08C-GOVERNANCE-FINANCE.md. Next exact 13-path protected lab exception covers internal USD billing drafts, synthetic team assignments, private CMS drafts, explicit synthetic consent and notification drafts, narrow grants. Owner approval of new rules required; no real payments, messages, public publication, role changes, VPS, merge or deployment. Standing scoped correction authority applies. No 10/10 claim.
