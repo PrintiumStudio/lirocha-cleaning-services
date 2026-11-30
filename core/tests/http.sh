@@ -37,7 +37,15 @@ umask 077
 export LAB_SECRET_DIR="$(mktemp -d)"
 project="lirocha-core-lab-$(openssl rand -hex 6)"
 export CORE_IMAGE="lirocha-core-lab:${project#lirocha-core-lab-}"
-cleanup(){ docker compose -p "$project" -f compose.yaml down -v --remove-orphans >/dev/null 2>&1 || true; docker image rm "$CORE_IMAGE" >/dev/null 2>&1 || true; rm -rf "$LAB_SECRET_DIR"; }
+pricing_projects=()
+cleanup(){
+  for isolated in "${pricing_projects[@]}"; do
+    docker compose -p "$isolated" -f compose.yaml down -v --remove-orphans >/dev/null 2>&1 || true
+  done
+  docker compose -p "$project" -f compose.yaml down -v --remove-orphans >/dev/null 2>&1 || true
+  docker image rm "$CORE_IMAGE" >/dev/null 2>&1 || true
+  rm -rf "$LAB_SECRET_DIR"
+}
 trap cleanup EXIT
 for name in admin migrator runtime backup; do openssl rand -hex 32 > "$LAB_SECRET_DIR/$name"; chmod 0444 "$LAB_SECRET_DIR/$name"; done
 # Resolve official images to immutable repository digests BEFORE the build.
@@ -62,3 +70,23 @@ for service in db api; do
   test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$container")" = 0
 done
 echo 'Isolated Core lab: PASS'
+
+# Each published fixture gets a fresh database/volume and private Compose
+# network. Never disable triggers, edit migrations, reuse production data,
+# or delete/replace a published pricing record to set up the next scenario.
+for mode in wrong-checksum wrong-json self-consistent-altered canonical; do
+  isolated="$project-price-$mode"
+  pricing_projects+=("$isolated")
+  pc(){ docker compose -p "$isolated" -f compose.yaml "$@"; }
+  pc config --quiet
+  pc up -d --wait db
+  pc run --rm -T migrate
+  pc up -d api
+  for service in db api; do
+    container="$(pc ps -q "$service")"
+    test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$container")" = 0
+  done
+  pc run --rm -T test php tests/pricing-integrity.php "$mode"
+  pc down -v --remove-orphans
+done
+echo 'Published pricing integrity: all four independent disposable scenarios PASS'
