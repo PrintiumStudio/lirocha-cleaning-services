@@ -70,7 +70,7 @@ export default function HouseScene({rooms}:{rooms:Room[]}){
      const v=radius*1.04*Math.max(1,1/aspect);
      camera.left=-v*aspect;camera.right=v*aspect;camera.top=v;camera.bottom=-v;
      camera.position.set(0,radius*2.45,radius*1.7);camera.lookAt(0,.2,0);camera.updateProjectionMatrix();
-     root.rotation.y=yaw.current;r.render(scene,camera);
+     root.rotation.y=yaw.current;local.renderer.render(scene,camera);
     }
     repaint.current=draw;
     const resize=()=>{const rect=host.getBoundingClientRect();size.current={w:Math.max(1,Math.floor(rect.width)),h:Math.max(1,Math.floor(rect.height))};r.setSize(size.current.w,size.current.h,false);draw();};
