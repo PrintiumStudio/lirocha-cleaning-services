@@ -1,0 +1,55 @@
+import { chromium } from '../../frontend-v3/node_modules/playwright/index.mjs';
+import assert from 'node:assert/strict';
+const origin = 'http://127.0.0.1:8089';
+const browser = await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try {
+  const page = await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+  const errors=[], external=[], requests=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{requests.push(r.url());if(!r.url().startsWith(origin)&&!r.url().startsWith('blob:')&&!r.url().startsWith('data:'))external.push(r.url())});
+  await page.goto(origin);
+  await page.evaluate(async()=>{ await import('/assets/three/r187/runtime.js'); });
+  const early=requests.slice();
+  assert.ok(!early.some(u=>/chunks\/(?:OrbitControls|model-loader)-|\/draco\//.test(u)), 'Optional resources loaded prematurely');
+  const result=await page.evaluate(async()=>{
+    const m=await import('/assets/three/r187/runtime.js');
+    const T=m;
+    if(m.revision!=='187')throw Error('Wrong revision');
+    const canvas=document.createElement('canvas');
+    document.body.append(canvas);
+    const renderer=m.createRenderer(canvas);
+    if(!renderer)throw Error('WebGL2 unavailable in test browser');
+    renderer.setSize(128,128);
+    const scene=new T.Scene();
+    const camera=new T.PerspectiveCamera(60,1,0.1,100);
+    camera.position.set(0,0,3);
+    camera.lookAt(0,0,0);
+    const mesh=new T.Mesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0xff0000}));
+    scene.add(mesh);
+    const target=new T.WebGLRenderTarget(128,128);
+    renderer.setRenderTarget(target);
+    renderer.render(scene,camera);
+    const p=new Uint8Array(4);
+    renderer.readRenderTargetPixels(target,64,64,1,1,p);
+    if(p[0]<180||p[1]>30||p[2]>30)throw Error('Rendered pixel not red: '+p);
+    renderer.setRenderTarget(null);
+    renderer.render(scene,camera);
+    // The caller triggers optional modules only when requested.
+    const controls=new (await m.loadOrbitControls())(camera,canvas);
+    controls.update();
+    const {loader,dispose}=await m.createGLTFLoader();
+    const model=await loader.parseAsync(JSON.stringify({asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{name:'Fixture'}]}),'');
+    if(!model.scene.getObjectByName('Fixture'))throw Error('GLTF import failed');
+    const wasm=await fetch('/assets/three/r187/draco/draco_decoder.wasm');
+    if(!wasm.ok||!WebAssembly.validate(await wasm.arrayBuffer()))throw Error('Draco WASM invalid');
+    if(m.createRenderer({getContext:()=>null})!==null)throw Error('WebGL fallback signal failed');
+    controls.dispose();dispose();target.dispose();mesh.geometry.dispose();mesh.material.dispose();renderer.dispose();
+    return {revision:m.revision,pixel:Array.from(p),gltf:true,wasm:true,fallback:true};
+  });
+  assert.equal(result.revision,'187');
+  assert.ok(requests.some(u=>/chunks\/OrbitControls-/.test(u)), 'Orbit module not fetched');
+  assert.ok(requests.some(u=>/chunks\/model-loader-/.test(u)), 'Model loader not fetched');
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(external,[]);
+  console.log('THREE BROWSER PASS',JSON.stringify({...result, lazy:true}));
+} finally { await browser.close(); }
