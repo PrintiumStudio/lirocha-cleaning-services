@@ -187,3 +187,7 @@ CI46509543219 7/7, 3/3 private admin browser, existing Core57 and estimate350; t
 
 ## Stage08B passing evidence and proposed 08C scope — 2026-11-30
 CI46516707115 7/7, 342 new admin assertions, 4/4 private browser, existing Core57 and estimator350; tested6cc5fe2. See docs/admin/STAGE-08B-CRM-OPERATIONS.md and STAGE-08C-GOVERNANCE-FINANCE.md. Next exact 13-path protected lab exception covers internal USD billing drafts, synthetic team assignments, private CMS drafts, explicit synthetic consent and notification drafts, narrow grants. Owner approval of new rules required; no real payments, messages, public publication, role changes, VPS, merge or deployment. Standing scoped correction authority applies. No 10/10 claim.
+
+
+## Stage08C automated evidence — 2026-11-30
+Tested 4a63b7e6c1c8319297dd9386c15dfaab650600ea tree900d934e3bfd983fe85846a3d8f66bc72ab017df, CI46520557060 completed 7/7. Core142210177663: 57 legacy,350 estimator,342 CRM,116 governance assertions; 5/5 private admin browser scenarios (13.1s), private HTTP smoke, isolated Core/admin lab, synthetic restored hashes. Legacy backup .087s restore .055s 100777 bytes total3.589s peak2097152. Backend142210176796, infrastructure142210177510, secrets142210177521, runtime142210177610, frontend142210178057, final142215393508 passed. Stage08 laboratory functional gate passed; not production acceptance, legal billing/employee accounts/public CMS/real messaging/real consent/multi-crew and external integration remain deliberately disabled. No production operations. Owner requested proceed to Stage09.
