@@ -172,3 +172,7 @@ Owner explicitly conditionally homologated Stage03 (tested 769d2be6d6b1602b20692
 
 ## Stage 04 homologation dossier prepared — 2026-11-30
 Stage04 tested head 691e73b013488d2db079f70496978628b2dd81b1, CI46456964653 all six jobs pass, 56 Chromium cases and five existing units. Owner requested documentation and Stage05 proposal only; conditional homologation not yet granted. Strict lab metrics and manual checks pending. No approved legal/privacy routes found; LR-08 remains incomplete pending owner-approved policy text/URLs. See docs/design-system/STAGE-04-HOMOLOGATION.md and STAGE-05-PAGES-FOOTER.md. No Stage05 code/branch, merge or deployment authorized.
+
+
+## Owner decision — 2026-11-30: Stage 04 conditional homologation
+Owner explicitly conditionally homologated Stage04 (tested 691e73b013488d2db079f70496978628b2dd81b1, CI46456964653 success) and authorized the exact isolated Stage05 scope in docs/design-system/STAGE-05-PAGES-FOOTER.md. All pending evidence and legal/privacy document approval retained; no Stage06 authorization, merge or deployment.
