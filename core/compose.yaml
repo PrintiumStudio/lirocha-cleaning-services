@@ -1,0 +1,66 @@
+services:
+  db:
+    image: ${PG_IMAGE:?resolve PostgreSQL digest first}
+    environment:
+      POSTGRES_USER: core_admin
+      POSTGRES_DB: core_lab
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [admin]
+    volumes: [core_data:/var/lib/postgresql]
+    networks: [core_private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U core_admin -d core_lab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  migrate:
+    image: ${CORE_IMAGE:?set isolated image name}
+    build:
+      context: .
+      args:
+        PHP_IMAGE: ${PHP_IMAGE:?resolve PHP digest first}
+    environment: &lab
+      CORE_LAB: '1'
+    secrets: [admin, migrator, runtime, backup]
+    networks: [core_private]
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["php","bin/migrate.php","--initialize-lab"]
+  api:
+    image: ${CORE_IMAGE:?set isolated image name}
+    environment: *lab
+    secrets: [runtime]
+    networks: [core_private]
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh","-c","exec php -d display_errors=0 -d log_errors=0 -S 0.0.0.0:8080 -t public public/index.php 2>/dev/null"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  test:
+    image: ${CORE_IMAGE:?set isolated image name}
+    environment: *lab
+    secrets: [admin, migrator, runtime, backup]
+    networks: [core_private]
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["php","tests/run.php"]
+secrets:
+  admin:
+    file: ${LAB_SECRET_DIR:?create ephemeral secrets}/admin
+  migrator:
+    file: ${LAB_SECRET_DIR:?create ephemeral secrets}/migrator
+  runtime:
+    file: ${LAB_SECRET_DIR:?create ephemeral secrets}/runtime
+  backup:
+    file: ${LAB_SECRET_DIR:?create ephemeral secrets}/backup
+volumes:
+  core_data:
+networks:
+  core_private:
+    internal: true

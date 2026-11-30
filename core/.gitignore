@@ -1,0 +1,6 @@
+*.dump
+*.sql.gz
+*.pgpass
+/runtime/
+/snapshots/
+/lab-secrets/

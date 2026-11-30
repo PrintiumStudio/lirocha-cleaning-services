@@ -149,9 +149,18 @@ jobs:
           retention-days: 14
       - if: always()
         run: docker rm -f lirocha-three-qa || true
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: PostgreSQL 18 isolated Core migration, API, security and recovery
+        run: bash core/tests/http.sh
   quality-gate:
     if: always()
-    needs: [frontend, infrastructure, secrets, backend, three-runtime]
+    needs: [frontend, infrastructure, secrets, backend, three-runtime, core]
     runs-on: ubuntu-latest
     steps:
       - name: Enforce all checks and promotion path
@@ -161,13 +170,14 @@ jobs:
           SECRETS: ${{ needs.secrets.result }}
           BACKEND: ${{ needs.backend.result }}
           THREE_RUNTIME: ${{ needs.three-runtime.result }}
+          CORE: ${{ needs.core.result }}
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
           HEAD: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPO: ${{ github.repository }}
         run: |
-          for result in "$FRONTEND" "$INFRA" "$SECRETS" "$BACKEND" "$THREE_RUNTIME"; do
+          for result in "$FRONTEND" "$INFRA" "$SECRETS" "$BACKEND" "$THREE_RUNTIME" "$CORE"; do
             if [ "$result" != success ]; then echo "Quality Gate blocked: $result"; exit 1; fi
           done
           if [ "$EVENT" = pull_request ] && [ "$BASE" = main ]; then
