@@ -168,3 +168,7 @@ Stage03 tested head 769d2be6d6b1602b206923171f8f858b144cc9b1, CI46454860107 all 
 
 ## Owner decision — 2026-11-30: Stage 03 conditional homologation
 Owner explicitly conditionally homologated Stage03 (tested 769d2be6d6b1602b206923171f8f858b144cc9b1, CI46454860107 success), temporarily accepted nonsticky navbar while retaining original sticky requirement for later review, and authorized exact isolated Stage04 scope in docs/design-system/STAGE-04-HERO-CAROUSEL.md. All outstanding acceptance/release gates remain. No merge, deployment or Stage05 authorization.
+
+
+## Stage 04 homologation dossier prepared — 2026-11-30
+Stage04 tested head 691e73b013488d2db079f70496978628b2dd81b1, CI46456964653 all six jobs pass, 56 Chromium cases and five existing units. Owner requested documentation and Stage05 proposal only; conditional homologation not yet granted. Strict lab metrics and manual checks pending. No approved legal/privacy routes found; LR-08 remains incomplete pending owner-approved policy text/URLs. See docs/design-system/STAGE-04-HOMOLOGATION.md and STAGE-05-PAGES-FOOTER.md. No Stage05 code/branch, merge or deployment authorized.
