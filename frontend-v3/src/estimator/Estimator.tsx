@@ -30,9 +30,9 @@ export default function Estimator({onQuote}:{onQuote:(value:Snapshot)=>void}){
    </div>
    <div className="lr-est-side">
     <section className="lr-est-card"><h3>Step 3 — Service &amp; location</h3><div className="lr-est-selects">
-     <label>Cleaning type<select value={service} onChange={e=>setService(e.target.value as Service)}>{Object.entries(CONFIG.SERVICE_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-     <label>Frequency<select value={frequency} onChange={e=>setFrequency(e.target.value as Frequency)}>{Object.entries(CONFIG.FREQ_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-     <label>City<select value={city} onChange={e=>setCity(e.target.value)}>{CONFIG.CITIES.map(c=><option key={c}>{c}</option>)}</select></label>
+     <label htmlFor="lr-est-service"><span id="lr-est-service-label">Cleaning type</span><select id="lr-est-service" aria-labelledby="lr-est-service-label" value={service} onChange={e=>setService(e.target.value as Service)}>{Object.entries(CONFIG.SERVICE_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+     <label htmlFor="lr-est-frequency"><span id="lr-est-frequency-label">Frequency</span><select id="lr-est-frequency" aria-labelledby="lr-est-frequency-label" value={frequency} onChange={e=>setFrequency(e.target.value as Frequency)}>{Object.entries(CONFIG.FREQ_LABEL).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+     <label htmlFor="lr-est-city"><span id="lr-est-city-label">City</span><select id="lr-est-city" aria-labelledby="lr-est-city-label" value={city} onChange={e=>setCity(e.target.value)}>{CONFIG.CITIES.map(c=><option key={c}>{c}</option>)}</select></label>
     </div></section>
     <section className="lr-est-price"><h3>Your estimate</h3><p className="lr-est-context">{CONFIG.SERVICE_LABEL[service]} · {CONFIG.FREQ_LABEL[frequency]} · {city}</p>
      <div className="lr-est-breakdown">{result.groups.map(g=><div key={g.room.type+'|'+g.room.size+'|'+g.room.heavy}><span><RoomIcon type={g.room.type}/>{g.count>1?g.count+'× ':''}{def(g.room.type).label} ({g.room.size}{g.room.heavy?' · Heavy':''})</span><strong>${g.subtotal}</strong></div>)}

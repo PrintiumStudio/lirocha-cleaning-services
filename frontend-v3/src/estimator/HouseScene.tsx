@@ -45,7 +45,13 @@ export default function HouseScene({rooms}:{rooms:Room[]}){
  },[]);
  useEffect(()=>{
   const media=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const sync=()=>{reduced.current=media.matches;};sync();media.addEventListener('change',sync);
+  const sync=()=>{
+   reduced.current=media.matches;
+   if(media.matches&&state.current){
+    for(const g of state.current.growing.keys())g.scale.set(1,1,1);
+    state.current.growing.clear();repaint.current();
+   }
+  };sync();media.addEventListener('change',sync);
   return()=>media.removeEventListener('change',sync);
  },[]);
  useEffect(()=>{
@@ -58,7 +64,12 @@ export default function HouseScene({rooms}:{rooms:Room[]}){
   async function init(){
    try{
     const rt=await loadRuntime();if(cancelled)return;
-    const r=rt.createRenderer(el,{antialias:true,alpha:false,preserveDrawingBuffer:true});if(!r)return;
+    // Context attributes are fixed by the FIRST getContext call. The reviewed
+    // r187 helper obtains this same context; renderer options alone cannot
+    // change its drawing-buffer preservation setting.
+    const gl=el.getContext('webgl2',{antialias:true,alpha:true,preserveDrawingBuffer:true});
+    if(!gl||gl.isContextLost())return;
+    const r=rt.createRenderer(el,{antialias:true,alpha:true,preserveDrawingBuffer:true});if(!r)return;
     const scene=new rt.Scene(),root=new rt.Group(),camera=new rt.OrthographicCamera(-5,5,5,-5,.1,300);
     scene.add(root,new rt.AmbientLight('#fff8eb',1.65));
     const light=new rt.DirectionalLight('#ffffff',2.1);light.castShadow=true;light.shadow.mapSize.width=1024;light.shadow.mapSize.height=1024;light.shadow.bias=-.0001;light.shadow.normalBias=.02;scene.add(light);
@@ -78,7 +89,10 @@ export default function HouseScene({rooms}:{rooms:Room[]}){
     let previous=0;
     const loop=(now:number)=>{if(cancelled||!local)return;const dt=previous?Math.min(.05,(now-previous)/1000):0;previous=now;
      if(visible.current&&!document.hidden){
-      const moving=!reduced.current&&!pauseRef.current&&!drag.current&&!focused.current&&now-last.current>3500;
+      // Keep keyboard focus protection, but derive focus from the actual DOM
+      // as well so a completed pointer interaction cannot leave stale focus.
+      const hasFocus=focused.current&&host.contains(document.activeElement);
+      const moving=!reduced.current&&!pauseRef.current&&!drag.current&&!hasFocus&&now-last.current>=3500;
       if(moving)yaw.current=(yaw.current+dt*.14)%(Math.PI*2);
       let growing=false;for(const [g,start] of local.growing){const t=reduced.current?1:Math.min(1,(now-start)/380);g.scale.set(1,.025+.975*(1-(1-t)**3),1);if(t===1)local.growing.delete(g);growing=true;}
       if(moving||growing)draw();
@@ -102,7 +116,7 @@ export default function HouseScene({rooms}:{rooms:Room[]}){
  const end=(e:PointerEvent<HTMLDivElement>)=>{if(drag.current?.id===e.pointerId){drag.current=null;last.current=performance.now();}};
  const toggle=()=>{pauseRef.current=!pauseRef.current;setPaused(pauseRef.current);last.current=performance.now();};
  const keyboard=(e:KeyboardEvent<HTMLDivElement>)=>{if(e.target!==e.currentTarget)return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();turn(e.key==='ArrowLeft'?-.16:.16);}else if(e.key===' '){e.preventDefault();toggle();}};
- return <><div ref={wrapper} className="lr-est-scene" tabIndex={0} role="region" aria-label="House model. Left and right arrows rotate; space pauses or resumes automatic rotation." onKeyDown={keyboard} onFocus={()=>{focused.current=true;}} onBlur={()=>{focused.current=false;last.current=performance.now();}} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} data-room-count={rooms.length} data-renderer={rooms.length?renderer:'empty'}>
+ return <><div ref={wrapper} className="lr-est-scene" tabIndex={0} role="region" aria-label="House model. Left and right arrows rotate; space pauses or resumes automatic rotation." onKeyDown={keyboard} onFocus={()=>{focused.current=true;}} onBlur={()=>{focused.current=false;last.current=performance.now();}} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onPointerLeave={e=>{if(!drag.current?.horizontal)end(e);}} onLostPointerCapture={end} data-room-count={rooms.length} data-renderer={rooms.length?renderer:'empty'}>
  <canvas ref={canvas} className={rooms.length&&renderer==='webgl'?'lr-est-canvas':'lr-est-canvas lr-est-hidden'} aria-hidden="true"/>
  {rooms.length>0&&renderer==='2d'&&<FallbackHouse parts={house.parts} width={house.width} depth={house.depth} yaw={fallbackYaw}/>}
  {!rooms.length&&<div className="lr-est-empty">Tap a room above to start building</div>}
