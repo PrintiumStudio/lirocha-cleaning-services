@@ -160,3 +160,7 @@ Owner explicitly authorized conditional Stage 1 homologation, deferring compleme
 
 ## Owner decision — 2026-11-30: Stage 02 conditional homologation
 Stage 02 implementation cdb452ddd2210422d2e7c010bfaa68f66384d09e passed all six Quality Gate jobs (46450552187), 24 browser tests and five existing unit tests. Owner expressly conditionally homologated Stage 02 with outstanding tests retained and authorized isolated Stage 03 Glass navbar/PR11 animated brand scope only. See docs/design-system/STAGE-02-HOMOLOGATION.md. No merge, deployment or Stage 04 authorization; all release blockers and AGENTS §0 remain.
+
+
+## Stage 03 homologation dossier prepared — 2026-11-30
+Stage03 tested head 769d2be6d6b1602b206923171f8f858b144cc9b1, CI46454860107 all six jobs pass, 44 Chromium cases and five existing unit tests. Owner requested documentation and Stage04 proposal; conditional homologation not yet granted. Nonsticky header deviates from Master v1.0 sticky requirement, requires owner decision. All release blockers retained. See docs/design-system/STAGE-03-HOMOLOGATION.md and STAGE-04-HERO-CAROUSEL.md. No Stage04 code/branch, merge or deployment authorized.
