@@ -4,6 +4,8 @@ services:
     build:
       context: .
       dockerfile: docker/nginx/Dockerfile
+      args:
+        VITE_LR_ESTIMATE_INTEGRATION: '1'
     depends_on: [php]
     ports:
       - "127.0.0.1:8080:80"
@@ -16,6 +18,10 @@ services:
     volumes:
       - ./backend/public:/var/www/lirocha:ro
       - ./backend/config:/test-config:ro
+      - ./core/src/Estimate.php:/opt/lirocha-estimate/src/Estimate.php:ro
+      - ./frontend-v3/src/estimator/config.json:/opt/lirocha-estimate/estimator-config.json:ro
+      - ./backend/src/QuoteEstimate.php:/opt/lirocha-estimate/QuoteEstimate.php:ro
+      - ./backend/config/estimate.lab.enabled:/opt/lirocha-estimate/enabled:ro
     networks: [private]
     depends_on: [mailpit]
   mailpit:
@@ -36,6 +42,10 @@ services:
     volumes:
       - ./:/repo:ro
       - ./backend/config/smtp.test.php:/opt/lirocha-mail/smtp.php:ro
+      - ./core/src/Estimate.php:/opt/lirocha-estimate/src/Estimate.php:ro
+      - ./frontend-v3/src/estimator/config.json:/opt/lirocha-estimate/estimator-config.json:ro
+      - ./backend/src/QuoteEstimate.php:/opt/lirocha-estimate/QuoteEstimate.php:ro
+      - ./backend/config/estimate.lab.enabled:/opt/lirocha-estimate/enabled:ro
     networks: [private, edge]
 networks:
   edge: {}

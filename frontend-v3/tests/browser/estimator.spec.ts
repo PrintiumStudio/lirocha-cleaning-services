@@ -74,7 +74,7 @@ test('existing quote prefill, fail closed and explicitly mocked submission',asyn
  await page.evaluate(()=>{(window as Window&{__LR_ESTIMATE_LAB__?:typeof fetch}).__LR_ESTIMATE_LAB__=(...args)=>fetch(...args);});
  await form.getByRole('button',{name:'Request Free Quote'}).click();await expect(form.locator('#quote-status')).toHaveText('Estimate test request accepted.');
  expect(requests).toHaveLength(1);const body=new URLSearchParams(requests[0]);
- expect(body.get('estimated_price')).toBe('120');expect(body.get('frequency')).toBe('weekly');expect(body.get('estimate_service')).toBe('deep');expect(JSON.parse(body.get('rooms')!)).toHaveLength(1);expect(body.get('message')).toContain('Existing notes');
+ expect(body.get('estimated_price')).toBe('120');expect(body.get('frequency')).toBe('weekly');expect(body.get('estimate_service')).toBe('deep');expect(JSON.parse(body.get('rooms')!)).toHaveLength(1);expect(body.get('message')).toContain('Existing notes');expect(body.get('message')).toBe('Existing notes');
 });
 
 test('rotation lifecycle and mouse/touch input in real WebGL',async({page})=>{

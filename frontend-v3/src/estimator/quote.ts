@@ -1,6 +1,7 @@
 import {calculate,CONFIG} from './model.ts';
 import type {Input,Service} from './model.ts';
 export type Snapshot=Input&{version:number;estimated_price:number;estimated_time:string};
+const DISCLAIMER='Instant estimate from the rooms you choose. Final price confirmed after a quick walkthrough. A $120 minimum applies. Serving Manchester, Bedford, Goffstown, Hooksett, Auburn, Derry, Nashua & Salem, NH.';
 const SERVICE_MAP:Record<Service,string>={residential:'Residential Cleaning',deep:'Deep Cleaning',move:'Move In / Move Out',commercial:'Commercial Cleaning'};
 export function formService(service:Service){return SERVICE_MAP[service];}
 export function snapshot(input:Input):Snapshot{
@@ -24,5 +25,24 @@ export function estimatePayload(data:FormData,s:Snapshot):URLSearchParams{
  const expected=snapshot({rooms:s.rooms,service:s.service,frequency:s.frequency,city:s.city});
  if(s.version!==expected.version||s.estimated_price!==expected.estimated_price||s.estimated_time!==expected.estimated_time||data.get('city')!==s.city||data.get('service')!==formService(s.service))throw Error('Estimate mismatch');
  const notes=String(data.get('details')??'');if(!notes.includes(summary(s))||new TextEncoder().encode(notes).length>3000)throw Error('Estimate details mismatch');
- return new URLSearchParams({estimate_version:String(s.version),estimate_service:s.service,frequency:s.frequency,rooms:JSON.stringify(s.rooms),estimated_price:String(s.estimated_price),estimated_time:s.estimated_time});
+ return new URLSearchParams({estimate_version:String(s.version),estimate_service:s.service,frequency:s.frequency,rooms:JSON.stringify(s.rooms.map(({id,type,size,heavy,position})=>({id,type,size,heavy,position}))),estimated_price:String(s.estimated_price),estimated_time:s.estimated_time});
+}
+
+export function verifiedSummary(s:Snapshot):string{
+ return summary(s).replace('--- Interactive estimate ---','--- Verified interactive estimate ---').replace('--- End estimate ---',DISCLAIMER+'\n--- End estimate ---');
+}
+export function estimateNotes(data:FormData,s:Snapshot):string{
+ // Validate the current snapshot and exact prefilled block before extracting.
+ estimatePayload(data,s);
+ const details=String(data.get('details')??''),block=summary(s);
+ const notes=details.replace(block,'').trim();
+ if(/---\s*(?:Verified\s+)?Interactive estimate\s*---|---\s*End estimate\s*---/i.test(notes))throw Error('Ambiguous estimate details');
+ const message=[notes,verifiedSummary(s)].filter(Boolean).join('\n\n');
+ if(new TextEncoder().encode(message).length>3000)throw Error('Estimate details exceed limit');
+ return notes;
+}
+export function verifiedAcknowledgement(result:unknown,s:Snapshot):boolean{
+ if(!result||typeof result!=='object')return false;
+ const r=result as Record<string,unknown>;
+ return r.success===true&&r.estimate_verified===true&&r.estimate_version===s.version&&r.estimated_price===s.estimated_price&&r.estimated_time===s.estimated_time;
 }

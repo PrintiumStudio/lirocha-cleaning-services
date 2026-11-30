@@ -1,4 +1,4 @@
-import {estimatePayload} from './estimator/quote.ts';
+import {estimatePayload,estimateNotes,verifiedAcknowledgement} from './estimator/quote.ts';
 import type {Snapshot} from './estimator/quote.ts';
 export function wrapSlide(index:number,count:number):number {return ((index%count)+count)%count;}
 export function canRotate(state:{ready:boolean;playing:boolean;hovering:boolean;focused:boolean;hidden:boolean}):boolean {
@@ -12,17 +12,30 @@ export function quotePayload(data:FormData):URLSearchParams {
  const v=(key:string)=>String(data.get(key)??'').trim();
  return new URLSearchParams({name:v('name'),phone:v('phone'),email:v('email'),city:v('city'),service:v('service'),message:v('details')});
 }
+// The build flag is not a secret or authorization. Restrict enabled client
+// transport to the exact disposable TLS lab; backend validates independently.
+export function estimateIntegrationEnabled():boolean{
+ return import.meta.env?.VITE_LR_ESTIMATE_INTEGRATION==='1'&&typeof window!=='undefined'&&window.location.origin==='https://127.0.0.1:8443';
+}
+export const UNCONFIRMED='Unable to confirm your estimate was received. Please call (603) 406-3799 before submitting again.';
+export class UnconfirmedEstimateError extends Error {}
 export async function requestQuote(data:FormData,send:typeof fetch=fetch,estimate?:Snapshot):Promise<void> {
- const body=quotePayload(data);
+ const body=quotePayload(data),integrated=!!estimate&&estimateIntegrationEnabled();
  if(estimate){
-  // 7A: no real endpoint integration. Only an explicitly injected mock on the
-  // isolated Playwright loopback origin can accept the structured estimate.
   const lab=typeof window!=='undefined'&&window.location.origin==='http://127.0.0.1:4173'?(window as Window&{__LR_ESTIMATE_LAB__?:typeof fetch}).__LR_ESTIMATE_LAB__:undefined;
-  if(typeof lab!=='function')throw Error('Estimator submission is not enabled');
+  if(!integrated&&typeof lab!=='function')throw Error('Estimator submission is not enabled');
   for(const [k,v] of estimatePayload(data,estimate))body.set(k,v);
-  send=lab;
+  body.set('message',estimateNotes(data,estimate));
+  if(new TextEncoder().encode(body.toString()).length>16384)throw Error('Estimate request too large');
+  if(!integrated&&lab)send=lab;
  }
- const response=await send(QUOTE_ENDPOINT,{method:'POST',body});
- const result:unknown=await response.json();
+ let response:Response,result:unknown;
+ try{response=await send(QUOTE_ENDPOINT,{method:'POST',body});result=await response.json();}
+ catch(error){if(integrated)throw new UnconfirmedEstimateError(UNCONFIRMED);throw error;}
+ if(integrated&&estimate){
+  if(response.ok&&verifiedAcknowledgement(result,estimate))return;
+  if([400,413,503].includes(response.status)&&result&&typeof result==='object'&&'success' in result&&result.success===false)throw Error('Estimate rejected');
+  throw new UnconfirmedEstimateError(UNCONFIRMED);
+ }
  if(!response.ok || typeof result!=='object' || result===null || !('success' in result) || !result.success) throw new Error('Send failed');
 }

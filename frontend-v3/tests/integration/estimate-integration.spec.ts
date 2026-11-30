@@ -1,0 +1,65 @@
+import {test,expect} from '@playwright/test';
+const mail='http://127.0.0.1:8025/api/v1';
+test('actual isolated browser -> PHP -> Mailpit verified quote',async({page,request,baseURL})=>{
+ expect(baseURL).toBe('https://127.0.0.1:8443');
+ const mailbox=async()=>{const r=await request.get(mail+'/messages');expect(r.ok()).toBe(true);return await r.json();};
+ const start=(await mailbox()).total;
+ const posted:string[]=[];const external:string[]=[];
+ await page.route('**/*',async route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!==baseURL){external.push(url.origin);return route.abort();}
+  if(url.pathname==='/send-quote.php'&&route.request().method()==='POST')posted.push(route.request().postData()??'');
+  return route.continue();
+ });
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.goto('/');
+ const e=page.locator('#estimate'),f=page.locator('#request');
+ await f.locator('#name').fill('Browser QA');
+ await f.locator('#phone').fill('6035550100');
+ await f.locator('#email').fill('browser@example.invalid');
+ await f.locator('#details').fill('Browser synthetic notes');
+ for(const room of ['Bedroom','Bathroom','Kitchen','Living','Dining','Office','Laundry','Hall'])await e.getByRole('button',{name:'Add '+room,exact:true}).click();
+ await e.getByLabel('Cleaning type',{exact:true}).selectOption('deep');
+ await e.getByLabel('Frequency',{exact:true}).selectOption('weekly');
+ await e.getByLabel('City',{exact:true}).selectOption('Nashua');
+ await expect(e.locator('.lr-est-total')).toHaveText('Estimated price: $209');
+ await e.getByRole('button',{name:'Request this quote →'}).click();
+ await expect(f.locator('#name')).toHaveValue('Browser QA');
+ await expect(f.locator('#city')).toHaveValue('Nashua');
+ await expect(f.locator('#details')).toHaveValue(/Browser synthetic notes[\s\S]*Bedroom/);
+ expect(posted).toHaveLength(0);expect((await mailbox()).total).toBe(start);
+ await f.locator('#city').selectOption('Manchester');
+ await f.getByRole('button',{name:'Request Free Quote'}).click();
+ await expect(f.locator('#quote-status')).toContainText('Unable to send');
+ expect(posted).toHaveLength(0);
+ await f.locator('#city').selectOption('Nashua');
+ const response=page.waitForResponse(r=>r.url().endsWith('/send-quote.php')&&r.request().method()==='POST');
+ await f.getByRole('button',{name:'Request Free Quote'}).click();
+ const r=await response;expect(r.status()).toBe(200);
+ expect(await r.json()).toMatchObject({success:true,estimate_verified:true,estimate_version:1,estimated_price:209,estimated_time:'5h 8m'});
+ await expect(f.locator('#quote-status')).toContainText('Thank you!');
+ expect(posted).toHaveLength(1);const body=new URLSearchParams(posted[0]);
+ expect(body.get('message')).toBe('Browser synthetic notes');expect(body.get('estimated_price')).toBe('209');expect(JSON.parse(body.get('rooms')!)).toHaveLength(8);
+ await expect.poll(async()=>(await mailbox()).total).toBe(start+1);
+ const m=(await mailbox()).messages[0];
+ const detail=await request.get(mail+'/message/'+encodeURIComponent(m.ID));expect(detail.ok()).toBe(true);
+ const msg=await detail.json();expect(m.To[0].Address).toBe('quotes@example.invalid');
+ expect(msg.ReplyTo[0].Address).toBe('browser@example.invalid');
+ expect(msg.Text).toContain('Browser synthetic notes');expect(msg.Text).toContain('Deep · Weekly · Nashua');
+ expect(msg.Text).toContain('Estimated price: $209');expect(msg.Text).toContain('Estimated time on site: 5h 8m');
+ expect(external).toEqual([]);
+});
+test('legacy or mismatched acknowledgement is unconfirmed without automatic retry',async({page,baseURL})=>{
+ expect(baseURL).toBe('https://127.0.0.1:8443');let calls=0;
+ await page.route('**/send-quote.php',async route=>{
+  calls++;await new Promise(resolve=>setTimeout(resolve,300));await route.fulfill({status:200,contentType:'application/json',body:'{"success":true}'});
+ });
+ await page.goto('/');const e=page.locator('#estimate'),f=page.locator('#request');
+ await e.getByRole('button',{name:'Add Bedroom',exact:true}).click();
+ await e.getByRole('button',{name:'Request this quote →'}).click();
+ await f.locator('#name').fill('QA Unconfirmed');await f.locator('#phone').fill('6035550100');await f.locator('#email').fill('qa@example.invalid');
+ await f.evaluate(form=>{const node=form as HTMLFormElement;node.requestSubmit();node.requestSubmit();});
+ await expect(f.locator('#quote-status')).toContainText('Unable to confirm your estimate was received');
+ await expect(f.locator('#name')).toHaveValue('QA Unconfirmed');
+ expect(calls).toBe(1);
+});

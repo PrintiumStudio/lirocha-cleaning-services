@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CONFIG,calculate,compact,layout,exterior,ROOM_TYPES} from '../src/estimator/model.ts';
 import {houseParts} from '../src/estimator/furniture.ts';
-import {snapshot,formService,summary,withSummary,estimatePayload} from '../src/estimator/quote.ts';
-import {requestQuote} from '../src/logic.ts';
+import {snapshot,formService,summary,withSummary,estimatePayload,estimateNotes,verifiedSummary,verifiedAcknowledgement} from '../src/estimator/quote.ts';
+import {requestQuote,estimateIntegrationEnabled} from '../src/logic.ts';
 import vectors from './estimator-vectors.json' with {type:'json'};
 test('exact normative catalogue and prices',()=>{
  assert.deepEqual(CONFIG.ROOMS.map(r=>[r.type,r.label,r.color,r.minM]),[
@@ -48,4 +48,19 @@ test('existing form handoff preserves notes and blocks non-lab transport',async(
  const payload=estimatePayload(fd,s);assert.equal(payload.get('estimated_price'),'164');assert.equal(JSON.parse(payload.get('rooms')).length,8);
  assert.throws(()=>estimatePayload(fd,{...s,estimated_price:1}));
  let called=false;await assert.rejects(requestQuote(fd,async()=>{called=true;return new Response('{"success":true}');},s));assert.equal(called,false);
+});
+
+test('structured estimate notes and byte limits, exact verified acknowledgement',()=>{
+ const s=snapshot(input),block=summary(s),fd=new FormData();
+ fd.set('city','Manchester');fd.set('service',formService(s.service));fd.set('details','Original notes\n\n'+block);
+ assert.equal(estimateNotes(fd,s),'Original notes');assert.equal(estimateIntegrationEnabled(),false);
+ assert.ok(verifiedSummary(s).includes('Final price confirmed after a quick walkthrough.'));
+ const limit=3000-new TextEncoder().encode(verifiedSummary(s)).length-2;
+ fd.set('details','x'.repeat(limit)+'\n\n'+block);assert.equal(estimateNotes(fd,s).length,limit);
+ fd.set('details','x'.repeat(limit+1)+'\n\n'+block);assert.throws(()=>estimateNotes(fd,s));
+ fd.set('details','--- Verified interactive estimate ---\n\n'+block);assert.throws(()=>estimateNotes(fd,s));
+ fd.set('details',block);fd.set('city','Nashua');assert.throws(()=>estimateNotes(fd,s));
+ const ack={success:true,estimate_verified:true,estimate_version:s.version,estimated_price:s.estimated_price,estimated_time:s.estimated_time};
+ assert.equal(verifiedAcknowledgement(ack,s),true);
+ for(const bad of [null,{success:true},{...ack,estimated_price:1},{...ack,estimate_verified:'true'},{...ack,estimated_time:'0h 0m'},{...ack,estimate_version:2}])assert.equal(verifiedAcknowledgement(bad,s),false);
 });

@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 import {cities,services} from '../content';
-import {requestQuote,SUCCESS,FAILURE} from '../logic';
+import {requestQuote,SUCCESS,FAILURE,estimateIntegrationEnabled,UnconfirmedEstimateError,UNCONFIRMED} from '../logic';
 import {formService,summary,withSummary} from '../estimator/quote';
 import type {Snapshot} from '../estimator/quote';
 import {Submit} from './ui';
@@ -24,8 +24,8 @@ export default function QuoteForm({estimate=null,onEstimateCleared}:{estimate?:S
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(!ready||lock.current)return;
   const form=e.currentTarget;lock.current=true;setBusy(true);setStatus('');
-  try{if(estimate&&applied.current!==estimate)throw Error('Estimate prefill not ready');await requestQuote(new FormData(form),undefined,estimate??undefined);setFailed(false);setStatus(estimate?'Estimate test request accepted.':SUCCESS);form.reset();if(estimate){oldSummary.current='';applied.current=null;onEstimateCleared?.();}}
-  catch{setFailed(true);setStatus(FAILURE);}
+  try{if(estimate&&applied.current!==estimate)throw Error('Estimate prefill not ready');await requestQuote(new FormData(form),undefined,estimate??undefined);setFailed(false);setStatus(estimate&&!estimateIntegrationEnabled()?'Estimate test request accepted.':SUCCESS);form.reset();if(estimate){oldSummary.current='';applied.current=null;onEstimateCleared?.();}}
+  catch(error){setFailed(true);setStatus(error instanceof UnconfirmedEstimateError?UNCONFIRMED:FAILURE);}
   finally{lock.current=false;setBusy(false);}
  }
  return <section id="quote" className="quote"><div className="wrap"><div><p className="eyebrow" style={{color:'#a9efae'}}>Get in touch</p><h2>Ready for a fresh start?</h2><p>Tell us what you need and request your free quote.</p><h3><a href="tel:+16034063799">(603) 406-3799</a></h3><p>Call us directly or request your free quote online.</p></div>
