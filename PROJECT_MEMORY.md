@@ -135,3 +135,7 @@ Stage 02 implementation cdb452ddd2210422d2e7c010bfaa68f66384d09e passed all six 
 
 ## Stage 03 homologation dossier prepared — 2026-11-30
 Stage03 tested head 769d2be6d6b1602b206923171f8f858b144cc9b1, CI46454860107 all six jobs pass, 44 Chromium cases and five existing unit tests. Owner requested documentation and Stage04 proposal; conditional homologation not yet granted. Nonsticky header deviates from Master v1.0 sticky requirement, requires owner decision. All release blockers retained. See docs/design-system/STAGE-03-HOMOLOGATION.md and STAGE-04-HERO-CAROUSEL.md. No Stage04 code/branch, merge or deployment authorized.
+
+
+## Owner decision — 2026-11-30: Stage 03 conditional homologation
+Owner explicitly conditionally homologated Stage03 (tested 769d2be6d6b1602b206923171f8f858b144cc9b1, CI46454860107 success), temporarily accepted nonsticky navbar while retaining original sticky requirement for later review, and authorized exact isolated Stage04 scope in docs/design-system/STAGE-04-HERO-CAROUSEL.md. All outstanding acceptance/release gates remain. No merge, deployment or Stage05 authorization.
