@@ -35,8 +35,8 @@ try{
  rejects(fn()=>$backup->exec("DELETE FROM core.leads"),'backup role read only');
  rejects(fn()=>$m->exec("INSERT INTO core.jobs(client_id) VALUES (999999)"),'foreign key enforced');
  rejects(fn()=>$m->exec("INSERT INTO core.pricing_versions(version,config_json,checksum,status) VALUES (0,'{}',repeat('a',64),'draft')"),'pricing constraints enforced');
- $m->exec("INSERT INTO core.pricing_versions(version,config_json,checksum,status) VALUES (1,'{\"synthetic\":true}',repeat('a',64),'draft')");
- $m->exec("INSERT INTO core.pricing_versions(version,config_json,checksum,status,published_at) VALUES (2,'{\"synthetic\":true}',repeat('b',64),'published',now())");
+ $draftId=(int)$m->query("INSERT INTO core.pricing_versions(version,config_json,checksum,status) VALUES (1,'{\"synthetic\":true}',repeat('a',64),'draft') RETURNING id")->fetchColumn();
+ $publishedId=(int)$m->query("INSERT INTO core.pricing_versions(version,config_json,checksum,status,published_at) VALUES (2,'{\"synthetic\":true}',repeat('b',64),'published',now()) RETURNING id")->fetchColumn();
  rejects(fn()=>$m->exec("UPDATE core.pricing_versions SET config_json='{}' WHERE version=2"),'published price immutable');
  $api=new Api($r);$pw=bin2hex(random_bytes(24));$tokens=[];
  foreach(['owner','staff','viewer'] as $role){
@@ -53,8 +53,8 @@ try{
  check(count(callApi($api,'GET','/v1/leads',[],$tokens['owner'],['limit'=>'1'])[1]['items'])===1,'bounded pagination');
  check(callApi($api,'GET','/v1/leads',[],$tokens['owner'],['limit'=>'99'])[0]===400,'invalid pagination');
  check(callApi($api,'GET','/v1/leads/999999',[],$tokens['owner'])[0]===404,'unknown lead');
- check(callApi($api,'GET','/v1/pricing/versions/1',[],$tokens['viewer'])[0]===404,'draft pricing private');
- check(callApi($api,'GET','/v1/pricing/versions/2',[],$tokens['viewer'])[0]===200,'published synthetic pricing read');
+ check(callApi($api,'GET','/v1/pricing/versions/'.$draftId,[],$tokens['viewer'])[0]===404,'draft pricing private');
+ check(callApi($api,'GET','/v1/pricing/versions/'.$publishedId,[],$tokens['viewer'])[0]===200,'published synthetic pricing read');
  check(callApi($api,'POST','/v1/leads','{',$tokens['owner'])[0]===400,'malformed JSON');
  check(callApi($api,'POST','/v1/leads',str_repeat('x',16385),$tokens['owner'])[0]===413,'body cap');
  check(callApi($api,'POST','/v1/leads',$lead,$tokens['owner'],[],'text/plain')[0]===415,'media type');
