@@ -196,3 +196,7 @@ Owner expressly conditionally homologated Stage06, tested 0463d1a6eeef93cc0b2acc
 
 ## Stage 07A homologation dossier prepared — 2026-11-30
 Final tested head 3742c77e0a33e109093ec28b489dd8f39493b2a6, CI46492322860 7/7, 84 Chromium, 5+74 units, 350 PHP estimator assertions and 57 Core assertions; legacy 13/39 spy and 17/203 HTTP, SMTP failure handled. Owner requested docs-only conditional dossier and exact protected Stage07B exception proposal, not implementation/acceptance. See docs/estimator/STAGE-07A-HOMOLOGATION.md and docs/estimator/STAGE-07B-QUOTE-INTEGRATION.md. Proposed reuse private calculator/config, structured-only strict validation and verified acknowledgment, default-off flagged disposable lab, actual PHP/Mailpit browser test; no Core DB/persistence, no protected backend changes until explicit approval. Direct PNG visual comparison and all prior release blockers retained. No merge/deploy/VPS writes.
+
+
+## Owner decision — 2026-11-30: Stage 07A conditional homologation
+Owner expressly conditionally homologated Stage07A, tested 3742c77e0a33e109093ec28b489dd8f39493b2a6 CI46492322860 7/7, retaining all pending items. Owner authorized branch feature/stage-07b-quote-integration and precisely the 18 files in STAGE-07B-QUOTE-INTEGRATION.md at b85488e13aa1be719d4809a0005833b80a973020, including specific protected endpoint exception, lab Mailpit only, no dependencies, no live mail, VPS, merge or deployment. Documentation CI46494239215 still running when approval recorded; exact tested implementation already passed.
