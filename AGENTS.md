@@ -204,3 +204,7 @@ Owner expressly conditionally homologated Stage07A, tested 3742c77e0a33e109093ec
 
 ## Owner standing instruction — 2026-11-30
 Through the ten-stage roadmap, inspect failed Quality Gates, diagnose and implement corrective fixes within already approved exact development scopes and isolated branches without requesting individual approval for each correction. Re-run all applicable tests, retain original assertions/security gates, record actual evidence in GitHub and SentinelX. This limited standing correction authorization supersedes per-fix approval only; it does not authorize new feature scopes, protected-system exceptions outside an already approved scope, access changes, merge, VPS or production deployment. Owner requests a consolidated report at 10/10, not routine interim reports; disclose genuine blockers rather than claim unsupported completion. Manual/physical/production evidence and explicit release authorization remain mandatory. No invented 100%.
+
+
+## Stage08A passing evidence and protected 08B scope — 2026-11-30
+CI46509543219 7/7, 3/3 private admin browser, existing Core57 and estimate350; tested97f195f. See docs/admin/STAGE-08A-PRIVATE-WORKSPACE.md and STAGE-08B-CRM-OPERATIONS.md. Next protected extension uses exact 13 paths and narrow SQL grants in disposable lab only; separate explicit authorization required before implementing new Core operations/migration, no real permissions or production changes. Existing standing correction authority applies within approved scopes. No false 10/10 claim.
