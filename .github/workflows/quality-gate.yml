@@ -209,6 +209,16 @@ jobs:
           persist-credentials: false
       - name: PostgreSQL 18 isolated Core migration, API, security and recovery
         run: bash core/tests/http.sh
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Isolated private admin workspace browser integration
+        run: |
+          npm ci --prefix frontend-v3 --no-audit --no-fund
+          cd frontend-v3
+          npx playwright install --with-deps chromium
+          cd ..
+          bash admin-lab/run.sh
   quality-gate:
     if: always()
     needs: [frontend, infrastructure, secrets, backend, three-runtime, core]

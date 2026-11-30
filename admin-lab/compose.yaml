@@ -1,0 +1,17 @@
+services:
+  admin:
+    image: ${CORE_IMAGE:?set isolated image name}
+    environment:
+      CORE_LAB: '1'
+    networks: [core_private, admin_edge]
+    ports:
+      - "127.0.0.1:0:8080"
+    volumes:
+      - ../admin-lab/public:/admin:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["sh","-c","exec php -d display_errors=0 -d log_errors=0 -S 0.0.0.0:8080 -t /admin /admin/router.php 2>/dev/null"]
+networks:
+  admin_edge: {}

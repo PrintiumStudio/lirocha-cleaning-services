@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root/core"
+umask 077
+export LAB_SECRET_DIR="$(mktemp -d)"
+project="lirocha-admin-lab-$(openssl rand -hex 6)"
+export CORE_IMAGE="lirocha-admin-lab:$(openssl rand -hex 6)"
+dc(){ docker compose -p "$project" -f compose.yaml -f ../admin-lab/compose.yaml "$@"; }
+cleanup(){ dc down -v --remove-orphans >/dev/null 2>&1 || true; docker image rm "$CORE_IMAGE" >/dev/null 2>&1 || true; rm -rf "$LAB_SECRET_DIR"; }
+trap cleanup EXIT
+for name in admin migrator runtime backup; do openssl rand -hex 32 > "$LAB_SECRET_DIR/$name"; chmod 0444 "$LAB_SECRET_DIR/$name"; done
+docker pull postgres:18
+docker pull php:8.5-cli-trixie
+export PG_IMAGE="$(docker image inspect postgres:18 --format '{{index .RepoDigests 0}}')"
+export PHP_IMAGE="$(docker image inspect php:8.5-cli-trixie --format '{{index .RepoDigests 0}}')"
+[[ "$PG_IMAGE" =~ ^(postgres|docker.io/library/postgres)@sha256:[a-f0-9]{64}$ ]]
+[[ "$PHP_IMAGE" =~ ^(php|docker.io/library/php)@sha256:[a-f0-9]{64}$ ]]
+printf 'Resolved admin lab images: %s %s\n' "$PG_IMAGE" "$PHP_IMAGE"
+dc config --quiet
+dc build migrate
+dc up -d --wait db
+dc run --rm -T migrate
+dc up -d api admin
+for role in owner staff viewer; do
+  pw="$(openssl rand -hex 24)"
+  printf '%s\n' "$pw" | dc run --rm -T test php bin/bootstrap-user.php "$role@example.invalid" "$role" >/dev/null
+  case "$role" in owner) export LR_OWNER_PW="$pw";; staff) export LR_STAFF_PW="$pw";; viewer) export LR_VIEWER_PW="$pw";; esac
+done
+# Publish exactly the canonical pricing version into the synthetic lab.
+dc run --rm -T test php -r 'require "src/Database.php"; $p=LiRocha\Core\Database::connect("migrator");$raw=file_get_contents("estimator-config.json");$q=$p->prepare("INSERT INTO core.pricing_versions(version,config_json,checksum,status,published_at) VALUES (1,?,?,?,now()) RETURNING id");$q->execute([$raw,hash("sha256",$raw),"published"]);if((int)$q->fetchColumn()!==1)exit(1);'
+for service in db api; do
+  test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$(dc ps -q "$service")")" = 0
+done
+test "$(docker inspect --format '{{len .Mounts}}' "$(dc ps -q admin)")" = 2 || docker inspect --format '{{range .Mounts}}{{println .Destination .RW}}{{end}}' "$(dc ps -q admin)"
+test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/admin"}}{{.RW}}{{end}}{{end}}' "$(dc ps -q admin)")" = false
+binding="$(dc port admin 8080)"
+[[ "$binding" =~ ^127\.0\.0\.1:[0-9]{1,5}$ ]]
+export LR_ADMIN_URL="http://$binding"
+for i in {1..40}; do if curl -fsS --max-time 2 "$LR_ADMIN_URL/" >/dev/null; then break; fi; sleep 1; done
+curl -fsS "$LR_ADMIN_URL/" >/dev/null
+dc exec -T admin php -l /admin/router.php
+cd "$root/frontend-v3"
+node --check ../admin-lab/public/app.js
+npx playwright test --config=tests/admin-lab/playwright.config.ts --reporter=line
+echo 'Private admin lab: PASS (Core remains unexposed)'

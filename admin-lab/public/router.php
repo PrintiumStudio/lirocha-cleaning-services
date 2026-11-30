@@ -1,0 +1,57 @@
+<?php
+declare(strict_types=1);
+// Disposable private admin gateway. No database or credentials mounted here.
+// Only explicit same-origin paths to the existing private Core are proxied.
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: no-referrer');
+header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+function reply(int $code,array $value):never{
+    http_response_code($code);header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($value,JSON_THROW_ON_ERROR);exit;
+}
+if(getenv('CORE_LAB')!=='1')reply(503,['error'=>'Private lab only']);
+$host=$_SERVER['HTTP_HOST']??'';
+if(!preg_match('/^127\.0\.0\.1:[0-9]{1,5}$/D',$host))reply(403,['error'=>'Loopback required']);
+$method=$_SERVER['REQUEST_METHOD']??'';
+$uri=$_SERVER['REQUEST_URI']??'/';
+$path=parse_url($uri,PHP_URL_PATH);
+if(!is_string($path))reply(400,['error'=>'Invalid path']);
+$files=['/'=>'index.html','/app.js'=>'app.js','/style.css'=>'style.css'];
+if(isset($files[$path])){
+    if($method!=='GET')reply(405,['error'=>'Method not allowed']);
+    $mime=['index.html'=>'text/html; charset=utf-8','app.js'=>'text/javascript; charset=utf-8','style.css'=>'text/css; charset=utf-8'];
+    header('Content-Type: '.$mime[$files[$path]]);readfile(__DIR__.'/'.$files[$path]);exit;
+}
+$routes=['/v1/auth/login'=>['POST'],'/v1/auth/logout'=>['POST'],'/v1/me'=>['GET'],'/v1/leads'=>['GET','POST'],'/v1/estimates/calculate'=>['POST']];
+$target=str_starts_with($path,'/api/')?substr($path,4):'';
+$allowed=$routes[$target]??(preg_match('~^/v1/(?:leads|pricing/versions)/[1-9][0-9]{0,17}$~D',$target)?['GET']:null);
+if($allowed===null)reply(404,['error'=>'Not found']);
+if(!in_array($method,$allowed,true))reply(405,['error'=>'Method not allowed']);
+if(isset($_SERVER['HTTP_ORIGIN'])&&$_SERVER['HTTP_ORIGIN']!=='http://'.$host)reply(403,['error'=>'Origin denied']);
+if(($_SERVER['HTTP_SEC_FETCH_SITE']??'same-origin')==='cross-site')reply(403,['error'=>'Origin denied']);
+if($method==='POST'&&($_SERVER['HTTP_ORIGIN']??'')!=='http://'.$host)reply(403,['error'=>'Origin required']);
+$auth=$_SERVER['HTTP_AUTHORIZATION']??'';
+if($target!=='/v1/auth/login'&&!preg_match('/^Bearer [a-f0-9]{64}$/D',$auth))reply(401,['error'=>'Authentication required']);
+$query=parse_url($uri,PHP_URL_QUERY);
+if($query!==null&&($target!=='/v1/leads'||$method!=='GET'||!preg_match('/^(?:limit=[0-9]{1,2}|offset=[0-9]{1,5})(?:&(?:limit=[0-9]{1,2}|offset=[0-9]{1,5}))?$/D',$query)))reply(400,['error'=>'Invalid query']);
+$headers=['Accept: application/json','Connection: close'];
+if($target!=='/v1/auth/login')$headers[]='Authorization: '.$auth;
+$body='';
+if($method==='POST'){
+    if(strtolower(trim(explode(';',$_SERVER['CONTENT_TYPE']??'',2)[0]))!=='application/json')reply(415,['error'=>'JSON required']);
+    $raw=file_get_contents('php://input',false,null,0,16385);
+    if(!is_string($raw)||strlen($raw)>16384)reply(413,['error'=>'Request too large']);
+    $body=$raw;$headers[]='Content-Type: application/json';
+}
+$ctx=stream_context_create(['http'=>['method'=>$method,'header'=>implode("\r\n",$headers),'content'=>$body,'timeout'=>12,'ignore_errors'=>true,'follow_location'=>0,'max_redirects'=>0]]);
+$stream=@fopen('http://api:8080'.$target.($query!==null?'?'.$query:''),'rb',false,$ctx);
+if($stream===false)reply(503,['error'=>'Private Core unavailable']);
+$meta=stream_get_meta_data($stream);$response=stream_get_contents($stream,1048577);fclose($stream);
+$status=$meta['wrapper_data'][0]??'';
+if(!preg_match('~^HTTP/\S+ ([1-5][0-9]{2})\b~',$status,$match)||!is_string($response)||strlen($response)>1048576)reply(502,['error'=>'Invalid Core response']);
+try{$data=json_decode($response,true,32,JSON_THROW_ON_ERROR);}catch(Throwable){reply(502,['error'=>'Invalid Core response']);}
+if(!is_array($data))reply(502,['error'=>'Invalid Core response']);
+reply((int)$match[1],$data);
