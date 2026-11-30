@@ -176,3 +176,7 @@ Stage04 tested head 691e73b013488d2db079f70496978628b2dd81b1, CI46456964653 all 
 
 ## Owner decision — 2026-11-30: Stage 04 conditional homologation
 Owner explicitly conditionally homologated Stage04 (tested 691e73b013488d2db079f70496978628b2dd81b1, CI46456964653 success) and authorized the exact isolated Stage05 scope in docs/design-system/STAGE-05-PAGES-FOOTER.md. All pending evidence and legal/privacy document approval retained; no Stage06 authorization, merge or deployment.
+
+
+## Stage 05 homologation dossier prepared — 2026-11-30
+Stage05 tested head 9852c544a4aa2d8596f15c227848fd153e223629, CI46465837394 all six jobs pass, 68 Chromium cases and five existing units. Owner requested documentation and Stage06 architecture/scope only; conditional homologation not yet granted. Legal links, manual evidence and all prior release blockers remain. Proposed isolated PHP 8.5/PDO SQLite core, separate private data and additive mandatory CI job; no VPS installation or legacy integration authorized. See docs/design-system/STAGE-05-HOMOLOGATION.md and docs/core/STAGE-06-CORE-ARCHITECTURE.md. No Stage06 branch/code, merge or deployment authorized.
