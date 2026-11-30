@@ -93,7 +93,22 @@ jobs:
         with:
           persist-credentials: false
       - name: Redacted current-tree secret scan
-        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 dir /repo --redact --no-banner --exit-code 1
+        run: |
+          set -euo pipefail
+          report="$(mktemp -d)"
+          trap 'rm -rf "$report"' EXIT
+          status=0
+          docker run --rm -v "$PWD:/repo:ro" -v "$report:/report" ghcr.io/gitleaks/gitleaks:v8.24.3 dir /repo --redact --no-banner --exit-code 1 --report-format json --report-path /report/findings.json || status=$?
+          if [ "$status" -ne 0 ] && [ -r "$report/findings.json" ]; then
+            python3 - "$report/findings.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              findings = json.load(f) or []
+          for item in findings:
+              print(json.dumps({k: item.get(k) for k in ("RuleID", "File", "StartLine", "EndLine")}, ensure_ascii=True))
+          PY
+          fi
+          exit "$status"
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 25
