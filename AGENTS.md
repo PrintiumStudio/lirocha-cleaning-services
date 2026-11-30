@@ -156,3 +156,7 @@ Documentation provenance: PR5 content is an exact prefix of PR7 in all three mas
 
 ## Owner decision — 2026-11-30: conditional Stage 1 and Stage 2 start
 Owner explicitly authorized conditional Stage 1 homologation, deferring complementary local accessibility checks while retaining all security/accessibility release blockers, and authorized isolated Stage 2 start and incorporation of the master v1.0 plus original references in a dedicated branch. This dated decision supersedes only earlier Stage 2 lock status, not mandatory release criteria or AGENTS.md section 0. No merge, deployment, permission or infrastructure changes. Ten stages remain in sequence. See docs/product/README.md and docs/design-system/STAGE-02-SCOPE.md. The detailed Stage 2 file proposal requires exact approval before source implementation; this initial commit is documentation only. Production remains frontend v3; original PHP CR/LF weakness remains uncorrected in production. Stage 3 is not authorized.
+
+
+## Owner decision — 2026-11-30: Stage 02 conditional homologation
+Stage 02 implementation cdb452ddd2210422d2e7c010bfaa68f66384d09e passed all six Quality Gate jobs (46450552187), 24 browser tests and five existing unit tests. Owner expressly conditionally homologated Stage 02 with outstanding tests retained and authorized isolated Stage 03 Glass navbar/PR11 animated brand scope only. See docs/design-system/STAGE-02-HOMOLOGATION.md. No merge, deployment or Stage 04 authorization; all release blockers and AGENTS §0 remain.
