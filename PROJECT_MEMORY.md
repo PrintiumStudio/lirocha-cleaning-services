@@ -151,3 +151,7 @@ Owner explicitly conditionally homologated Stage04 (tested 691e73b013488d2db079f
 
 ## Stage 05 homologation dossier prepared — 2026-11-30
 Stage05 tested head 9852c544a4aa2d8596f15c227848fd153e223629, CI46465837394 all six jobs pass, 68 Chromium cases and five existing units. Owner requested documentation and Stage06 architecture/scope only; conditional homologation not yet granted. Legal links, manual evidence and all prior release blockers remain. Owner clarified no dedicated database exists and PostgreSQL was previously suggested. Proposed isolated PHP 8.5/PDO PostgreSQL core with private PostgreSQL lab and additive mandatory CI job; supersedes SQLite alternative. No VPS installation or legacy integration authorized. See docs/design-system/STAGE-05-HOMOLOGATION.md and docs/core/STAGE-06-CORE-ARCHITECTURE.md. No Stage06 branch/code, merge or deployment authorized.
+
+
+## Owner decision — 2026-11-30: Stage 05 conditional homologation
+Owner explicitly conditionally homologated Stage05 (tested 9852c544a4aa2d8596f15c227848fd153e223629, CI46465837394 success), retaining every pending item. Owner authorized isolated Stage06 PostgreSQL 18/PHP 8.5 implementation and mandatory additive CI job according to docs/core/STAGE-06-CORE-ARCHITECTURE.md at b2ef7f3. No VPS installation, existing infrastructure change, quote integration, merge, deployment or Stage07 authorization.
