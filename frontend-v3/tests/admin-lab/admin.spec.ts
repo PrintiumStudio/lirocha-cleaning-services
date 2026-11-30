@@ -102,3 +102,54 @@ test('CRM lifecycle, persisted estimates, job scheduling and role boundaries thr
  await page.locator('#ops-kind').selectOption('audit');await expect(page.locator('#status')).toHaveText('Operations updated.');
  await expect(page.locator('#ops-list')).toContainText('login');await expect(page.locator('#ops-list')).not.toContainText('operations@example.invalid');
 });
+
+test('private governance workflows through actual Core and persistent PostgreSQL',async({page,request,baseURL})=>{
+ await login(page,'owner');
+ const authResp=await request.post('/api/v1/auth/login',{headers:{Origin:baseURL!},data:{email:'owner@example.invalid',password:passwords.owner}});
+ expect(authResp.status()).toBe(200);const auth={Origin:baseURL!,Authorization:'Bearer '+(await authResp.json()).token};
+ // Reuse the synthetic accepted estimate and scheduled job created by the prior real workflow.
+ const jobs=await request.get('/api/v1/admin/jobs',{headers:auth});expect(jobs.ok()).toBe(true);
+ const job=(await jobs.json()).items.find((j:{status:string})=>j.status==='scheduled');expect(job).toBeTruthy();
+ const estimate=await request.get('/api/v1/admin/estimates/'+job.estimate_id,{headers:auth});expect(estimate.ok()).toBe(true);
+ const er=await estimate.json();expect(er.status).toBe('accepted');const cid=er.client_id;
+ await page.getByRole('button',{name:'Finance & governance'}).click();await expect(page.locator('#status')).toHaveText('Governance updated.');
+ const select=async(kind:string)=>{await page.locator('#gov-kind').selectOption(kind);await expect(page.locator('#status')).toHaveText('Governance updated.');};
+ const act=async(cmd:string,fields:Record<string,string>,expected=201)=>{
+  await page.locator('#gov-command').selectOption(cmd);
+  for(const [key,value] of Object.entries(fields)){const field=page.locator('#gov-field-'+key);if(await field.evaluate(el=>el.tagName==='SELECT'))await field.selectOption(value);else await field.fill(value);}
+  await page.locator('#gov-confirm').check();
+  const pending=page.waitForResponse(r=>r.url().includes('/api/v1/admin/governance/')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'Apply governance action'}).click();const response=await pending;expect(response.status()).toBe(expected);
+  const body=await response.json();await expect(page.locator('#status')).toHaveText('Governance action completed. ID '+body.id);return body;
+ };
+ await select('billing');
+ const bill=await act('bill',{estimate_id:String(job.estimate_id)});expect(bill.total_cents).toBe(12000);
+ await act('record',{id:String(bill.id),reason:'Synthetic record confirmation'},200);
+ await select('billing-summary');await expect(page.locator('#gov-detail')).toContainText('12000');
+ await act('void-recorded',{id:String(bill.id),reason:'Synthetic void confirmation'},200);
+ await select('team');const member=await act('team-create',{display_name:'Synthetic crew',work_role:'Cleaner'});
+ await select('assignments');await act('assign',{job_id:String(job.id),team_id:String(member.id),expected_team_id:''});
+ await expect(page.locator('#gov-list')).toContainText('Job '+job.id);
+ await select('content');const draft=await act('content-create',{slot:'about',title:'Synthetic preview',body:'Private draft, not published.'});
+ await page.getByRole('button',{name:'View content '+draft.id,exact:true}).click();await expect(page.locator('#gov-detail')).toContainText('Private draft, not published.');
+ await act('discard',{id:String(draft.id)},200);
+ await select('consents');await act('consent',{client_id:String(cid),channel:'email',decision:'opt_in',reason:'Synthetic explicit consent'});
+ await select('notifications');const notice=await act('notice',{client_id:String(cid),channel:'email',body:'Synthetic reminder draft.'});
+ await act('consent',{client_id:String(cid),channel:'email',decision:'withdraw',reason:'Synthetic withdrawal'});
+ await page.getByRole('button',{name:'View notifications '+notice.id,exact:true}).click();await expect(page.locator('#gov-detail')).toContainText('cancelled');
+ await page.getByRole('button',{name:'Sign out'}).click();await expect(page.locator('#gov-detail')).toBeEmpty();await expect(page.locator('#gov-list')).toBeEmpty();
+ await login(page,'staff');await page.getByRole('button',{name:'Finance & governance'}).click();await expect(page.locator('#status')).toHaveText('Governance updated.');
+ await expect(page.locator('#gov-kind option[value=billing]')).toHaveAttribute('hidden','');
+ await expect(page.locator('#gov-command option[value=content-create]')).toHaveCount(0);
+ await select('notifications');await page.getByRole('button',{name:'View notifications '+notice.id,exact:true}).click();await expect(page.locator('#gov-detail')).toContainText('cancelled');
+ await page.getByRole('button',{name:'Sign out'}).click();
+ await login(page,'viewer');await page.getByRole('button',{name:'Finance & governance'}).click();await expect(page.locator('#status')).toHaveText('Governance updated.');
+ await expect(page.locator('#gov-action')).toBeHidden();await expect(page.locator('#gov-kind option[value=consents]')).toHaveAttribute('hidden','');
+ const viewer=await request.post('/api/v1/auth/login',{headers:{Origin:baseURL!},data:{email:'viewer@example.invalid',password:passwords.viewer}});
+ expect(viewer.status()).toBe(200);const va={Origin:baseURL!,Authorization:'Bearer '+(await viewer.json()).token};
+ for(const path of ['billing','billing-summary','content','notifications','consents'])expect((await request.get('/api/v1/admin/governance/'+path,{headers:va})).status()).toBe(403);
+ expect((await request.post('/api/v1/admin/governance/assignments',{headers:va,data:{job_id:job.id,team_id:member.id,expected_team_id:null}})).status()).toBe(403);
+ await select('catalog');await expect(page.locator('#gov-detail')).toContainText('120');
+ for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length,document.cookie])).toEqual([0,0,'']);
+});

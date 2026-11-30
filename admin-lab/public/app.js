@@ -17,7 +17,7 @@ function resetSession(){
  $('lead-list').replaceChildren();$('detail-fields').replaceChildren();$('detail').hidden=true;
  $('pricing-output').textContent='';$('pricing-output').hidden=true;$('estimate-output').textContent='';
  $('lead-count').textContent='—';$('new-count').textContent='—';$('role-metric').textContent='—';$('role').textContent='';
- $('rooms').replaceChildren();state.rooms=0;addRoom();showView('dashboard');resetOperations();
+ $('rooms').replaceChildren();state.rooms=0;addRoom();showView('dashboard');resetOperations();resetGovernance();
 }
 async function api(path,body){
  const generation=state.generation;
@@ -58,13 +58,13 @@ $('login').addEventListener('submit',e=>{e.preventDefault();void action(async()=
  state.token=result.token;
  try{const me=await api('/v1/me');if(!['owner','staff','viewer'].includes(me.role))throw Error('Invalid role.');
  state.role=me.role;$('role').textContent=me.role;$('role-metric').textContent=me.role;
- $('create').hidden=me.role==='viewer';$('ops-action').hidden=me.role==='viewer';$('save-estimate').hidden=me.role==='viewer';$('ops-kind').querySelector('[value=audit]').hidden=me.role!=='owner';$('login-panel').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;
+ $('create').hidden=me.role==='viewer';$('ops-action').hidden=me.role==='viewer';$('save-estimate').hidden=me.role==='viewer';$('ops-kind').querySelector('[value=audit]').hidden=me.role!=='owner';configureGovernance(me.role);$('login-panel').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;
  await loadLeads();}catch(error){resetSession();throw error;}
 });});
 $('logout').addEventListener('click',()=>void action(async()=>{
  try{await api('/v1/auth/logout',{});resetSession();status('Signed out.');}catch(error){resetSession();status('Local session cleared; server logout could not be confirmed.',true);}
 }));
-for(const b of document.querySelectorAll('[data-view]'))b.addEventListener('click',()=>{showView(b.dataset.view);if(b.dataset.view==='leads')void action(loadLeads);if(b.dataset.view==='operations')void action(loadOperations);});
+for(const b of document.querySelectorAll('[data-view]'))b.addEventListener('click',()=>{showView(b.dataset.view);if(b.dataset.view==='leads')void action(loadLeads);if(b.dataset.view==='operations')void action(loadOperations);if(b.dataset.view==='governance')void action(loadGovernance);});
 $('refresh').addEventListener('click',()=>void action(loadLeads));
 $('prev').addEventListener('click',()=>void action(async()=>{state.offset=Math.max(0,state.offset-state.limit);await loadLeads();}));
 $('next').addEventListener('click',()=>void action(async()=>{state.offset+=state.limit;await loadLeads();}));
@@ -150,4 +150,80 @@ $('ops-action').addEventListener('submit',e=>{e.preventDefault();void action(asy
  else if(transitions[cmd]){const [entity,expected_status,status]=transitions[cmd];result=await api('/v1/admin/'+entity+'/'+id+'/transition',{expected_status,status});}
  else throw Error('Invalid action.');
  await loadOperations();status('Record action completed. ID '+result.id);
+});});
+
+let govOffset=0;
+const govBase='/v1/admin/governance/';
+const govCommands={
+ 'bill':['Create internal billing draft','owner','billing',[['estimate_id','Accepted estimate ID','id']]],
+ 'record':['Record billing draft','owner','billing/:id/transition',[['id','Billing ID','id'],['reason','Record reason','text',240]],{expected_status:'draft',status:'recorded'}],
+ 'void-draft':['Void billing draft','owner','billing/:id/transition',[['id','Billing ID','id'],['reason','Void reason','text',240]],{expected_status:'draft',status:'void'}],
+ 'void-recorded':['Void recorded billing','owner','billing/:id/transition',[['id','Billing ID','id'],['reason','Void reason','text',240]],{expected_status:'recorded',status:'void'}],
+ 'team-create':['Create team member','owner','team',[['display_name','Display name','text',120],['work_role','Work role','text',80]]],
+ 'team-update':['Update team member','owner','team/:id/update',[['id','Team member ID','id'],['display_name','Display name','text',120],['work_role','Work role','text',80],['expected_active','Currently active','bool'],['active','New active status','bool']]],
+ 'assign':['Assign or reassign job','staff','assignments',[['job_id','Job ID','id'],['team_id','New team ID','id'],['expected_team_id','Current team ID (blank if unassigned)','nullable-id']]],
+ 'content-create':['Create private CMS revision','owner','content',[['slot','Content slot','select',['home','about','service','contact']],['title','Title','text',120],['body','Plain-text draft','textarea',2000]]],
+ 'discard':['Discard CMS revision','owner','content/:id/discard',[['id','Content ID','id']],{expected_status:'draft'}],
+ 'consent':['Record synthetic consent decision','staff','consents',[['client_id','Client ID','id'],['channel','Channel','select',['email','sms']],['decision','Decision','select',['opt_in','withdraw']],['reason','Synthetic reason','text',240]]],
+ 'notice':['Create notification draft','staff','notifications',[['client_id','Client ID','id'],['channel','Channel','select',['email','sms']],['body','Synthetic draft body','textarea',500]]],
+ 'cancel':['Cancel notification draft','staff','notifications/:id/cancel',[['id','Notification ID','id']],{expected_status:'draft'}]
+};
+function canGovern(required){return state.role==='owner'||(required==='staff'&&state.role==='staff');}
+function configureGovernance(role){
+ const owner=role==='owner',staff=owner||role==='staff';
+ for(const kind of ['billing','billing-summary','content'])$('gov-kind').querySelector('[value="'+kind+'"]').hidden=!owner;
+ for(const kind of ['consents','notifications'])$('gov-kind').querySelector('[value="'+kind+'"]').hidden=!staff;
+ $('gov-kind').value='team';$('gov-action').hidden=!staff;
+ options($('gov-command'),Object.entries(govCommands).filter(([,v])=>canGovern(v[1])).map(([key,v])=>[key,v[0]]));renderGovFields();
+}
+function resetGovernance(){
+ govOffset=0;$('gov-kind').value='team';$('gov-list').replaceChildren();$('gov-detail').replaceChildren();$('gov-page').textContent='Page 1';
+ $('gov-prev').disabled=true;$('gov-next').disabled=true;$('gov-action').reset();$('gov-action').hidden=true;$('gov-fields').replaceChildren();$('gov-command').replaceChildren();
+ for(const kind of ['billing','billing-summary','content','consents','notifications'])$('gov-kind').querySelector('[value="'+kind+'"]').hidden=true;
+}
+function renderGovFields(){
+ const cmd=govCommands[$('gov-command').value];$('gov-fields').replaceChildren();$('gov-confirm').checked=false;
+ if(!cmd||!canGovern(cmd[1]))return;
+ for(const [key,label,type,extra] of cmd[3]){
+  const wrap=text('label',label);let field;
+  if(type==='select'||type==='bool'){field=document.createElement('select');options(field,type==='bool'?[['true','Yes'],['false','No']]:extra.map(x=>[x,x]));}
+  else{field=document.createElement(type==='textarea'?'textarea':'input');if(type==='id'||type==='nullable-id'){field.inputMode='numeric';field.pattern='[1-9][0-9]{0,17}';}else if(extra)field.maxLength=extra;}
+  field.id='gov-field-'+key;field.name=key;field.required=type!=='nullable-id';wrap.htmlFor=field.id;wrap.append(field);$('gov-fields').append(wrap);
+ }
+}
+function govAllowed(kind){return ['team','assignments','catalog'].includes(kind)||(state.role==='owner'&&['billing','billing-summary','content'].includes(kind))||(canGovern('staff')&&['consents','notifications'].includes(kind));}
+function showGovDetail(data){
+ $('gov-detail').replaceChildren();for(const [key,value] of Object.entries(data))$('gov-detail').append(text('dt',key),text('dd',value!==null&&typeof value==='object'?JSON.stringify(value):value??'—'));
+}
+async function loadGovernance(){
+ const kind=$('gov-kind').value;if(!govAllowed(kind))throw Error('Access denied.');
+ const special=['catalog','billing-summary'].includes(kind);
+ const data=await api(govBase+kind+(special?'':'?limit=25&offset='+govOffset));
+ $('gov-list').replaceChildren();$('gov-detail').replaceChildren();$('gov-prev').disabled=special||govOffset===0;$('gov-next').disabled=special||data.items.length<25;
+ $('gov-page').textContent=special?'Summary':'Page '+(govOffset/25+1);
+ if(special){showGovDetail(data);}else{
+  for(const r of data.items){
+   const el=document.createElement('div');el.className='lead';el.append(text('span','#'+r.id+' · '+(r.display_name??r.title??r.status??r.decision??('Job '+r.job_id))));
+   const b=text('button','View '+kind+' '+r.id);b.type='button';b.addEventListener('click',()=>void action(async()=>{
+    const detail=['billing','team','content'].includes(kind)?await api(govBase+kind+'/'+encodeURIComponent(r.id)):r;showGovDetail(detail);status('Governance record loaded.');
+   }));el.append(b);$('gov-list').append(el);
+  }
+  if(!data.items.length)$('gov-list').append(text('p','No records on this page.'));
+ }
+ status('Governance updated.');
+}
+$('gov-kind').addEventListener('change',()=>{govOffset=0;void action(loadGovernance);});
+$('gov-refresh').addEventListener('click',()=>void action(loadGovernance));
+$('gov-prev').addEventListener('click',()=>void action(async()=>{govOffset=Math.max(0,govOffset-25);await loadGovernance();}));
+$('gov-next').addEventListener('click',()=>void action(async()=>{govOffset+=25;await loadGovernance();}));
+$('gov-command').addEventListener('change',renderGovFields);
+$('gov-action').addEventListener('submit',e=>{e.preventDefault();void action(async()=>{
+ const cmd=govCommands[$('gov-command').value];if(!cmd||!canGovern(cmd[1])||!$('gov-confirm').checked)throw Error('Action not authorized.');
+ const payload={...(cmd[4]??{})};let path=cmd[2];
+ for(const [key,label,type] of cmd[3]){
+  const value=$('gov-field-'+key).value;const typed=type==='id'?safeId(value):type==='nullable-id'?(value===''?null:safeId(value)):type==='bool'?value==='true':value;
+  if(key==='id')path=path.replace(':id',String(typed));else payload[key]=typed;
+ }
+ $('gov-confirm').checked=false;
+ const result=await api(govBase+path,payload);await loadGovernance();status('Governance action completed. ID '+result.id);
 });});
