@@ -10,7 +10,7 @@ test('brand static fallback and preserved navigation',async({page})=>{
  await expect(page.locator('.lr-brand__video')).not.toHaveAttribute('src',/.+/);
  expect(videoRequests).toEqual([]);
  expect(await page.locator('header nav a').evaluateAll(a=>a.map(x=>x.getAttribute('href')))).toEqual(['#home','#services','#about','#areas','#quote']);
- await expect(page.getByRole('link',{name:'Free Quote',exact:true})).toBeVisible();
+ await expect(page.getByRole('navigation',{name:'Main navigation',exact:true}).getByRole('link',{name:'Free Quote',exact:true})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 test('brand plays muted, preserves alpha and pause control',async({page})=>{
@@ -38,5 +38,5 @@ test('brand media error keeps poster and quote link usable',async({page})=>{
  await page.route('**'+logo,r=>r.abort());
  await page.goto('/');
  await expect(page.locator('.lr-brand__poster')).toBeVisible();
- await expect(page.getByRole('link',{name:'Free Quote',exact:true})).toBeVisible();
+ await expect(page.getByRole('navigation',{name:'Main navigation',exact:true}).getByRole('link',{name:'Free Quote',exact:true})).toBeVisible();
 });
