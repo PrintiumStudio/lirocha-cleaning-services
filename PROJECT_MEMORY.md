@@ -159,3 +159,7 @@ Owner explicitly conditionally homologated Stage05 (tested 9852c544a4aa2d8596f15
 
 ## Stage 06 homologation dossier prepared — 2026-11-30
 Final tested head 0463d1a6eeef93cc0b2acc0fd658a6c80c19b8f8, CI46473432047 seven jobs pass, 57 Core assertions and private HTTP smoke, 68 browser and five existing units. Owner requested documentation and Stage07 scope only; conditional owner homologation pending. See docs/core/STAGE-06-HOMOLOGATION.md and docs/estimator/STAGE-07-INTERACTIVE-3D-ESTIMATE.md. Exact original TXT/HTML reopened, PNG blob verified but pixels unavailable; direct visual comparison required. Stage07 proposed isolated 7A frontend/Three.js/price parity/private calculation and mock form handoff, protected legacy quote integration 7B needs separate exact exception; no public wiring, no VPS, no merge/deployment. All previous release blockers retained.
+
+
+## Owner decision — 2026-11-30: Stage 06 conditional homologation
+Owner expressly conditionally homologated Stage06, tested 0463d1a6eeef93cc0b2acc0fd658a6c80c19b8f8 CI46473432047 7/7, retaining all pending items. Owner authorized branch feature/stage-07-interactive-3d-estimate and exact isolated Stage07A scope in STAGE-07-INTERACTIVE-3D-ESTIMATE.md at 91eb3e2, original references, Three.js r187, canonical pricing, no dependencies, separate 7B protected integration authorization. No merge, deployment, VPS changes, real data or SMTP.
