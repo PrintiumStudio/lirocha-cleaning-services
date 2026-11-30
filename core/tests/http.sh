@@ -18,6 +18,14 @@ if [[ "${1:-}" == --inside ]]; then
   test "$(curl -sS -o "$tmp/response" -w '%{http_code}' -H @"$tmp/auth" http://api:8080/v1/me)" = 200
   php -r '$a=json_decode(file_get_contents($argv[1]),true);exit(($a["role"]??"")==="staff"?0:1);' "$tmp/response"
   test "$(curl -sS -o /dev/null -w '%{http_code}' -H @"$tmp/auth" -H 'Content-Type: application/json' --data '{"name":"HTTP Synthetic","email":"http-lead@example.invalid","phone":"5550100","city":"Manchester","service":"Residential Cleaning"}' http://api:8080/v1/leads)" = 201
+  php tests/estimate.php
+  printf '%s' '{"version":1,"rooms":[{"id":1,"type":"bedroom","size":"M","heavy":false,"position":0}],"service":"residential","frequency":"onetime","city":"Manchester"}' > "$tmp/estimate.json"
+  test "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @"$tmp/estimate.json" http://api:8080/v1/estimates/calculate)" = 401
+  test "$(curl -sS -o "$tmp/response" -w '%{http_code}' -H @"$tmp/auth" -H 'Content-Type: application/json' --data-binary @"$tmp/estimate.json" http://api:8080/v1/estimates/calculate)" = 200
+  php -r '$r=json_decode(file_get_contents($argv[1]),true);exit(($r["price"]??null)===120&&($r["time"]??null)==="0h 25m"?0:1);' "$tmp/response"
+  php -r '$r=json_decode(file_get_contents($argv[1]),true);$r["estimated_price"]=1;echo json_encode($r);' "$tmp/estimate.json" > "$tmp/tamper.json"
+  test "$(curl -sS -o /dev/null -w '%{http_code}' -H @"$tmp/auth" -H 'Content-Type: application/json' --data-binary @"$tmp/tamper.json" http://api:8080/v1/estimates/calculate)" = 400
+  echo 'Estimator private HTTP calculation, authorization and tamper rejection: PASS'
   test "$(curl -sS -o /dev/null -w '%{http_code}' -H @"$tmp/auth" -H 'Content-Type: application/json' --data '{}' http://api:8080/v1/auth/logout)" = 200
   test "$(curl -sS -o /dev/null -w '%{http_code}' -H @"$tmp/auth" http://api:8080/v1/me)" = 401
   echo 'Private HTTP smoke: PASS (health, login, anonymous deny, me, create, logout, revoked token)'

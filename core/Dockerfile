@@ -13,6 +13,8 @@ COPY src ./src
 COPY public ./public
 COPY bin ./bin
 COPY tests ./tests
+COPY --from=estimate_config config.json /app/estimator-config.json
+COPY --from=estimate_vectors estimator-vectors.json /app/tests/estimator-vectors.json
 RUN mkdir -m 0700 /lab-backups && chown 10001:10001 /lab-backups
 USER 10001:10001
 CMD ["php","-S","0.0.0.0:8080","-t","public","public/index.php"]

@@ -1,0 +1,102 @@
+import {test,expect} from '@playwright/test';
+import {resolve,sep} from 'node:path';
+import {existsSync} from 'node:fs';
+test.use({launchOptions:{args:['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']}});
+const runtimeRoot=resolve('../three-runtime/out/public/assets/three/r187');
+test.beforeEach(async({page})=>{
+ test.setTimeout(90000);
+ await page.route('**/assets/three/r187/**',async route=>{
+  const rel=new URL(route.request().url()).pathname.slice('/assets/three/r187/'.length);
+  const path=resolve(runtimeRoot,rel);
+  if(!path.startsWith(runtimeRoot+sep)||!path.endsWith('.js')||!existsSync(path))return route.abort();
+  await route.fulfill({path,contentType:'text/javascript'});
+ });
+ await page.emulateMedia({reducedMotion:'reduce'});
+});
+test('estimator canonical labels, price, fallback and reflow',async({page},info)=>{
+ await page.addInitScript(()=>{const old=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type:string,...args:unknown[]){if(type.startsWith('webgl'))return null;return Reflect.apply(old,this,[type,...args]);} as typeof old;});
+ await page.goto('/');
+ const e=page.locator('#estimate'),scene=e.locator('.lr-est-scene');
+ await expect(e.getByRole('heading',{name:'Build your home, see your exact price'})).toBeVisible();
+ await expect(scene).toHaveAttribute('data-renderer','empty');
+ await expect(e.getByRole('button',{name:'Request this quote →'})).toBeDisabled();
+ for(const room of ['Bedroom','Bathroom','Kitchen','Living','Dining','Office','Laundry','Hall'])await e.getByRole('button',{name:'Add '+room,exact:true}).click();
+ await expect(scene).toHaveAttribute('data-renderer','2d');await expect(scene).toHaveAttribute('data-room-count','8');
+ await expect(e.locator('.lr-est-total')).toHaveText('Estimated price: $164');
+ await e.getByLabel('Cleaning type',{exact:true}).selectOption('deep');await e.getByLabel('Frequency',{exact:true}).selectOption('weekly');
+ await expect(e.locator('.lr-est-total')).toHaveText('Estimated price: $209');await expect(e.locator('.lr-est-totals')).toContainText('5h 8m');
+ await e.getByLabel('Cleaning type',{exact:true}).selectOption('residential');await e.getByLabel('Frequency',{exact:true}).selectOption('onetime');
+ await e.getByRole('group',{name:'Bathroom 2 size'}).getByRole('button',{name:'S',exact:true}).click();
+ await e.getByRole('group',{name:'Kitchen 3 size'}).getByRole('button',{name:'L',exact:true}).click();
+ await e.getByRole('button',{name:'Heavy Kitchen 3'}).click();
+ await e.getByRole('group',{name:'Hall 8 size'}).getByRole('button',{name:'S',exact:true}).click();
+ await expect(e.locator('.lr-est-total')).toHaveText('Estimated price: $194');await expect(e.locator('.lr-est-totals')).toContainText('4h 2m');
+ await expect(scene.locator('[data-part="entrance-pot"]')).toHaveCount(2);
+ await expect(scene.locator('[data-part="floor"]')).toHaveCount(8);
+ await e.screenshot({path:info.outputPath('estimator-fallback.png'),animations:'disabled'});
+ await e.getByRole('button',{name:'Remove Hall 8'}).click();await expect(scene).toHaveAttribute('data-room-count','7');
+ for(const width of [320,390,768,1024,1440]){
+  await page.setViewportSize({width,height:900});
+  expect(await e.evaluate(n=>n.scrollWidth<=n.clientWidth+1)).toBe(true);
+ }
+ await page.setViewportSize({width:320,height:700});await page.evaluate(()=>document.documentElement.style.fontSize='200%');
+ expect(await e.evaluate(n=>n.scrollWidth<=n.clientWidth+1)).toBe(true);
+ await page.evaluate(()=>document.documentElement.style.fontSize='');
+ await page.emulateMedia({forcedColors:'active',reducedMotion:'reduce'});await expect(e.getByRole('button',{name:'Add Bedroom'})).toBeVisible();
+});
+test('real r187 WebGL drawing, keyboard rotation and context-loss fallback',async({page},info)=>{
+ await page.goto('/');const e=page.locator('#estimate'),scene=e.locator('.lr-est-scene');
+ await e.getByRole('button',{name:'Add Bedroom',exact:true}).click();
+ await e.getByRole('button',{name:'Add Kitchen',exact:true}).click();
+ await scene.scrollIntoViewIfNeeded();
+ await expect(scene).toHaveAttribute('data-renderer','webgl',{timeout:25000});
+ const canvas=scene.locator('canvas');
+ const pixels=async()=>canvas.evaluate((c:HTMLCanvasElement)=>{const gl=c.getContext('webgl2');if(!gl)return 0;const p=new Uint8Array(4),seen=new Set<string>();for(let y=1;y<9;y++)for(let x=1;x<9;x++){gl.readPixels(Math.floor(c.width*x/10),Math.floor(c.height*y/10),1,1,gl.RGBA,gl.UNSIGNED_BYTE,p);seen.add(Array.from(p).join(','));}return seen.size;});
+ await expect.poll(pixels,{timeout:10000}).toBeGreaterThan(2);
+ const before=await canvas.evaluate((c:HTMLCanvasElement)=>c.toDataURL());
+ await scene.focus();await page.keyboard.press('ArrowRight');
+ await expect.poll(()=>canvas.evaluate((c:HTMLCanvasElement)=>c.toDataURL())).not.toBe(before);
+ await page.keyboard.press('Space');await expect(scene.getByRole('button',{name:'Resume automatic rotation'})).toBeVisible();
+ await e.screenshot({path:info.outputPath('estimator-webgl.png'),animations:'disabled'});
+ await canvas.evaluate((c:HTMLCanvasElement)=>c.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext());
+ await expect(scene).toHaveAttribute('data-renderer','2d',{timeout:10000});await expect(e.locator('.lr-est-total')).toHaveText('Estimated price: $120');
+});
+test('existing quote prefill, fail closed and explicitly mocked submission',async({page})=>{
+ let requests:string[]=[];
+ await page.route('**/send-quote.php',async route=>{requests.push(route.request().postData()??'');await route.fulfill({status:200,contentType:'application/json',body:'{"success":true}'});});
+ await page.goto('/');const e=page.locator('#estimate'),form=page.locator('#request');
+ await form.locator('#name').fill('QA Synthetic');await form.locator('#phone').fill('5550100');await form.locator('#email').fill('qa@example.invalid');await form.locator('#details').fill('Existing notes');
+ await e.getByRole('button',{name:'Add Bedroom',exact:true}).click();await e.getByLabel('Cleaning type',{exact:true}).selectOption('deep');await e.getByLabel('Frequency',{exact:true}).selectOption('weekly');await e.getByLabel('City',{exact:true}).selectOption('Nashua');
+ await e.getByRole('button',{name:'Request this quote →'}).click();
+ await expect(form.locator('#name')).toHaveValue('QA Synthetic');await expect(form.locator('#city')).toHaveValue('Nashua');await expect(form.locator('#service')).toHaveValue('Deep Cleaning');
+ await expect(form.locator('#details')).toHaveValue(/Existing notes[\s\S]*Bedroom/);expect(requests).toHaveLength(0);
+ await form.getByRole('button',{name:'Request Free Quote'}).click();await expect(form.locator('#quote-status')).toContainText('Unable to send');expect(requests).toHaveLength(0);
+ await page.evaluate(()=>{(window as Window&{__LR_ESTIMATE_LAB__?:typeof fetch}).__LR_ESTIMATE_LAB__=(...args)=>fetch(...args);});
+ await form.getByRole('button',{name:'Request Free Quote'}).click();await expect(form.locator('#quote-status')).toHaveText('Estimate test request accepted.');
+ expect(requests).toHaveLength(1);const body=new URLSearchParams(requests[0]);
+ expect(body.get('estimated_price')).toBe('120');expect(body.get('frequency')).toBe('weekly');expect(body.get('estimate_service')).toBe('deep');expect(JSON.parse(body.get('rooms')!)).toHaveLength(1);expect(body.get('message')).toContain('Existing notes');
+});
+
+test('rotation lifecycle and mouse/touch input in real WebGL',async({page})=>{
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.goto('/');const e=page.locator('#estimate'),scene=e.locator('.lr-est-scene');
+ await e.getByRole('button',{name:'Add Living',exact:true}).click();
+ await scene.scrollIntoViewIfNeeded();await expect(scene).toHaveAttribute('data-renderer','webgl',{timeout:25000});
+ const canvas=scene.locator('canvas'),picture=()=>canvas.evaluate((c:HTMLCanvasElement)=>c.toDataURL());
+ const box=await scene.boundingBox();if(!box)throw Error('Scene unavailable');
+ await page.mouse.move(box.x+box.width*.4,box.y+box.height*.5);
+ await page.mouse.down();await page.mouse.move(box.x+box.width*.7,box.y+box.height*.5,{steps:5});await page.mouse.up();
+ await scene.evaluate(n=>(n as HTMLElement).blur());
+ const after=await picture();await page.waitForTimeout(4000);await expect.poll(picture).not.toBe(after);
+ await page.emulateMedia({reducedMotion:'reduce'});await page.waitForTimeout(100);
+ const still=await picture();await page.waitForTimeout(300);expect(await picture()).toBe(still);
+ await scene.dispatchEvent('pointerdown',{pointerId:33,pointerType:'touch',isPrimary:true,button:0,clientX:100,clientY:100});
+ await scene.dispatchEvent('pointermove',{pointerId:33,pointerType:'touch',isPrimary:true,clientX:140,clientY:102});
+ await scene.dispatchEvent('pointerup',{pointerId:33,pointerType:'touch',isPrimary:true});
+ await expect.poll(picture).not.toBe(still);
+ const horizontal=await picture();
+ await scene.dispatchEvent('pointerdown',{pointerId:34,pointerType:'touch',isPrimary:true,button:0,clientX:100,clientY:100});
+ await scene.dispatchEvent('pointermove',{pointerId:34,pointerType:'touch',isPrimary:true,clientX:102,clientY:145});
+ await scene.dispatchEvent('pointercancel',{pointerId:34,pointerType:'touch',isPrimary:true});
+ expect(await picture()).toBe(horizontal);
+});

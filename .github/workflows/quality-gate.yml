@@ -25,6 +25,8 @@ jobs:
       - run: npm run test && npm run build
       - run: python3 ../scripts/check-release.py dist
       - run: npm audit --audit-level=high
+      - name: Prepare existing reviewed Three.js r187 for intercepted lab assets
+        run: npm ci --prefix ../three-runtime --ignore-scripts --no-fund && node ../three-runtime/build.mjs
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --reporter=line
       - name: Lighthouse thresholds (local preview)

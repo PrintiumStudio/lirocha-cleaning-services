@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "RATE_PER_MIN": 0.8,
+  "MIN_PRICE": 120,
+  "SIZE_MULT": {
+    "S": 0.75,
+    "M": 1,
+    "L": 1.4
+  },
+  "HEAVY_MULT": 1.5,
+  "SERVICE_MULT": {
+    "residential": 1,
+    "deep": 1.5,
+    "move": 1.8,
+    "commercial": 1.2
+  },
+  "FREQ_MULT": {
+    "onetime": 1,
+    "monthly": 0.95,
+    "biweekly": 0.9,
+    "weekly": 0.85
+  },
+  "SERVICE_LABEL": {
+    "residential": "Residential",
+    "deep": "Deep",
+    "move": "Move in/out",
+    "commercial": "Commercial"
+  },
+  "FREQ_LABEL": {
+    "onetime": "One-time",
+    "monthly": "Monthly",
+    "biweekly": "Every 2 weeks",
+    "weekly": "Weekly"
+  },
+  "CITIES": [
+    "Manchester",
+    "Bedford",
+    "Goffstown",
+    "Hooksett",
+    "Auburn",
+    "Derry",
+    "Nashua",
+    "Salem",
+    "Other"
+  ],
+  "MAX_ROOMS": 40,
+  "ROOMS": [
+    {
+      "type": "bedroom",
+      "label": "Bedroom",
+      "icon": "bed",
+      "color": "#8FB7F0",
+      "minM": 25
+    },
+    {
+      "type": "bath",
+      "label": "Bathroom",
+      "icon": "drop",
+      "color": "#7FD7C4",
+      "minM": 40
+    },
+    {
+      "type": "kitchen",
+      "label": "Kitchen",
+      "icon": "pot",
+      "color": "#F3C969",
+      "minM": 45
+    },
+    {
+      "type": "living",
+      "label": "Living",
+      "icon": "sofa",
+      "color": "#A6D97A",
+      "minM": 30
+    },
+    {
+      "type": "dining",
+      "label": "Dining",
+      "icon": "utensils",
+      "color": "#C9A6E8",
+      "minM": 20
+    },
+    {
+      "type": "office",
+      "label": "Office",
+      "icon": "laptop",
+      "color": "#9AA7B8",
+      "minM": 20
+    },
+    {
+      "type": "laundry",
+      "label": "Laundry",
+      "icon": "washer",
+      "color": "#7FC0E8",
+      "minM": 15
+    },
+    {
+      "type": "hall",
+      "label": "Hall",
+      "icon": "door",
+      "color": "#D7B89A",
+      "minM": 10
+    }
+  ]
+}

@@ -18,6 +18,9 @@ services:
     image: ${CORE_IMAGE:?set isolated image name}
     build:
       context: .
+      additional_contexts:
+        estimate_config: ../frontend-v3/src/estimator
+        estimate_vectors: ../frontend-v3/tests
       args:
         PHP_IMAGE: ${PHP_IMAGE:?resolve PHP digest first}
     environment: &lab

@@ -5,6 +5,7 @@ use PDO;
 use InvalidArgumentException;
 use JsonException;
 use Throwable;
+require_once __DIR__.'/Estimate.php';
 final class Api {
  private Auth $auth;
  public function __construct(private PDO $p){$this->auth=new Auth($p);}
@@ -19,7 +20,7 @@ final class Api {
   try{
    if(strlen($raw)>16384)return [413,['error'=>'Request too large']];
    if($path==='/health')return $method==='GET'?[200,['status'=>'ok']]:[405,['error'=>'Method not allowed']];
-   $routes=['/v1/auth/login'=>['POST'],'/v1/auth/logout'=>['POST'],'/v1/me'=>['GET'],'/v1/leads'=>['GET','POST']];
+   $routes=['/v1/auth/login'=>['POST'],'/v1/auth/logout'=>['POST'],'/v1/me'=>['GET'],'/v1/leads'=>['GET','POST'],'/v1/estimates/calculate'=>['POST']];
    $id=null;$entity=null;
    if(preg_match('~^/v1/(leads|pricing/versions)/([1-9][0-9]{0,17})$~D',$path,$m)){$entity=$m[1];$id=(int)$m[2];$allowed=['GET'];}else{$allowed=$routes[$path]??null;}
    if($allowed===null)return [404,['error'=>'Not found']];
@@ -34,6 +35,10 @@ final class Api {
     $this->auth->audit((int)$actor['id'],'authorize','request',null,'denied');return [403,['error'=>'Forbidden']];
    }
    if($path==='/v1/auth/logout'){self::object($raw,[]);$this->auth->logout($actor);return [200,['success'=>true]];}
+   if($path==='/v1/estimates/calculate'){
+    $a=self::object($raw,['rooms','service','frequency','city','version','estimated_price']);
+    return [200,Estimate::calculate($a)];
+   }
    if($path==='/v1/me')return [200,['id'=>(int)$actor['id'],'role'=>$actor['role']]];
    if($path==='/v1/leads'&&$method==='POST'){
     $a=self::object($raw,['name','email','phone','city','service','message']);
