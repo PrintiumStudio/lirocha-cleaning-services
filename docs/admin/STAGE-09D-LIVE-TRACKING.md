@@ -9,3 +9,6 @@ Private /tracking page for owner/customer, manual token distribution, in-page ac
 
 ## Phase C — local map adapter and reconnect safeguards
 Same-origin raster tile adapter disabled by default; requires reviewed read-only 256px PNG dataset in /maps/tiles, explicit LR_LOCAL_MAP flag, mandatory attribution, approved privacy/security review. No map dataset is mounted or purchased, so no real road map displayed yet. Fresh consent resumes an en-route session after clearing previous coordinates. Arrival may confirm the exact last fresh fix, not replay a position update. Added regression assertion. No actual driving ETA, push/SMS or background location. Await CI.
+
+## Browser validation extension
+Added real gateway test with synthetic lead, accepted estimate, assigned contractor, current schedule, distinct appointment capabilities, explicit consent, location, arrival, completion, revocation, disabled map and local storage checks. Prior suite retained. No production calls. Browser assertions awaiting CI.

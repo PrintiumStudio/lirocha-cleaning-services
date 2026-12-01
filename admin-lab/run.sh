@@ -46,5 +46,6 @@ curl -fsS "$LR_ADMIN_URL/" >/dev/null
 dc exec -T admin php -l /admin/router.php
 cd "$root/frontend-v3"
 node --check ../admin-lab/public/app.js
+node --check ../admin-lab/public/tracking.js
 npx playwright test --config=tests/admin-lab/playwright.config.ts --reporter=line
 echo 'Private admin lab: PASS (Core remains unexposed)'
