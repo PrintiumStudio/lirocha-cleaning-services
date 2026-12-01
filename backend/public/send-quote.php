@@ -20,15 +20,20 @@ function field($name, $limit) {
         : '';
 }
 
-$name = field('name', 120);
-$phone = field('phone', 40);
-// Inspect the complete raw value before trim() or substr() can remove CR/LF.
-$rawEmail = $_POST['email'] ?? '';
-$email = is_string($rawEmail) &&
-    !str_contains($rawEmail, "\r") &&
-    !str_contains($rawEmail, "\n")
-    ? field('email', 254)
+// Validate the complete raw header inputs before trim or truncation.
+// Do not silently turn an invalid or overlength address into another mailbox.
+$rawName = $_POST['name'] ?? '';
+$name = is_string($rawName) && preg_match('/[\x00-\x1f\x7f]/', $rawName) === 0
+    ? field('name', 120)
     : '';
+$phone = field('phone', 40);
+$rawEmail = $_POST['email'] ?? '';
+$email = is_string($rawEmail) && preg_match('/[\x00-\x1f\x7f]/', $rawEmail) === 0
+    ? trim($rawEmail)
+    : '';
+if (strlen($email) > 254) {
+    $email = '';
+}
 $city = field('city', 80);
 $service = field('service', 120);
 $message = field('message', 3000);
@@ -84,7 +89,8 @@ try {
     ]);
 
 } catch (\Throwable $e) {
-    error_log('LiRocha SMTP error: ' . $e->getMessage());
+    // SMTP exceptions may contain addresses or server details. Keep logs generic.
+    error_log('LiRocha SMTP error: quote delivery failed');
     http_response_code(500);
 
     echo json_encode([
