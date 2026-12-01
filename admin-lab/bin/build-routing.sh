@@ -9,27 +9,253 @@ docker pull "$image"
 sudo apt-get update -qq
 sudo apt-get install -y --no-install-recommends osmium-tool
 osmium --version
-base='https://download.geofabrik.de/north-america/us'
-download_state(){
-  local state="$1" url expected
+# Public cartographic data only. No user coordinates, credentials or external runtime.
+# Each range is bounded, independently retried and joined only after validation.
+python3 - "$dir" <<'PY'
+import concurrent.futures
+import hashlib
+import http.server
+import pathlib
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
 
-  url="$base/$state-latest.osm.pbf"
-  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 780 --retry 1 --retry-max-time 780 --max-filesize 600000000 "$url" -o "$dir/$state.osm.pbf"
-  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 30 "$url.md5" -o "$dir/$state.md5"
-  expected="$(awk 'NR==1{print $1}' "$dir/$state.md5")"
-  [[ "$expected" =~ ^[a-fA-F0-9]{32}$ ]]
-  [[ "$(md5sum "$dir/$state.osm.pbf" | cut -d' ' -f1)" = "$expected" ]]
-  printf 'OSM source %s sha256 ' "$url"
-  sha256sum "$dir/$state.osm.pbf" | cut -d' ' -f1
+ROOT = pathlib.Path(sys.argv[1])
+BASE = "https://download.geofabrik.de/north-america/us/"
+MAX_BYTES = 600_000_000
+CHUNK = 16 * 1024 * 1024
+DEADLINE = time.monotonic() + 32 * 60
+
+class BadRange(Exception):
+    pass
+
+def fetch_range(url, start, end, dest, deadline, testing=False):
+    remain = deadline - time.monotonic()
+    if remain < 1:
+        raise TimeoutError("cartographic transfer deadline reached")
+    hdr = dest.with_suffix(".headers")
+    dest.unlink(missing_ok=True)
+    hdr.unlink(missing_ok=True)
+    proto = "=http" if testing else "=https"
+    args = ["curl", "--silent", "--show-error", "--fail", "--location",
+            "--max-redirs", "3", "--proto", proto, "--proto-redir", proto,
+            "--connect-timeout", "20", "--max-time", str(min(180, int(remain))),
+            "--max-filesize", str(end-start+1), "--header", "Accept-Encoding: identity",
+            "--range", f"{start}-{end}", "--dump-header", str(hdr), "--output", str(dest), url]
+    if testing:
+        args[1:1] = ["--noproxy", "*"]
+    result = subprocess.run(args, capture_output=True, text=True, timeout=min(185, max(2, remain+2)))
+    headers = hdr.read_text(encoding="iso-8859-1") if hdr.exists() else ""
+    hdr.unlink(missing_ok=True)
+    blocks = [block for block in re.split(r"\n\s*\n", headers) if block.startswith("HTTP/")]
+    size = dest.stat().st_size if dest.exists() else 0
+    if not blocks:
+        dest.unlink(missing_ok=True)
+        return None, 0
+    lines = blocks[-1].splitlines()
+    status = lines[0].split()
+    if len(status)<2 or status[1] != "206":
+        dest.unlink(missing_ok=True)
+        if len(status)>1 and status[1] in ("408","429","500","502","503","504"):
+            return None, 0
+        raise BadRange("source did not honor byte range: " + lines[0])
+    fields = {}
+    for line in lines[1:]:
+        if ":" in line:
+            key,value = line.split(":",1)
+            key=key.lower().strip()
+            if key in ("content-range","content-length","content-encoding") and key in fields:
+                raise BadRange("duplicate range response header")
+            fields[key]=value.strip()
+    match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)",fields.get("content-range",""))
+    if not match:
+        raise BadRange("missing or invalid Content-Range")
+    lo,hi,total = map(int,match.groups())
+    length = end-start+1
+    if (lo!=start or hi!=end or not end<total<=MAX_BYTES
+        or fields.get("content-encoding","identity").lower()!="identity"
+        or ("content-length" in fields and fields["content-length"]!=str(length))
+        or not 0<=size<=length):
+        raise BadRange("range response offset, size or encoding mismatch")
+    # Curl may report interrupted transfer (18/28/56). Preserve only bytes
+    # from an independently verified range; never append an HTTP error body.
+    if result.returncode not in (0,18,28,56):
+        dest.unlink(missing_ok=True)
+        return None,0
+    if result.returncode==0 and size!=length:
+        raise BadRange("successful range has incorrect byte count")
+    return total,size
+
+def probe(url, folder, deadline, testing=False):
+    for attempt in range(5):
+        total, size = fetch_range(url,0,0,folder/"probe.part",deadline,testing)
+        if total is not None and size==1:
+            return total
+        time.sleep(min(attempt+1,4))
+    raise RuntimeError("unable to obtain authoritative byte range size")
+
+def segment(url, folder, start, end, total, deadline, testing=False):
+    part = folder/f"{start:012d}.part"
+    temp = folder/f"{start:012d}.transfer"
+    received = 0
+    failures = 0
+    attempts = 0
+    while received < end-start+1:
+        attempts += 1
+        if attempts>24 or failures>=5 or time.monotonic()>=deadline:
+            raise TimeoutError(f"segment incomplete at {start+received}")
+        try:
+            actual, size = fetch_range(url,start+received,end,temp,deadline,testing)
+        except subprocess.TimeoutExpired:
+            temp.unlink(missing_ok=True)
+            actual,size=None,0
+        if actual is not None and actual!=total:
+            raise BadRange("source changed during download")
+        if size:
+            with part.open("ab") as out, temp.open("rb") as src:
+                shutil.copyfileobj(src,out,262144)
+            received += size
+            failures=0
+            if received<end-start+1:
+                print(f"Resuming verified segment at byte {start+received}",flush=True)
+        else:
+            failures += 1
+            time.sleep(min(failures,4))
+        temp.unlink(missing_ok=True)
+    if part.stat().st_size!=end-start+1:
+        raise BadRange("segment file size mismatch")
+    return part
+
+def digest(path, algorithm):
+    h=hashlib.new(algorithm,usedforsecurity=False)
+    with path.open("rb") as f:
+        for data in iter(lambda:f.read(1024*1024),b""):
+            h.update(data)
+    return h.hexdigest()
+
+def assemble(url, output, folder, expected, deadline, chunk=CHUNK, testing=False):
+    total=probe(url,folder,deadline,testing)
+    ranges=[(i,min(i+chunk-1,total-1)) for i in range(0,total,chunk)]
+    print(f"Range plan: {output.name}, {total} bytes, {len(ranges)} segments",flush=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        futures=[pool.submit(segment,url,folder,a,b,total,deadline,testing) for a,b in ranges]
+        parts=[f.result() for f in futures]
+    assembled=folder/"assembled.pbf"
+    with assembled.open("wb") as out:
+        for part in parts:
+            with part.open("rb") as src:
+                shutil.copyfileobj(src,out,262144)
+    if assembled.stat().st_size!=total or digest(assembled,"md5")!=expected:
+        raise ValueError("assembled source length or publisher checksum mismatch")
+    assembled.replace(output)
+    return len(ranges)
+
+def checksum(url, deadline):
+    remain=deadline-time.monotonic()
+    if remain<1:
+        raise TimeoutError("checksum deadline reached")
+    raw=subprocess.check_output(["curl","--fail","--silent","--show-error","--location",
+         "--max-redirs","3","--proto","=https","--proto-redir","=https","--connect-timeout","15",
+         "--max-time",str(min(30,max(1,int(remain)))),"--max-filesize","4096",url+".md5"],
+         timeout=min(35,max(2,remain+2)),text=True)
+    values=raw.split()
+    if not values or not re.fullmatch(r"[a-fA-F0-9]{32}",values[0]):
+        raise ValueError("publisher checksum missing")
+    return values[0].lower()
+
+def download_state(state):
+    url=BASE+state+"-latest.osm.pbf"
+    expected=checksum(url,DEADLINE)
+    output=ROOT/(state+".osm.pbf")
+    with tempfile.TemporaryDirectory(prefix=state+"-",dir=ROOT) as tmp:
+        count=assemble(url,output,pathlib.Path(tmp),expected,DEADLINE)
+    if checksum(url,DEADLINE)!=expected:
+        output.unlink(missing_ok=True)
+        raise ValueError("publisher checksum changed during transfer")
+    print(f"OSM source {url} sha256 {digest(output,'sha256')}",flush=True)
+    print(f"Verified {state}: {count} segments, publisher MD5 {expected}, {output.stat().st_size} bytes",flush=True)
+
+def self_test():
+    # Deterministic local HTTP fixture exercises a real interrupted transfer,
+    # exact resume offset, corrupt checksum and invalid range rejection.
+    payload=bytes(range(256))*512
+    interrupted=set()
+    resumed=set()
+    lock=threading.Lock()
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self,*args):
+            pass
+        def do_GET(self):
+            match=re.fullmatch(r"bytes=(\d+)-(\d+)",self.headers.get("Range",""))
+            if not match:
+                self.send_error(400);return
+            start,end=map(int,match.groups())
+            if start>end or end>=len(payload):
+                self.send_error(416);return
+            self.send_response(206)
+            self.send_header("Content-Range",f"bytes {start+1 if self.path=='/bad' else start}-{end}/{len(payload)}")
+            self.send_header("Content-Length",str(end-start+1))
+            self.end_headers()
+            with lock:
+                cut=(self.path=="/good" and start==0 and end>0 and start not in interrupted)
+                if cut:
+                    interrupted.add(start)
+                if start==8192:
+                    resumed.add(start)
+            if cut:
+                self.wfile.write(payload[start:start+8192])
+                self.wfile.flush()
+                self.connection.shutdown(socket.SHUT_WR)
+            else:
+                self.wfile.write(payload[start:end+1])
+    server=http.server.ThreadingHTTPServer(("127.0.0.1",0),Handler)
+    worker=threading.Thread(target=server.serve_forever,daemon=True)
+    worker.start()
+    try:
+        url=f"http://127.0.0.1:{server.server_port}"
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            root=pathlib.Path(tmp)
+            output=root/"fixture.pbf"
+            parts=root/"parts";parts.mkdir()
+            count=assemble(url+"/good",output,parts,hashlib.md5(payload,usedforsecurity=False).hexdigest(),time.monotonic()+60,32768,True)
+            assert count==4 and output.read_bytes()==payload and 8192 in resumed
+            print("Segmented downloader interrupted transfer and resume: PASS",flush=True)
+            bad=root/"bad";bad.mkdir()
+            try:
+                probe(url+"/bad",bad,time.monotonic()+10,True)
+            except BadRange:
+                print("Segmented downloader invalid range rejection: PASS",flush=True)
+            else:
+                raise AssertionError("invalid range accepted")
+            corrupt=root/"corrupt";corrupt.mkdir()
+            try:
+                assemble(url+"/good",root/"corrupt.pbf",corrupt,"0"*32,time.monotonic()+30,32768,True)
+            except ValueError:
+                assert not (root/"corrupt.pbf").exists()
+                print("Segmented downloader checksum mismatch rejection: PASS",flush=True)
+            else:
+                raise AssertionError("invalid checksum accepted")
+    finally:
+        server.shutdown()
+        server.server_close()
+        worker.join()
+
+self_test()
+# Both states must fully verify before graph generation. At most eight
+# bounded HTTP transfers at once; no partial graph accepted.
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+    pending=[pool.submit(download_state,state) for state in ("new-hampshire","massachusetts")]
+    for future in pending:
+        future.result()
+PY
+for state in new-hampshire massachusetts; do
   osmium fileinfo "$dir/$state.osm.pbf"
-}
-# Parallel independent downloads avoid serial transfer time; both must pass checksums.
-download_state new-hampshire & nh=$!
-download_state massachusetts & ma=$!
-status=0
-wait "$nh" || status=1
-wait "$ma" || status=1
-[[ "$status" = 0 ]]
+done
 osmium merge "$dir/new-hampshire.osm.pbf" "$dir/massachusetts.osm.pbf" -o "$dir/region.osm.pbf"
 sha256sum "$dir/region.osm.pbf"
 # The actual regional graph, not a mocked service.
