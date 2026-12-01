@@ -31,6 +31,26 @@ jobs:
           gradle-version: '8.9'
       - name: Verify catalog and native navigation
         run: python3 scripts/validate_catalog.py
+      - name: Reserve emulator disk on disposable GitHub-hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never clean a self-hosted or production machine. These are unused
+          # preinstalled language toolchains on the ephemeral Ubuntu image.
+          test "${GITHUB_ACTIONS:-}" = true
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          df -h "$HOME"
+          for unused in /usr/share/dotnet /usr/local/share/boost /opt/ghc; do
+            if [[ -d "$unused" ]]; then
+              sudo du -sh "$unused"
+              sudo rm -rf -- "$unused"
+            fi
+          done
+          df -h "$HOME"
+          # The emulator 37.3 still demands 7372.80 MB irrespective of
+          # partition-size. Keep headroom for test data, logs and Gradle.
+          available_kib="$(df -Pk "$HOME" | awk 'NR==2 {print $4}')"
+          test "$available_kib" -ge 12582912
       - name: Install Android SDK components
         shell: bash
         run: |
@@ -66,6 +86,11 @@ jobs:
           p.write_text("\n".join(rows+["disk.dataPartition.size=2G"])+"\n")
           PY
           df -h "$ANDROID_AVD_HOME"
+          available_kib="$(df -Pk "$ANDROID_AVD_HOME" | awk 'NR==2 {print $4}')"
+          if (( available_kib < 10485760 )); then
+            echo "Insufficient disk for mandatory emulator instrumentation: ${available_kib} KiB" >&2
+            exit 1
+          fi
           avdmanager list avd
           "$ANDROID_HOME/emulator/emulator" -list-avds | tee avds.log
           grep -Fx lirocha-ci avds.log

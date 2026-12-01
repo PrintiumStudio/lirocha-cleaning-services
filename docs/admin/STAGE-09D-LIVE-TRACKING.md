@@ -15,3 +15,6 @@ Added real gateway test with synthetic lead, accepted estimate, assigned contrac
 
 ## Android CI disk correction
 Run 46546423485: Gradle lint, unit tests, APK/AAB and instrumentation APK builds succeeded; emulator startup failed before tests because default userdata required 7372.80 MB with 6161.39 MB available. Updated disposable AVD data partition to 2 GiB, explicitly passed emulator partition size, and recorded disk diagnostics; connectedDebugAndroidTest remains mandatory. No production or original Android branch changes. Await new run.
+
+## Corrective validation — 2026-11-30
+Quality Gate 46547536317 on e55eb070: all seven jobs passed, including live tracking gateway browser test. Android build 46547536253: lint, unit tests, APK/AAB and instrumentation APK compiled; emulator 37.3 still demanded 7372.80 MB with 6161.43 MB available despite 2 GiB partition settings. Added guarded cleanup of only unused preinstalled .NET, Boost and GHC on disposable GitHub-hosted Ubuntu runners, before SDK installation, with strict 12 GiB before install and 10 GiB before emulator preflight. No self-hosted runner, application data, Android tools, Gradle caches or tests removed. Instrumentation remains mandatory. No claim of emulator pass until CI completes.
