@@ -20,7 +20,7 @@ $pos=['event'=>'position','lat'=>43.001,'lon'=>-71.0,'accuracy_m'=>15,'observed_
 $v=reqT('tracking/customer',[],$cust,200);checkT($v['position']!==null&&$v['eta_minutes']===null&&$v['approaching'],'fresh GPS; no invented ETA');
 $v=reqT('tracking/owner',['job_id'=>$job],$owner,200);checkT($v['position']!==null,'owner sees assigned contractor');
 $bad=array_replace($pos,['event'=>'arrive','lat'=>44.0,'observed_at'=>time()-1]);reqT('tracking/cleaner',$bad,$clean,409);
-$good=array_replace($bad,['lat'=>43.0]);reqT('tracking/cleaner',$good,$clean,200);
+$good=array_replace($bad,['lat'=>43.0]);reqT('tracking/cleaner',array_replace($good,['event'=>'position']),$clean,200);reqT('tracking/cleaner',$good,$clean,200);
 $v=reqT('tracking/customer',[],$cust,200);checkT($v['status']==='arrived'&&$v['position']===null,'arrival clears precise location');
 reqT('tracking/cleaner',['event'=>'begin'],$clean,200);reqT('tracking/cleaner',['event'=>'complete'],$clean,200);
 $v=reqT('tracking/customer',[],$cust,200);checkT($v['status']==='completed'&&$v['position']===null,'completion visible without location');

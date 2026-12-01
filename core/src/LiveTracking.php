@@ -49,11 +49,11 @@ final class LiveTracking {
    $event=$a['event']??null;
    if($event==='stop'){self::exact($a,['event']);$this->clear($id,'stopped');return [200,['status'=>'stopped']];}
    if(strtotime($r['starts_at'])-3600>time())return [409,['error'=>'Outside authorized window']];
-   if($event==='start'){self::exact($a,['event','consent']);if($a['consent']!==true||$r['status']!=='scheduled')return [409,['error'=>'Explicit consent and scheduled status required']];$this->q("UPDATE core.tracking_sessions SET status='en_route',updated_at=now() WHERE job_id=?",[$id]);}
+   if($event==='start'){self::exact($a,['event','consent']);if($a['consent']!==true||!in_array($r['status'],['scheduled','en_route'],true))return [409,['error'=>'Explicit consent and scheduled status required']];$this->clear($id,'en_route');}
    elseif(in_array($event,['position','arrive'],true)){
     self::exact($a,['event','lat','lon','accuracy_m','observed_at']);if($r['status']!=='en_route')return [409,['error'=>'Not sharing']];
     $lat=self::num($a['lat'],-90,90);$lon=self::num($a['lon'],-180,180);$acc=self::num($a['accuracy_m'],0,100);$ts=self::id($a['observed_at']);
-    if($ts<time()-60||$ts>time()+5||($r['fix_at']!==null&&$ts<=strtotime($r['fix_at'])))return [409,['error'=>'Stale position']];
+    if($ts<time()-60||$ts>time()+5||($r['fix_at']!==null&&($ts<strtotime($r['fix_at'])||($ts===strtotime($r['fix_at'])&&($event!=='arrive'||$lat!==(float)$r['lat']||$lon!==(float)$r['lon']||$acc!==(float)$r['accuracy'])))))return [409,['error'=>'Stale position']];
     if($event==='arrive'){if(self::meters($lat,$lon,(float)$r['dest_lat'],(float)$r['dest_lon'])+$acc>200)return [409,['error'=>'Arrival not confirmed by proximity']];$this->clear($id,'arrived');}
     else $this->q('UPDATE core.tracking_sessions SET lat=?,lon=?,accuracy=?,fix_at=to_timestamp(?),updated_at=now() WHERE job_id=?',[$lat,$lon,$acc,$ts,$id]);
    }elseif($event==='begin'||$event==='complete'){

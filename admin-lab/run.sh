@@ -43,6 +43,11 @@ binding="$(dc port admin 8080)"
 export LR_ADMIN_URL="http://$binding"
 for i in {1..40}; do if curl -fsS --max-time 2 "$LR_ADMIN_URL/" >/dev/null; then break; fi; sleep 1; done
 curl -fsS "$LR_ADMIN_URL/" >/dev/null
+# Both SaaS pages must be accessible in the same disposable gateway.
+curl -fsS "$LR_ADMIN_URL/tracking" >/dev/null
+curl -fsS "$LR_ADMIN_URL/tracking.css" >/dev/null
+curl -fsS "$LR_ADMIN_URL/service-areas" >/dev/null
+test "$(curl -s -o /dev/null -w '%{http_code}' "$LR_ADMIN_URL/tracking-map/14/1/1.png")" = 404
 dc exec -T admin php -l /admin/router.php
 cd "$root/frontend-v3"
 node --check ../admin-lab/public/app.js
