@@ -442,3 +442,55 @@ test('professional portal: assigned schedule, offline persistence and replay, PW
  await post(admin+'revoke',{account_id:a.account_id},owner);await page.getByRole('button',{name:'Refresh schedule'}).click();await expect(page.locator('#login')).toBeVisible();await expect(page.locator('#jobs')).toBeEmpty();
  expect(external).toEqual([]);expect(errors).toEqual([]);
 });
+
+test('quality intelligence: supervisor checklist, professional correction, customer consent and published rating',async({page,context,request,baseURL})=>{
+ const origin=baseURL!,ad='/api/v1/admin/quality/',pr='/api/v1/professional-portal/quality/',cu='/api/v1/customer-portal/quality/';
+ const lr=await request.post('/api/v1/auth/login',{headers:{Origin:origin},data:{email:'owner@example.invalid',password:passwords.owner}});expect(lr.status()).toBe(200);const owner=(await lr.json()).token;
+ const post=async(path:string,data:object,token:string,code=200)=>{const r=await request.post(path,{headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})},data});expect(r.status()).toBe(code);return r.json();};
+ const {randomUUID}=await import('node:crypto');
+ const l=await post('/api/v1/leads',{name:'Synthetic quality browser',email:'quality-browser@example.invalid',phone:'5550100',city:'Manchester',service:'Residential Cleaning'},owner,201);
+ await post('/api/v1/admin/leads/'+l.id+'/transition',{expected_status:'new',status:'contacted'},owner);const c=await post('/api/v1/admin/leads/'+l.id+'/convert',{expected_status:'contacted'},owner,201);
+ const e=await post('/api/v1/admin/estimates',{lead_id:l.id,version:1,rooms:[{id:1,type:'bedroom',size:'M',heavy:false,position:0}],service:'residential',frequency:'weekly',city:'Manchester',estimated_price:120},owner,201);
+ await post('/api/v1/admin/estimates/'+e.id+'/transition',{expected_status:'draft',status:'requested'},owner);await post('/api/v1/admin/estimates/'+e.id+'/transition',{expected_status:'requested',status:'accepted'},owner);
+ const j=await post('/api/v1/admin/jobs',{estimate_id:e.id},owner,201);
+ const t=await post('/api/v1/admin/governance/team',{display_name:'Synthetic quality professional',work_role:'Contractor'},owner,201);
+ await post('/api/v1/admin/governance/assignments',{job_id:j.id,team_id:t.id,expected_team_id:null},owner,201);
+ const zoned=(time:number)=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'longOffset'}).formatToParts(new Date(time)).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':'+p.second+p.timeZoneName.replace('GMT','');};
+ await post('/api/v1/admin/jobs/'+j.id+'/schedule',{expected_status:'pending',starts_at:zoned(Date.now()-4*3600000),ends_at:zoned(Date.now()-3*3600000),timezone:'America/New_York'},owner);
+ const profile={label:'Synthetic quality property',sqft:1200,rooms:[{key:1,type:'bedroom',size:'M',sqft:160,floor:'hardwood',surfaces:['wood'],delicate:false,heavy:false}],pets:[],restrictions:['no_bleach'],preferences:[]};
+ const h=await post('/api/v1/admin/home-dna/create',{client_id:c.client_id,request_key:randomUUID(),profile},owner,201);
+ const a=await post('/api/v1/admin/professional-portal/issue',{team_id:t.id},owner,201),b=await post('/api/v1/admin/customer-portal/issue',{client_id:c.client_id},owner,201);
+ const errors:string[]=[],external:string[]=[];const watch=(p:typeof page)=>{p.on('pageerror',x=>errors.push(x.message));p.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(origin+'/'))external.push(r.url());});};watch(page);
+ await page.goto('/quality');await page.getByLabel('Owner email').fill('owner@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.owner!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Inspections loaded.');
+ await page.getByLabel('Service ID').fill(String(j.id));await page.getByLabel('Property ID').fill(String(h.id));await page.getByRole('button',{name:'Create inspection',exact:true}).click();await expect(page.locator('#status')).toHaveText('Inspection created.');
+ const inspection=(await post(ad+'list',{after_id:0,limit:25},owner)).items.find((i:any)=>i.job_id===j.id);expect(inspection).toBeTruthy();const id=inspection.id;
+ const cp=await context.newPage(),pp=await context.newPage();watch(cp);watch(pp);
+ try{
+  await cp.goto('/customer-portal');await cp.getByLabel('Private access credential').fill(b.credential);await cp.getByRole('button',{name:'Sign in',exact:true}).click();await expect(cp.locator('#status')).toHaveText('Dashboard updated.');
+  await cp.getByRole('button',{name:'Load quality inspections'}).click();await cp.getByRole('button',{name:'Open quality inspection #'+id,exact:true}).click();await expect(cp.locator('#quality-detail')).toContainText('Results have not been published.');
+  await cp.getByRole('button',{name:'Allow synthetic evidence'}).click();await expect(cp.locator('#quality-detail')).toContainText('Synthetic evidence consent active.');
+  await pp.goto('/professional-portal');await pp.getByLabel('Professional access credential').fill(a.credential);await pp.getByRole('button',{name:'Sign in',exact:true}).click();await expect(pp.locator('#status')).toHaveText('Schedule updated.');
+  await pp.getByRole('button',{name:'Load quality inspections'}).click();await pp.getByRole('button',{name:'Open quality inspection #'+id,exact:true}).click();
+  await pp.getByRole('button',{name:'Complete safety',exact:true}).click();await expect(pp.locator('#quality-detail')).toContainText('done');
+  await pp.getByRole('button',{name:'Record synthetic evidence safety',exact:true}).click();await expect(pp.locator('#status')).toHaveText('Quality record saved.');
+  await page.getByRole('button',{name:'Refresh inspections'}).click();await expect(page.locator('#summary')).toContainText('Evidence consent active');
+  const evidenceButton=page.getByRole('button',{name:/^View synthetic evidence /});await expect(evidenceButton).toHaveCount(1);await evidenceButton.click();await expect(page.locator('#preview img')).toBeVisible();expect(await page.locator('#preview img').evaluate((im:HTMLImageElement)=>im.complete&&im.naturalWidth===96)).toBe(true);
+  await page.getByLabel('Reason for safety',{exact:true}).selectOption('safety');await page.getByRole('button',{name:'Fail safety',exact:true}).click();await expect(page.locator('#tasks')).toContainText('Correction: open');
+  await pp.getByRole('button',{name:'Load quality inspections'}).click();await pp.getByRole('button',{name:'Open quality inspection #'+id,exact:true}).click();await pp.getByRole('button',{name:'Claim correction safety',exact:true}).click();await expect(pp.locator('#quality-detail')).toContainText('Correction: claimed');
+  await page.getByRole('button',{name:'Refresh inspections'}).click();await page.getByRole('button',{name:'Verify corrected safety',exact:true}).click();await expect(page.locator('#tasks')).toContainText('Correction: resolved');
+  const details=await post(ad+'get',{inspection_id:id},owner);
+  for(const task of details.items)if(task.key!=='safety'){await page.getByRole('button',{name:'Pass '+task.key,exact:true}).click();await expect(page.locator('#status')).toHaveText('Quality record saved.');}
+  await page.getByRole('button',{name:'Finalize inspection'}).click();await expect(page.locator('#summary')).toContainText('Score 100');
+  await post('/api/v1/admin/jobs/'+j.id+'/transition',{expected_status:'scheduled',status:'active'},owner);await post('/api/v1/admin/jobs/'+j.id+'/transition',{expected_status:'active',status:'completed'},owner);
+  await page.getByRole('button',{name:'Publish customer result'}).click();await expect(page.locator('#status')).toHaveText('Quality record saved.');
+  await cp.getByRole('button',{name:'Load quality inspections'}).click();await cp.getByRole('button',{name:'Open quality inspection #'+id,exact:true}).click();await expect(cp.locator('#quality-detail')).toContainText('Quality score: 100/100');
+  await cp.getByLabel('Service rating',{exact:true}).selectOption('5');await cp.getByRole('button',{name:'Submit service rating'}).click();await expect(cp.locator('#quality-detail')).toContainText('Your rating: 5/5');
+  await cp.getByRole('button',{name:'Withdraw synthetic evidence consent'}).click();await expect(cp.locator('#quality-detail')).toContainText('No evidence consent.');
+  await page.getByRole('button',{name:'Refresh inspections'}).click();await expect(page.locator('#preview')).toBeEmpty();await expect(page.locator('#evidence')).toBeEmpty();
+  await page.getByRole('button',{name:'Load quality indicators'}).click();await expect(page.locator('#indicators')).toContainText('Customer satisfaction: 5');
+  for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+  await post('/api/v1/admin/customer-portal/revoke',{account_id:b.account_id},owner);await cp.getByRole('button',{name:'Load quality inspections'}).click();await expect(cp.locator('#login')).toBeVisible();await expect(cp.locator('#quality-detail')).toBeEmpty();
+  await post('/api/v1/admin/professional-portal/revoke',{account_id:a.account_id},owner);await pp.getByRole('button',{name:'Load quality inspections'}).click();await expect(pp.locator('#login')).toBeVisible();await expect(pp.locator('#quality-detail')).toBeEmpty();
+  expect(external).toEqual([]);expect(errors).toEqual([]);
+ }finally{await cp.close();await pp.close();}
+});

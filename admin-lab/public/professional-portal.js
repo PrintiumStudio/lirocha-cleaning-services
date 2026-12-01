@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id),Q=window.ProfessionalQueue;
 let token='',account=0,generation=0,busy=false,selected=null,jobs=[],after=0,blocked=null,localConsent=false;
 const setStatus=(s,error=false)=>{$('status').textContent=s;$('status').classList.toggle('error',error);};
 const connection=()=>{$('connection').textContent=navigator.onLine?'Online':'Offline — events can be queued after sign-in.';};
-function clear(){generation++;token='';account=0;selected=null;jobs=[];after=0;blocked=null;localConsent=false;$('workspace').hidden=true;$('login').hidden=false;$('credential').value='';$('jobs').replaceChildren();$('job-panel').hidden=true;$('instruction-result').replaceChildren();$('location-result').textContent='';$('queue').textContent='';$('discard').hidden=true;$('from').value='';$('until').value='';}
+function clear(){clearQuality();generation++;token='';account=0;selected=null;jobs=[];after=0;blocked=null;localConsent=false;$('workspace').hidden=true;$('login').hidden=false;$('credential').value='';$('jobs').replaceChildren();$('job-panel').hidden=true;$('instruction-result').replaceChildren();$('location-result').textContent='';$('queue').textContent='';$('discard').hidden=true;$('from').value='';$('until').value='';}
 async function api(action,body={},auth=token){
  const epoch=generation;
  let r;try{r=await fetch('/api/v1/professional-portal/'+action,{method:'POST',headers:{'Content-Type':'application/json',...(auth?{Authorization:'Bearer '+auth}:{})},body:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error'});}catch(e){throw Object.assign(Error('Network unavailable. Pending events stay on this device.'),{network:true});}
@@ -38,3 +38,22 @@ $('location').addEventListener('click',()=>work(async()=>{if(!navigator.onLine||
 function network(){connection();if(!navigator.onLine){localConsent=false;$('instruction-result').replaceChildren();$('location-result').textContent='';}if(selected){$('location').disabled=!navigator.onLine||!localConsent;$('consent').disabled=!navigator.onLine;$('withdraw').disabled=!navigator.onLine;$('instructions').disabled=!navigator.onLine;}}
 window.addEventListener('online',network);window.addEventListener('offline',network);window.addEventListener('pagehide',clear);connection();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/professional-sw.js',{scope:'/professional-portal'}).catch(()=>setStatus('Offline shell unavailable.',true));
+
+
+let qualityCursor=0,qualitySelected=null,qualityPending=null;
+function clearQuality(){qualityCursor=0;qualitySelected=null;qualityPending=null;$('quality-list').replaceChildren();$('quality-detail').replaceChildren();$('quality-more').hidden=true;}
+function qLine(el,text){const p=document.createElement('p');p.textContent=text;el.append(p);}
+function qButton(el,label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',()=>work(fn));el.append(b);}
+async function qualityList(more=false){if(!navigator.onLine)throw Error('Online quality authorization required.');const r=await api('quality/list',{after_id:more?qualityCursor:0,limit:25});if(!more){$('quality-list').replaceChildren();$('quality-detail').replaceChildren();qualitySelected=null;}
+ for(const i of r.items){const el=document.createElement('article');el.className='lead';qLine(el,'Quality inspection #'+i.id+' · Service #'+i.job_id+' · '+i.phase);qButton(el,'Open quality inspection #'+i.id,()=>qualityDetail(i.id));$('quality-list').append(el);}qualityCursor=r.next_after_id;$('quality-more').hidden=!r.has_more;if(!r.items.length&&!more)qLine($('quality-list'),'No quality inspections available.');}
+async function qualityEvent(kind,item_key=null,result=null,stars=null){if(!navigator.onLine||!qualitySelected)throw Error('Online quality authorization required.');const payload={inspection_id:qualitySelected.id,kind,item_key,result,reason:null,stars};const signature=JSON.stringify(payload);if(qualityPending?.signature!==signature)qualityPending={signature,key:crypto.randomUUID()};await api('quality/event',{...payload,request_key:qualityPending.key});qualityPending=null;await qualityDetail(payload.inspection_id);setStatus('Quality record saved.');}
+$('quality-load').addEventListener('click',()=>work(()=>qualityList()));$('quality-more').addEventListener('click',()=>work(()=>qualityList(true)));
+
+async function qualityDetail(id){if(!navigator.onLine)throw Error('Online quality authorization required.');const i=await api('quality/get',{inspection_id:id});qualitySelected=i;const root=$('quality-detail');root.replaceChildren();qLine(root,'Inspection #'+i.id+' · Round '+i.round+' · '+i.phase);
+ for(const t of i.items){const el=document.createElement('article');el.className='lead';qLine(el,t.label+' · '+(t.self_check||'Not checked')+' · Supervisor: '+(t.result||'Pending'));
+ if(i.phase==='open'&&!t.self_check){qButton(el,'Complete '+t.key,()=>qualityEvent('self_check',t.key,'done'));qButton(el,'Report issue '+t.key,()=>qualityEvent('self_check',t.key,'issue'));}
+ if(t.correction){qLine(el,'Correction: '+t.correction.status+' · '+t.correction.reason+' · Due '+new Date(t.correction.due_at*1000).toLocaleString());if(t.correction.status==='open')qButton(el,'Claim correction '+t.key,()=>qualityEvent('claim',t.key));}
+ if(i.phase==='open'&&i.photo_consent)qButton(el,'Record synthetic evidence '+t.key,()=>qualityEvent('evidence',t.key));root.append(el);
+ }
+}
+window.addEventListener('offline',clearQuality);

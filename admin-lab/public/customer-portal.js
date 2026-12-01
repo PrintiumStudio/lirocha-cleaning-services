@@ -4,7 +4,7 @@ const sections=['properties','quotes','services','requests'];
 let token='',generation=0,busy=false,pending=null;
 const cursors={};
 const status=(s,error=false)=>{$('status').textContent=s;$('status').classList.toggle('error',error);};
-function clear(){generation++;token='';pending=null;$('workspace').hidden=true;$('login').hidden=false;$('credential').value='';$('label').value='';$('quote-id').value='';$('date').value='';for(const x of sections){$(x).replaceChildren();cursors[x]=0;document.querySelector('[data-more="'+x+'"]').hidden=true;}}
+function clear(){clearQuality();generation++;token='';pending=null;$('workspace').hidden=true;$('login').hidden=false;$('credential').value='';$('label').value='';$('quote-id').value='';$('date').value='';for(const x of sections){$(x).replaceChildren();cursors[x]=0;document.querySelector('[data-more="'+x+'"]').hidden=true;}}
 async function api(action,data={},credential=token){
  const epoch=generation;
  const response=await fetch('/api/v1/customer-portal/'+action,{method:'POST',headers:{'Content-Type':'application/json',...(credential?{Authorization:'Bearer '+credential}:{})},body:JSON.stringify(data),cache:'no-store',credentials:'omit',redirect:'error'});
@@ -46,3 +46,21 @@ $('property-form').addEventListener('submit',e=>{e.preventDefault();work(async()
 $('booking-form').addEventListener('submit',e=>{e.preventDefault();work(()=>submit('booking',Number($('quote-id').value),null,$('date').value));});
 for(const name of sections)document.querySelector('[data-more="'+name+'"]').addEventListener('click',()=>work(()=>load(name,true)));
 window.addEventListener('pagehide',clear);
+
+
+let qualityCursor=0,qualitySelected=null,qualityPending=null;
+function clearQuality(){qualityCursor=0;qualitySelected=null;qualityPending=null;$('quality-list').replaceChildren();$('quality-detail').replaceChildren();$('quality-more').hidden=true;}
+function qLine(el,text){const p=document.createElement('p');p.textContent=text;el.append(p);}
+function qButton(el,label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',()=>work(fn));el.append(b);}
+async function qualityList(more=false){if(!navigator.onLine)throw Error('Online quality authorization required.');const r=await api('quality/list',{after_id:more?qualityCursor:0,limit:25});if(!more){$('quality-list').replaceChildren();$('quality-detail').replaceChildren();qualitySelected=null;}
+ for(const i of r.items){const el=document.createElement('article');el.className='lead';qLine(el,'Quality inspection #'+i.id+' · Service #'+i.job_id+' · '+i.phase);qButton(el,'Open quality inspection #'+i.id,()=>qualityDetail(i.id));$('quality-list').append(el);}qualityCursor=r.next_after_id;$('quality-more').hidden=!r.has_more;if(!r.items.length&&!more)qLine($('quality-list'),'No quality inspections available.');}
+async function qualityEvent(kind,item_key=null,result=null,stars=null){if(!navigator.onLine||!qualitySelected)throw Error('Online quality authorization required.');const payload={inspection_id:qualitySelected.id,kind,item_key,result,reason:null,stars};const signature=JSON.stringify(payload);if(qualityPending?.signature!==signature)qualityPending={signature,key:crypto.randomUUID()};await api('quality/event',{...payload,request_key:qualityPending.key});qualityPending=null;await qualityDetail(payload.inspection_id);status('Quality record saved.');}
+$('quality-load').addEventListener('click',()=>work(()=>qualityList()));$('quality-more').addEventListener('click',()=>work(()=>qualityList(true)));
+
+async function qualityDetail(id){const i=await api('quality/get',{inspection_id:id});qualitySelected=i;const el=$('quality-detail');el.replaceChildren();qLine(el,'Quality inspection #'+i.id+' · '+i.phase);
+ if(i.published)qLine(el,'Quality score: '+i.score+'/100');else qLine(el,'Results have not been published.');
+ qLine(el,i.photo_consent?'Synthetic evidence consent active.':'No evidence consent.');
+ qButton(el,i.photo_consent?'Withdraw synthetic evidence consent':'Allow synthetic evidence',()=>qualityEvent(i.photo_consent?'withdraw':'consent'));
+ if(i.feedback!==null)qLine(el,'Your rating: '+i.feedback+'/5');
+ else if(i.published){const label=document.createElement('label');label.textContent='Service rating';const select=document.createElement('select');select.setAttribute('aria-label','Service rating');for(let n=1;n<=5;n++){const o=document.createElement('option');o.value=String(n);o.textContent=n+' / 5';select.append(o);}select.value='5';label.append(select);el.append(label);qButton(el,'Submit service rating',()=>qualityEvent('feedback',null,null,Number(select.value)));}
+}
