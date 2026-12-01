@@ -86,10 +86,14 @@ try{
  $m->exec("INSERT INTO core.schedules(job_id,starts_at,ends_at,timezone) VALUES ($job,'2090-01-02 09:00:00-05','2090-01-02 10:00:00-05','America/New_York')");
  $legacy=[];foreach(['jobs','schedules','job_assignments','estimates','pricing_versions'] as $t)$legacy[$t]=$m->query("SELECT md5(coalesce(string_agg(to_jsonb(x)::text,',' ORDER BY id),'')) FROM core.$t x")->fetchColumn();
  $x=reqB($api,'preview',$base,$o,200);okB(!$x['options']&&$x['rejected'][0]['reason']==='schedule_conflict','legacy schedule blocks all teams');
- $base['start_date']='2090-01-03';
+ // Regression: the earlier logistics suite has a legacy visit on 2090-01-10 at 10:00–11:00.
+ $conflict=reqB($api,'preview',array_replace($base,['start_date'=>'2090-01-03','start_minute'=>630]),$o,200);
+ okB(!$conflict['options']&&count($conflict['rejected'])===2&&$conflict['rejected'][0]['reason']==='schedule_conflict'&&$conflict['rejected'][1]['reason']==='schedule_conflict','legacy conflict on second recurring visit blocks entire series');
+ // Separate the positive affinity fixture from the earlier logistics suite; no legacy rows are removed.
+ $base['start_date']='2091-01-03';
  $x=reqB($api,'preview',$base,$o,200);okB(count($x['options'])===2&&$x['options'][0]['team_id']===$team1&&$x['booking_authorized']===false&&$x['route']['verified']===false,'two ranked unconfirmed candidate teams');
- $slots=$x['options'][0]['slots'];okB(count($slots)===3&&$slots[0]['starts_at']==='2090-01-03T09:00:00-05:00'&&$slots[1]['date']==='2090-01-10'&&$slots[2]['date']==='2090-01-17','three exact weekly slots');
- okB($slots[0]['occupied_from']==='2090-01-03T08:35:00-05:00'&&$slots[0]['ends_at']==='2090-01-03T09:25:00-05:00'&&$slots[0]['occupied_until']==='2090-01-03T09:50:00-05:00','directional buffers and duration');
+ $slots=$x['options'][0]['slots'];okB(count($slots)===3&&$slots[0]['starts_at']==='2091-01-03T09:00:00-05:00'&&$slots[1]['date']==='2091-01-10'&&$slots[2]['date']==='2091-01-17','three exact weekly slots');
+ okB($slots[0]['occupied_from']==='2091-01-03T08:35:00-05:00'&&$slots[0]['ends_at']==='2091-01-03T09:25:00-05:00'&&$slots[0]['occupied_until']==='2091-01-03T09:50:00-05:00','directional buffers and duration');
  okB((int)$m->query('SELECT count(*) FROM core.booking_series')->fetchColumn()===0,'preview read-only');
  $save=array_replace($base,['team_ids'=>[$team1]])+['capacity_revision'=>1,'request_key'=>uuidB()];
  reqB($api,'save',array_replace($save,['capacity_revision'=>2]),$o,409);
