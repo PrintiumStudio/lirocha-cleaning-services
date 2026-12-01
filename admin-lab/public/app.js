@@ -243,6 +243,9 @@ $('logistics-context').addEventListener('submit',e=>{e.preventDefault();void act
  if(!writable())throw Error('Access denied.');clearLogPlan();
  const payload={job_id:safeId($('log-job').value),start_date:$('log-date').value,days:logNumber('log-days')};
  const c=await api('/v1/admin/logistics/context',payload);logisticsContext={payload,data:c};
+ const coverage=c.coverage_policy;$('log-coverage').hidden=!coverage;
+ for(const id of ['log-locality','log-lat','log-lon'])$(id).value='';
+ $('log-state').replaceChildren(new Option('Select state',''),...(coverage?coverage.states:['NH','MA']).map(s=>new Option(s,s)));
  $('log-context').append(text('p','Pending job '+c.candidate.job_id+' · '+c.candidate.city+' · '+c.candidate.frequency+' · '+c.candidate.duration_minutes+' labor minutes · $'+(c.candidate.price_cents/100).toFixed(2)));
  for(const day of c.days){
   const group=document.createElement('article');group.append(text('h3',day.date));
@@ -268,7 +271,7 @@ $('logistics-plan').addEventListener('submit',e=>{e.preventDefault();void action
   if(m===''&&d==='')continue;if(m===''||d==='')throw Error('Enter both minutes and miles, or leave both blank.');
   legs.push({...leg,minutes:Number(m),tenths_mile:Math.round(Number(d)*10)});
  }
- const r=await api('/v1/admin/logistics/recommend',{...payload,context_revision:c.context_revision,planning:{state:$('log-state').value,work_start:minutes('log-start'),work_end:minutes('log-end'),lunch_start:minutes('log-ls'),lunch_end:minutes('log-le'),buffer_minutes:logNumber('log-buffer'),cost_cents_per_mile:logNumber('log-cost'),legs}});
+ const r=await api('/v1/admin/logistics/recommend',{...payload,context_revision:c.context_revision,planning:{...(c.coverage_policy?{locality_key:$('log-locality').value||null,destination_lat:$('log-lat').value===''?null:Number($('log-lat').value),destination_lon:$('log-lon').value===''?null:Number($('log-lon').value)}:{}),state:$('log-state').value,work_start:minutes('log-start'),work_end:minutes('log-end'),lunch_start:minutes('log-ls'),lunch_end:minutes('log-le'),buffer_minutes:logNumber('log-buffer'),cost_cents_per_mile:logNumber('log-cost'),legs}});
  $('log-result').append(text('h3','Recommendations — not booked'),text('p','Service area: '+r.service_area.replaceAll('_',' ')+'. Manual inputs only; verify route and schedule before booking.'));
  for(const opt of r.recommendations){
   const article=document.createElement('article');article.className='log-option';

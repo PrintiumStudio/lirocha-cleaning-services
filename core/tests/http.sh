@@ -70,6 +70,29 @@ for service in db api; do
   test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$container")" = 0
 done
 echo 'Isolated Core lab: PASS'
+# Import official public Census files into this disposable DB only, after synthetic tests.
+# No customer data or query sent to Census. SHA recorded for review, not an independent signature.
+catalog_dir="$(mktemp -d)"
+trap 'rm -rf "$catalog_dir"; cleanup' EXIT
+for kind in place cousubs; do
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 10000000 "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2026_Gazetteer/2026_Gaz_${kind}_national.zip" -o "$catalog_dir/$kind.zip"
+  python3 - "$catalog_dir/$kind.zip" "$catalog_dir/$kind.tsv" <<'PY'
+import sys, zipfile, pathlib
+with zipfile.ZipFile(sys.argv[1]) as z:
+    files=[i for i in z.infolist() if not i.is_dir() and i.filename.lower().endswith('.txt')]
+    assert len(files)==1 and files[0].file_size<40000000
+    pathlib.Path(sys.argv[2]).write_bytes(z.read(files[0]))
+PY
+  chmod 0444 "$catalog_dir/$kind.tsv"
+done
+chmod 0755 "$catalog_dir"
+place_sha="$(sha256sum "$catalog_dir/place.tsv" | cut -d' ' -f1)"
+cousub_sha="$(sha256sum "$catalog_dir/cousubs.tsv" | cut -d' ' -f1)"
+printf 'Census 2026 TSV SHA256: %s %s\n' "$place_sha" "$cousub_sha"
+dc run --rm -T -v "$catalog_dir:/catalog:ro" test php bin/import-us-localities.php /catalog/place.tsv "$place_sha" /catalog/cousubs.tsv "$cousub_sha"
+dc run --rm -T test php -r 'require "src/Database.php";$p=LiRocha\Core\Database::connect();if((int)$p->query("SELECT count(*) FROM core.us_states")->fetchColumn()!==51)exit(1);if((int)$p->query("SELECT count(*) FROM core.us_localities WHERE vintage=\x272026\x27")->fetchColumn()<20000)exit(1);echo "National catalogue count validated\n";'
+rm -rf "$catalog_dir"
+trap cleanup EXIT
 
 # Each published fixture gets a fresh database/volume and private Compose
 # network. Never disable triggers, edit migrations, reuse production data,
