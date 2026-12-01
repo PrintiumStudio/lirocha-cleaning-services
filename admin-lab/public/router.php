@@ -6,7 +6,7 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
-header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
 function reply(int $code,array $value):never{
     http_response_code($code);header('Content-Type: application/json; charset=utf-8');
@@ -19,10 +19,20 @@ $method=$_SERVER['REQUEST_METHOD']??'';
 $uri=$_SERVER['REQUEST_URI']??'/';
 $path=parse_url($uri,PHP_URL_PATH);
 if(!is_string($path))reply(400,['error'=>'Invalid path']);
-$files=['/'=>'index.html','/app.js'=>'app.js','/style.css'=>'style.css','/tracking'=>'tracking.html','/tracking.js'=>'tracking.js'];
+// Disabled by default; local, reviewed raster data only.
+if(preg_match('~^/tracking-map/(1[0-8])/([0-9]{1,6})/([0-9]{1,6})\.png$~D',$path,$tile)){
+ if($method!=='GET'||parse_url($uri,PHP_URL_QUERY)!==null)reply(405,['error'=>'Method not allowed']);
+ $z=(int)$tile[1];$x=(int)$tile[2];$y=(int)$tile[3];
+ if($x>=2**$z||$y>=2**$z)reply(404,['error'=>'Tile unavailable']);
+ $file='/maps/tiles/'.$z.'/'.$x.'/'.$y.'.png';$real=realpath($file);$attribution=getenv('LR_MAP_ATTRIBUTION');
+ if(getenv('LR_LOCAL_MAP')!=='1'||!is_string($attribution)||trim($attribution)===''||strlen($attribution)>200||preg_match('/[\x00-\x1f\x7f]/',$attribution)||$real===false||$real!==$file||!is_file($file)||filesize($file)>1048576)reply(404,['error'=>'Tile unavailable']);
+ $info=@getimagesize($file);if(!$info||$info[0]!==256||$info[1]!==256||$info[2]!==IMAGETYPE_PNG)reply(404,['error'=>'Tile unavailable']);
+ header('Content-Type: image/png');header('X-Map-Attribution: '.$attribution);readfile($file);exit;
+}
+$files=['/'=>'index.html','/app.js'=>'app.js','/style.css'=>'style.css','/tracking'=>'tracking.html','/tracking.js'=>'tracking.js','/tracking.css'=>'tracking.css'];
 if(isset($files[$path])){
     if($method!=='GET')reply(405,['error'=>'Method not allowed']);
-    $mime=['index.html'=>'text/html; charset=utf-8','app.js'=>'text/javascript; charset=utf-8','style.css'=>'text/css; charset=utf-8','tracking.html'=>'text/html; charset=utf-8','tracking.js'=>'text/javascript; charset=utf-8'];
+    $mime=['index.html'=>'text/html; charset=utf-8','app.js'=>'text/javascript; charset=utf-8','style.css'=>'text/css; charset=utf-8','tracking.html'=>'text/html; charset=utf-8','tracking.js'=>'text/javascript; charset=utf-8','tracking.css'=>'text/css; charset=utf-8'];
     header('Content-Type: '.$mime[$files[$path]]);readfile(__DIR__.'/'.$files[$path]);exit;
 }
 $routes=['/v1/auth/login'=>['POST'],'/v1/auth/logout'=>['POST'],'/v1/me'=>['GET'],'/v1/leads'=>['GET','POST'],'/v1/estimates/calculate'=>['POST']];
