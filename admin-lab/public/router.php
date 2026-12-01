@@ -31,10 +31,10 @@ if(preg_match('~^/tracking-map/(1[0-8])/([0-9]{1,6})/([0-9]{1,6})\.png$~D',$path
  $info=@getimagesize($file);if(!$info||$info[0]!==256||$info[1]!==256||$info[2]!==IMAGETYPE_PNG)reply(404,['error'=>'Tile unavailable']);
  header('Content-Type: image/png');header('X-Map-Attribution: '.$attribution);readfile($file);exit;
 }
-$files=['/'=>'index.html','/app.js'=>'app.js','/style.css'=>'style.css','/tracking'=>'tracking.html','/tracking.js'=>'tracking.js','/tracking.css'=>'tracking.css','/service-areas'=>'service-areas.html','/service-areas.js'=>'service-areas.js','/home-dna'=>'home-dna.html','/home-dna.js'=>'home-dna.js'];
+$files=['/'=>'index.html','/app.js'=>'app.js','/style.css'=>'style.css','/tracking'=>'tracking.html','/tracking.js'=>'tracking.js','/tracking.css'=>'tracking.css','/service-areas'=>'service-areas.html','/service-areas.js'=>'service-areas.js','/home-dna'=>'home-dna.html','/home-dna.js'=>'home-dna.js','/smart-quote'=>'smart-quote.html','/smart-quote.js'=>'smart-quote.js'];
 if(isset($files[$path])){
     if($method!=='GET')reply(405,['error'=>'Method not allowed']);
-    $mime=['index.html'=>'text/html; charset=utf-8','app.js'=>'text/javascript; charset=utf-8','style.css'=>'text/css; charset=utf-8','tracking.html'=>'text/html; charset=utf-8','tracking.js'=>'text/javascript; charset=utf-8','tracking.css'=>'text/css; charset=utf-8','service-areas.html'=>'text/html; charset=utf-8','service-areas.js'=>'text/javascript; charset=utf-8','home-dna.html'=>'text/html; charset=utf-8','home-dna.js'=>'text/javascript; charset=utf-8'];
+    $mime=['index.html'=>'text/html; charset=utf-8','app.js'=>'text/javascript; charset=utf-8','style.css'=>'text/css; charset=utf-8','tracking.html'=>'text/html; charset=utf-8','tracking.js'=>'text/javascript; charset=utf-8','tracking.css'=>'text/css; charset=utf-8','service-areas.html'=>'text/html; charset=utf-8','service-areas.js'=>'text/javascript; charset=utf-8','home-dna.html'=>'text/html; charset=utf-8','home-dna.js'=>'text/javascript; charset=utf-8','smart-quote.html'=>'text/html; charset=utf-8','smart-quote.js'=>'text/javascript; charset=utf-8'];
     header('Content-Type: '.$mime[$files[$path]]);readfile(__DIR__.'/'.$files[$path]);exit;
 }
 $routes=['/v1/auth/login'=>['POST'],'/v1/auth/logout'=>['POST'],'/v1/me'=>['GET'],'/v1/leads'=>['GET','POST'],'/v1/estimates/calculate'=>['POST']];
@@ -51,6 +51,7 @@ if(in_array($target,['/v1/admin/logistics/context','/v1/admin/logistics/recommen
 if(preg_match('~^/v1/tracking/(issue|owner|revoke|customer|cleaner)$~D',$target))$allowed=['POST'];
 if(preg_match('~^/v1/admin/service-areas/(states|search|manual|get|save|team|evaluate)$~D',$target))$allowed=['POST'];
 if(preg_match('~^/v1/admin/home-dna/(list|create|get|revise|history|access|access-state)$~D',$target))$allowed=['POST'];
+if(preg_match('~^/v1/admin/smart-quote/(policy|save-policy|calculate|save|get|list)$~D',$target))$allowed=['POST'];
 if($allowed===null)reply(404,['error'=>'Not found']);
 if(!in_array($method,$allowed,true))reply(405,['error'=>'Method not allowed']);
 if(isset($_SERVER['HTTP_ORIGIN'])&&$_SERVER['HTTP_ORIGIN']!=='http://'.$host)reply(403,['error'=>'Origin denied']);
