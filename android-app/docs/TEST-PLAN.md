@@ -1,0 +1,2 @@
+# Test plan
+GitHub Actions only: compare snapshot to source, scan forbidden browser APIs, lint, unit tests, debug APK and test AAB, emulator instrumentation (Room reopen and channel). Outstanding: migration from future schema, interrupted network, real lab API, auth, conflict and idempotency, security review, denied/granted notifications, compact/tablet/landscape, 200% font, TalkBack, screenshots, complete regression. No real data or communications.

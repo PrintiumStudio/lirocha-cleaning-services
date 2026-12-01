@@ -1,0 +1,30 @@
+{
+  "cities": [
+    "Manchester",
+    "Bedford",
+    "Goffstown",
+    "Hooksett",
+    "Auburn",
+    "Derry",
+    "Nashua",
+    "Salem"
+  ],
+  "services": [
+    {
+      "title": "Residential Cleaning",
+      "description": "Routine cleaning for kitchens, bathrooms, bedrooms and living areas. Ask about recurring visits."
+    },
+    {
+      "title": "Deep Cleaning",
+      "description": "Extra attention to overlooked areas and accumulated dirt for a more thorough refresh."
+    },
+    {
+      "title": "Move In / Move Out",
+      "description": "Prepare your space for a fresh start or your next chapter with a cleaning tailored to your move."
+    },
+    {
+      "title": "Commercial Cleaning",
+      "description": "Ask about cleaning options for offices and commercial spaces, based on your needs."
+    }
+  ]
+}

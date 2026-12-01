@@ -1,0 +1,2 @@
+# Architecture — initial slice
+Compose → AndroidViewModel/StateFlow → CatalogRepository → Room. WorkManager imports versioned JSON derived from the actual frontend source into one Room transaction. No screen reads the asset directly. No Internet permission, WebView or browser intent in this lab build. Manual refresh reimports the bundled snapshot, NOT a remote sync. Native notification is opt-in and opens the same app. Manual DI keeps this initial slice small; Hilt, Retrofit and authenticated network sync are deferred until a safe API contract is approved.
