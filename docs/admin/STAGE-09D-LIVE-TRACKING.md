@@ -12,3 +12,6 @@ Same-origin raster tile adapter disabled by default; requires reviewed read-only
 
 ## Browser validation extension
 Added real gateway test with synthetic lead, accepted estimate, assigned contractor, current schedule, distinct appointment capabilities, explicit consent, location, arrival, completion, revocation, disabled map and local storage checks. Prior suite retained. No production calls. Browser assertions awaiting CI.
+
+## Android CI disk correction
+Run 46546423485: Gradle lint, unit tests, APK/AAB and instrumentation APK builds succeeded; emulator startup failed before tests because default userdata required 7372.80 MB with 6161.39 MB available. Updated disposable AVD data partition to 2 GiB, explicitly passed emulator partition size, and recorded disk diagnostics; connectedDebugAndroidTest remains mandatory. No production or original Android branch changes. Await new run.
