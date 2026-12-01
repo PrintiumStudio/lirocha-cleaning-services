@@ -10,7 +10,19 @@ async function documentFits(page:Page){
  expect(info.body,'body width '+JSON.stringify(info)).toBeLessThanOrEqual(info.viewport+1);
 }
 async function visibleImages(page:Page){
- await expect.poll(()=>page.locator('img:visible').evaluateAll(es=>es.filter(e=>getComputedStyle(e).visibility==='visible').every(e=>(e as HTMLImageElement).complete&&(e as HTMLImageElement).naturalWidth>0))).toBe(true);
+ // Native lazy loading requires actual viewport intersection. In particular,
+ // a quick footer-to-top jump can leave WebKit's lazy image pending.
+ const images=page.locator('img:visible');
+ const count=await images.count();
+ expect(count,'visible Home images').toBeGreaterThanOrEqual(4);
+ for(let i=0;i<count;i++){
+  const img=images.nth(i);
+  const src=await img.getAttribute('src');
+  await img.scrollIntoViewIfNeeded();
+  await expect(img,'image intersects viewport: '+src).toBeInViewport();
+  await expect.poll(()=>img.evaluate((e:HTMLImageElement)=>({complete:e.complete,decoded:e.naturalWidth>0})),{message:'loaded image: '+src,timeout:15000}).toEqual({complete:true,decoded:true});
+ }
+ await page.evaluate(()=>scrollTo(0,0));
 }
 async function capture(page:Page,info:TestInfo,name:string){
  await page.evaluate(()=>document.fonts.ready);
@@ -57,9 +69,7 @@ test('complete Home visual evidence, semantic structure, and accessible navigati
  });
  expect(structure).toEqual({duplicates:[],brokenAnchors:[],unlabelled:[],missingAlt:[]});
  await documentFits(page);
- // Load below-fold local media before capture; then return to exact top.
- await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
- await page.evaluate(()=>scrollTo(0,0));
+ // Visit each visible image, including the native lazy footer logo, before capture.
  await visibleImages(page);
  await capture(page,info,'home-full');
  await page.screenshot({path:info.outputPath('home-first-viewport.png'),animations:'disabled',caret:'hide'});
@@ -78,7 +88,7 @@ test('complete Home visual evidence, semantic structure, and accessible navigati
  const next=page.getByRole('button',{name:'Next slide'});await next.focus();await page.keyboard.press('Enter');
  await expect(slide(page)).toHaveAttribute('aria-label','2 of 2');
  await expect(next).toBeFocused();await visibleImages(page);
- await page.evaluate(()=>scrollTo(0,0));await capture(page,info,'home-second-slide');
+ await capture(page,info,'home-second-slide');
  await next.focus();await page.keyboard.press('ArrowLeft');await expect(slide(page)).toHaveAttribute('aria-label','1 of 2');
  await expect(page.locator('.lr-carousel__sr')).toContainText('Slide 1');
  await expect(page.getByRole('button',{name:'Play slideshow'})).toBeVisible();
