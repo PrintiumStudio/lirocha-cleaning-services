@@ -19,10 +19,10 @@ $method=$_SERVER['REQUEST_METHOD']??'';
 $uri=$_SERVER['REQUEST_URI']??'/';
 $path=parse_url($uri,PHP_URL_PATH);
 if(!is_string($path))reply(400,['error'=>'Invalid path']);
-$files=['/'=>'index.html','/app.js'=>'app.js','/style.css'=>'style.css'];
+$files=['/'=>'index.html','/app.js'=>'app.js','/style.css'=>'style.css','/tracking'=>'tracking.html','/tracking.js'=>'tracking.js'];
 if(isset($files[$path])){
     if($method!=='GET')reply(405,['error'=>'Method not allowed']);
-    $mime=['index.html'=>'text/html; charset=utf-8','app.js'=>'text/javascript; charset=utf-8','style.css'=>'text/css; charset=utf-8'];
+    $mime=['index.html'=>'text/html; charset=utf-8','app.js'=>'text/javascript; charset=utf-8','style.css'=>'text/css; charset=utf-8','tracking.html'=>'text/html; charset=utf-8','tracking.js'=>'text/javascript; charset=utf-8'];
     header('Content-Type: '.$mime[$files[$path]]);readfile(__DIR__.'/'.$files[$path]);exit;
 }
 $routes=['/v1/auth/login'=>['POST'],'/v1/auth/logout'=>['POST'],'/v1/me'=>['GET'],'/v1/leads'=>['GET','POST'],'/v1/estimates/calculate'=>['POST']];
@@ -35,6 +35,7 @@ if(preg_match('~^/v1/admin/governance/(billing|team|assignments|content|consents
 if(preg_match('~^/v1/admin/governance/(billing|team|content)/[1-9][0-9]{0,17}$~D',$target))$allowed=['GET'];
 if(preg_match('~^/v1/admin/governance/(?:billing/[1-9][0-9]{0,17}/transition|team/[1-9][0-9]{0,17}/update|content/[1-9][0-9]{0,17}/discard|notifications/[1-9][0-9]{0,17}/cancel)$~D',$target))$allowed=['POST'];
 if(in_array($target,['/v1/admin/logistics/context','/v1/admin/logistics/recommend'],true))$allowed=['POST'];
+if(preg_match('~^/v1/tracking/(issue|owner|revoke|customer|cleaner)$~D',$target))$allowed=['POST'];
 if($allowed===null)reply(404,['error'=>'Not found']);
 if(!in_array($method,$allowed,true))reply(405,['error'=>'Method not allowed']);
 if(isset($_SERVER['HTTP_ORIGIN'])&&$_SERVER['HTTP_ORIGIN']!=='http://'.$host)reply(403,['error'=>'Origin denied']);
