@@ -257,9 +257,24 @@ test('live tracking: real gateway, assigned contractor, consent, arrival and rev
  await page.route('**/tracking-map/**',blockMap);
  await page.goto('/tracking');await page.locator('#token').fill(keys.customer_token);await page.getByRole('button',{name:'Open tracking'}).click();
  await expect(page.locator('#status')).toHaveText('Scheduled');
- await expect(page.locator('#position')).toBeEmpty();
+ await expect(page.locator('#position')).toBeEmpty();await expect(page.locator('#eta')).toBeEmpty();
  await post('tracking/cleaner',{event:'start',consent:false},keys.cleaner_token,409);
  await post('tracking/cleaner',{event:'start',consent:true},keys.cleaner_token);
+ const far={lat:42.7654,lon:-71.4676,accuracy_m:10,observed_at:Math.floor(Date.now()/1000)-2};
+ const sent=await post('tracking/cleaner',{event:'position',...far},keys.cleaner_token);expect(sent.eta_minutes).toBeNull();
+ const cv=await post('tracking/customer',{},keys.customer_token);
+ expect(cv.eta_minutes).toBeGreaterThan(0);expect(cv.eta_minutes).toBeLessThan(60);expect(cv.eta_road_miles).toBeGreaterThan(10);expect(cv.eta_road_miles).toBeLessThan(40);
+ expect(cv.eta_source).toBe('local_osrm_car_profile');expect(cv.eta_traffic_live).toBe(false);
+ expect(cv.eta_valid_for_seconds).toBeGreaterThan(0);expect(cv.eta_valid_for_seconds).toBeLessThanOrEqual(10);
+ expect(Math.abs(Date.parse(cv.eta_arrival_at)-Date.now()-cv.eta_minutes*60000)).toBeLessThan(5000);
+ const ov=await post('tracking/owner',{job_id:j.id},owner);expect(ov.eta_minutes).toBe(cv.eta_minutes);
+ await expect(page.locator('#eta')).toContainText('Estimated arrival:',{timeout:12000});
+ await expect(page.locator('#eta')).toContainText('no live traffic');
+ // Network loss while a previous estimate exists: UI must expire it, not preserve it.
+ const hold=async(route:any)=>{await route.abort();};
+ await page.route('**/api/v1/tracking/customer',hold);
+ await expect(page.locator('#eta')).toBeEmpty({timeout:12000});
+ await page.unroute('**/api/v1/tracking/customer',hold);
  const fix={lat,lon,accuracy_m:10,observed_at:Math.floor(Date.now()/1000)};
  await post('tracking/cleaner',{event:'position',...fix},keys.cleaner_token);
  await expect(page.locator('#status')).toHaveText('Approaching',{timeout:12000});
@@ -269,14 +284,14 @@ test('live tracking: real gateway, assigned contractor, consent, arrival and rev
  await page.unroute('**/tracking-map/**',blockMap);
  await expect(page.locator('#map')).toBeVisible({timeout:15000});
  await expect(page.locator('#map-note')).toContainText('US Census Bureau TIGER/Line 2026');
- await expect(page.locator('#map-note')).toContainText('no street labels, routing or driving ETA');
+ await expect(page.locator('#map-note')).toContainText('no street labels or route overlay');
  const roadPixels=await page.locator('#map').evaluate((e:HTMLCanvasElement)=>{const a=e.getContext('2d')!.getImageData(0,0,512,320).data;let count=0;for(let i=0;i<a.length;i+=4){const x=(i/4)%512,y=Math.floor(i/4/512);if(Math.hypot(x-256,y-160)>60&&a[i]===a[i+1]&&a[i+1]===a[i+2]&&a[i]>=80&&a[i]<200)count++;}return count;});
  expect(roadPixels).toBeGreaterThan(50);
  for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
  await expect(page.locator('#map')).toBeVisible({timeout:12000});
  await post('tracking/cleaner',{event:'arrive',...fix},keys.cleaner_token);
  await expect(page.locator('#status')).toHaveText('Arrived near your home',{timeout:12000});
- await expect(page.locator('#position')).toBeEmpty();await expect(page.locator('#map')).toBeHidden();
+ await expect(page.locator('#position')).toBeEmpty();await expect(page.locator('#map')).toBeHidden();await expect(page.locator('#eta')).toBeEmpty();
  expect(await page.locator('#map').evaluate((e:HTMLCanvasElement)=>e.getContext('2d')!.getImageData(256,160,1,1).data[3])).toBe(0);
  await post('tracking/cleaner',{event:'begin'},keys.cleaner_token);
  await post('tracking/cleaner',{event:'complete'},keys.cleaner_token);
@@ -284,7 +299,7 @@ test('live tracking: real gateway, assigned contractor, consent, arrival and rev
  await post('tracking/revoke',{job_id:j.id},owner);
  await expect(page.locator('#status')).toContainText('Tracking unavailable',{timeout:12000});
  await page.getByRole('button',{name:'Stop viewing'}).click();
- await expect(page.locator('#token')).toBeEmpty();await expect(page.locator('#position')).toBeEmpty();
+ await expect(page.locator('#token')).toBeEmpty();await expect(page.locator('#position')).toBeEmpty();await expect(page.locator('#eta')).toBeEmpty();
  expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length,document.cookie])).toEqual([0,0,'']);
  expect((await request.get('/tracking-map/14/1/1.png')).status()).toBe(404);
  await expect(page.locator('#map')).toBeHidden();expect(external).toEqual([]);

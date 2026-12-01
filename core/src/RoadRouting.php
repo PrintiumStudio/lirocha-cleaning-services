@@ -15,7 +15,13 @@ final class RoadRouting {
   if((!is_int($lat)&&!is_float($lat))||(!is_int($lon)&&!is_float($lon))||!is_finite((float)$lat)||!is_finite((float)$lon)||$lat<41.1||$lat>45.4||$lon< -73.6||$lon> -69.8)throw new InvalidArgumentException('Coordinates outside regional envelope');
   return ['lat'=>(float)$lat,'lon'=>(float)$lon];
  }
- public static function matrix(array $required,array $input,array $base):array{
+ public static function remaining(array $from,array $to):array{
+  $to=self::point($to);
+  $legs=self::matrix([['from'=>'HQ','to'=>1]],[['job_id'=>1]+$to],$from,2);
+  return $legs[0];
+ }
+ public static function matrix(array $required,array $input,array $base,int $timeout=6):array{
+  if($timeout<1||$timeout>6)throw new InvalidArgumentException();
   if(!self::enabled())throw new RuntimeException('Routing disabled');
   if(!array_is_list($input)||count($input)>41||count($required)>180)throw new InvalidArgumentException();
   $ids=['HQ'=>true];
@@ -33,7 +39,7 @@ final class RoadRouting {
   $n=count($coords);
   if($n<2||$n>42)throw new InvalidArgumentException();
   $url='http://routing:5000/table/v1/driving/'.implode(';',$coords).'?annotations=duration,distance&radiuses='.implode(';',array_fill(0,$n,'100')).'&generate_hints=false';
-  $ctx=stream_context_create(['http'=>['method'=>'GET','timeout'=>6,'ignore_errors'=>true,'follow_location'=>0,'max_redirects'=>0,'header'=>"Accept: application/json\r\nConnection: close"]]);
+  $ctx=stream_context_create(['http'=>['method'=>'GET','timeout'=>$timeout,'ignore_errors'=>true,'follow_location'=>0,'max_redirects'=>0,'header'=>"Accept: application/json\r\nConnection: close"]]);
   $stream=@fopen($url,'rb',false,$ctx);
   if($stream===false)throw new RuntimeException('Routing unavailable');
   try{$meta=stream_get_meta_data($stream);$raw=stream_get_contents($stream,1048577);}finally{fclose($stream);}

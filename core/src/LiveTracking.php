@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace LiRocha\Core;
 use PDO;
 use InvalidArgumentException;
+require_once __DIR__.'/SmartETA.php';
 final class LiveTracking {
  public function __construct(private PDO $p){}
  private function q(string $sql,array $args=[]):\PDOStatement{$q=$this->p->prepare($sql);$q->execute($args);return $q;}
@@ -11,13 +12,16 @@ final class LiveTracking {
  private static function num(mixed $v,float $min,float $max):float{if((!is_int($v)&&!is_float($v))||!is_finite((float)$v)||$v<$min||$v>$max)throw new InvalidArgumentException();return (float)$v;}
  public static function meters(float $a,float $b,float $c,float $d):float{$x=sin(deg2rad($c-$a)/2)**2+cos(deg2rad($a))*cos(deg2rad($c))*sin(deg2rad($d-$b)/2)**2;return 12742000*asin(sqrt(max(0,min(1,$x))));}
  private function clear(int $id,string $status):void{$this->q("UPDATE core.tracking_sessions SET status=?,lat=NULL,lon=NULL,accuracy=NULL,fix_at=NULL,updated_at=now() WHERE job_id=?",[$status,$id]);}
- private function view(array $r):array{
+ private function view(array $r,bool $includeEta=false):array{
   $position=null;$distance=null;
   if($r['status']==='en_route'&&$r['fix_at']!==null&&strtotime($r['fix_at'])>=time()-60){
    $position=['lat'=>(float)$r['lat'],'lon'=>(float)$r['lon'],'accuracy_m'=>(float)$r['accuracy'],'observed_at'=>$r['fix_at']];
    $distance=(int)round(self::meters((float)$r['lat'],(float)$r['lon'],(float)$r['dest_lat'],(float)$r['dest_lon']));
   }
-  return ['job_id'=>(int)$r['job_id'],'status'=>$r['status'],'position'=>$position,'straight_line_m'=>$distance,'approaching'=>$distance!==null&&$distance<=500,'updated_at'=>$r['updated_at'],'eta_minutes'=>null];
+  $eta=$includeEta&&$position!==null?SmartETA::estimate($r):SmartETA::unavailable();
+  // Recheck freshness after the bounded local engine call while holding the existing authorization lock.
+  if($position!==null&&(strtotime($r['fix_at'])<time()-60||strtotime($r['ends_at'])<=time())){$position=null;$distance=null;$eta=SmartETA::unavailable();}
+  return ['job_id'=>(int)$r['job_id'],'status'=>$r['status'],'position'=>$position,'straight_line_m'=>$distance,'approaching'=>$distance!==null&&$distance<=500,'updated_at'=>$r['updated_at']]+$eta;
  }
  public function handle(string $method,string $path,array $query,string $authorization,string $contentType,string $raw):array{
   $action=substr($path,strlen('/v1/tracking/'));
@@ -44,8 +48,8 @@ final class LiveTracking {
    if($action==='revoke'){$this->clear($id,'stopped');return [200,['status'=>'stopped']];}
    $valid=$this->q("SELECT 1 FROM core.jobs j JOIN core.schedules s ON s.job_id=j.id JOIN core.job_assignments a ON a.job_id=j.id JOIN core.team_members t ON t.id=a.team_id WHERE j.id=? AND j.status IN ('scheduled','active') AND a.team_id=? AND t.active AND s.starts_at=CAST(? AS timestamptz) AND s.ends_at=CAST(? AS timestamptz) AND s.ends_at>=now() FOR SHARE OF j,s,a,t",[$id,$r['team_id'],$r['starts_at'],$r['ends_at']])->fetchColumn();
    if(!$valid||$r['status']==='stopped'){if($r['status']!=='stopped')$this->clear($id,'stopped');return [410,['error'=>'Tracking ended']];}
-   if($action==='customer'){self::exact($a,[]);return [200,$this->view($r)];}
-   if($action==='owner')return [200,$this->view($r)];
+   if($action==='customer'){self::exact($a,[]);return [200,$this->view($r,true)];}
+   if($action==='owner')return [200,$this->view($r,true)];
    $event=$a['event']??null;
    if($event==='stop'){self::exact($a,['event']);$this->clear($id,'stopped');return [200,['status'=>'stopped']];}
    if(strtotime($r['starts_at'])-3600>time())return [409,['error'=>'Outside authorized window']];

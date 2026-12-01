@@ -35,9 +35,11 @@ dc run --rm -T migrate
 dc up -d api admin routing routing-fixture
 # Real engine, fixture directionality, failure cases and no mock fallback.
 dc run --rm -T test php tests/routing.php
+dc run --rm -T test php tests/eta.php
 # Engine loss must fail closed, then restore only the disposable service.
 dc stop routing
 dc run --rm -T test php tests/routing.php --unavailable
+dc run --rm -T test php tests/eta.php --unavailable
 dc up -d routing
 dc run --rm -T test php tests/routing.php --ready
 dc stop routing-fixture
@@ -88,6 +90,7 @@ test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/maps"}}
 echo 'Smart Maps disabled/enabled real tile and read-only mount: PASS'
 dc exec -T admin php -l /admin/router.php
 dc exec -T api php -l /app/src/RoadRouting.php
+dc exec -T api php -l /app/src/SmartETA.php
 cd "$root/frontend-v3"
 node --check ../admin-lab/public/app.js
 node --check ../admin-lab/public/service-areas.js
