@@ -74,6 +74,7 @@ node --check ../admin-lab/public/professional-portal.js
 node --check ../admin-lab/public/professional-offline.js
 node --check ../admin-lab/public/professional-sw.js
 node --check ../admin-lab/public/quality.js
+node --check ../admin-lab/public/finance.js
 docker run -d --name "$project-home-dna" --network "${project}_core_private" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -e CORE_LAB=1 -v "$(cd ../admin-lab/public && pwd):/admin:ro" "$CORE_IMAGE" php -S 0.0.0.0:8080 -t /admin /admin/router.php >/dev/null
 test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$project-home-dna")" = 0
 test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/admin"}}{{.RW}}{{end}}{{end}}' "$project-home-dna")" = false
@@ -83,6 +84,7 @@ dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/smart-book
 dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/customer-portal.php
 dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/professional-portal.php
 dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/quality-intelligence.php
+dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/finance-intelligence.php
 docker rm -f "$project-home-dna" >/dev/null
 # Confirm neither service publishes a host port.
 for service in db api; do

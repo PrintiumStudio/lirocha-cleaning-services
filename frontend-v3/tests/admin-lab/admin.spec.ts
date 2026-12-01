@@ -511,3 +511,55 @@ test('quality intelligence: supervisor checklist, professional correction, custo
   expect(external).toEqual([]);expect(errors).toEqual([]);
  }catch(e){console.log('[quality browser] safe status owner='+await page.locator('#status').textContent({timeout:1000}).catch(()=>'<unavailable>')+' customer='+await cp.locator('#status').textContent({timeout:1000}).catch(()=>'<unavailable>')+' professional='+await pp.locator('#status').textContent({timeout:1000}).catch(()=>'<unavailable>'));throw e;}finally{await cp.close();await pp.close();}
 });
+
+test('finance intelligence: synthetic invoice, receipt, bill, reversal, reconciliation and export',async({page,request,baseURL})=>{
+ page.setDefaultTimeout(10000);page.setDefaultNavigationTimeout(15000);
+ const origin=baseURL!,ad='/api/v1/admin/finance/';
+ const login=async(role:keyof typeof passwords)=>{const r=await request.post('/api/v1/auth/login',{headers:{Origin:origin},data:{email:role+'@example.invalid',password:passwords[role]}});expect(r.status()).toBe(200);return (await r.json()).token;};
+ const owner=await login('owner'),staff=await login('staff');
+ const post=async(path:string,data:object,token:string,code=200)=>{const r=await request.post(path,{headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})},data});expect(r.status()).toBe(code);return r.json();};
+ const {randomUUID}=await import('node:crypto');
+ const checkpoint=(s:string)=>console.log('[finance browser] '+s);
+ const l=await post('/api/v1/leads',{name:'Synthetic finance browser',email:'finance-browser@example.invalid',phone:'5550100',city:'Manchester',service:'Residential Cleaning'},owner,201);
+ await post('/api/v1/admin/leads/'+l.id+'/transition',{expected_status:'new',status:'contacted'},owner);const c=await post('/api/v1/admin/leads/'+l.id+'/convert',{expected_status:'contacted'},owner,201);
+ const e=await post('/api/v1/admin/estimates',{lead_id:l.id,version:1,rooms:[{id:1,type:'bedroom',size:'M',heavy:false,position:0}],service:'residential',frequency:'weekly',city:'Manchester',estimated_price:120},owner,201);
+ await post('/api/v1/admin/estimates/'+e.id+'/transition',{expected_status:'draft',status:'requested'},owner);await post('/api/v1/admin/estimates/'+e.id+'/transition',{expected_status:'requested',status:'accepted'},owner);
+ const j=await post('/api/v1/admin/jobs',{estimate_id:e.id},owner,201);
+ const t=await post('/api/v1/admin/governance/team',{display_name:'Synthetic finance professional',work_role:'Contractor'},owner,201);
+ await post('/api/v1/admin/governance/assignments',{job_id:j.id,team_id:t.id,expected_team_id:null},owner,201);
+ const zoned=(time:number)=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'longOffset'}).formatToParts(new Date(time)).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':'+p.second+p.timeZoneName.replace('GMT','');};
+ await post('/api/v1/admin/jobs/'+j.id+'/schedule',{expected_status:'pending',starts_at:zoned(Date.now()-4*3600000),ends_at:zoned(Date.now()-3*3600000),timezone:'America/New_York'},owner);
+ await post('/api/v1/admin/jobs/'+j.id+'/transition',{expected_status:'scheduled',status:'active'},owner);await post('/api/v1/admin/jobs/'+j.id+'/transition',{expected_status:'active',status:'completed'},owner);
+ const h=await post('/api/v1/admin/home-dna/create',{client_id:c.client_id,request_key:randomUUID(),profile:{label:'Synthetic finance property',sqft:1200,rooms:[{key:1,type:'bedroom',size:'M',sqft:160,floor:'hardwood',surfaces:['wood'],delicate:false,heavy:false}],pets:[],restrictions:['no_bleach'],preferences:[]}},owner,201);
+ const errors:string[]=[],external:string[]=[];page.on('pageerror',x=>errors.push(x.message));page.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(origin+'/'))external.push(r.url());});
+ const response=async(action:string,button:string)=>{const promise=page.waitForResponse(r=>r.url().endsWith('/admin/finance/'+action)&&r.request().method()==='POST',{timeout:10000});await page.getByRole('button',{name:button,exact:true}).click();const result=await promise;expect(result.status()).toBe(201);await expect(page.locator('#status')).toHaveText('Synthetic record saved.');await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');return result.json();};
+ checkpoint('owner dashboard');
+ await page.goto('/finance');await page.getByLabel('Owner email').fill('owner@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.owner!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Finance dashboard loaded.');
+ const day=await page.locator('#through').inputValue();const period={from:day,through:day};
+ await post(ad+'report',period,staff,403);
+ const before=await post(ad+'report',period,owner);
+ await page.locator('#from').fill(day);
+ await page.locator('#job').fill(String(j.id));await page.locator('#property').fill(String(h.id));await page.locator('#amount').fill((e.total_cents/100).toFixed(2));
+ checkpoint('issue invoice');
+ const invoice=await response('issue','Issue synthetic document');expect(invoice.payment_authorized).toBe(false);
+ await page.getByRole('button',{name:'Open document #'+invoice.document_id,exact:true}).click();await expect(page.locator('#status')).toHaveText('Document loaded.');await expect(page.locator('#detail')).toContainText('Outstanding');
+ const receiptAmount=Math.min(1000,e.total_cents);await page.locator('#settle-amount').fill((receiptAmount/100).toFixed(2));await page.locator('#settle-ref').fill('SYN-BROWSER-RECEIPT');const receipt=await response('settle','Record cash movement');
+ checkpoint('reconciliation');
+ await page.locator('#match-id').fill(String(receipt.entry_id));await page.locator('#match-ref').fill('SYN-BROWSER-STATEMENT');await page.locator('#match-amount').fill((receiptAmount/100).toFixed(2));await response('reconcile','Match statement');
+ checkpoint('bill and payment');
+ await page.locator('#kind').selectOption('bill');await page.locator('#category').selectOption('materials');await page.locator('#amount').fill('12.34');const bill=await response('issue','Issue synthetic document');
+ await page.locator('#settle-id').fill(String(bill.document_id));await page.locator('#settle-amount').fill('12.34');await page.locator('#settle-ref').fill('SYN-BROWSER-BILL');const payment=await response('settle','Record cash movement');
+ checkpoint('refund');
+ await page.locator('#reverse-id').fill(String(receipt.entry_id));await page.locator('#reverse-ref').fill('SYN-BROWSER-REFUND');await page.locator('#confirm').check();await response('reverse','Record reversal');
+ const after=await post(ad+'report',period,owner);
+ expect(after.pnl.revenue_cents-before.pnl.revenue_cents).toBe(e.total_cents);expect(after.pnl.expenses_cents-before.pnl.expenses_cents).toBe(1234);expect(after.balance.cash_cents-before.balance.cash_cents).toBe(-1234);
+ expect(after.balance.receivable_cents-before.balance.receivable_cents).toBe(e.total_cents);expect(after.balance.payable_cents-before.balance.payable_cents).toBe(0);
+ expect(after.profitability.job.some((x:any)=>x.id===j.id&&x.expenses_cents===1234)).toBe(true);expect(after.reconciliation.matched_count-before.reconciliation.matched_count).toBe(1);
+ await page.locator('#list-kind').selectOption('entries');await page.getByRole('button',{name:'Load records',exact:true}).click();await expect(page.locator('#records')).toContainText('Entry #'+payment.entry_id);
+ checkpoint('balanced CSV export');
+ const dl=page.waitForEvent('download',{timeout:10000});await page.getByRole('button',{name:'Export ledger CSV',exact:true}).click();const download=await dl;expect(download.suggestedFilename()).toBe('synthetic-finance-ledger.csv');const file=await download.path();expect(file).toBeTruthy();const fs=await import('node:fs/promises');const csv=await fs.readFile(file!,'utf8');let debits=0,credits=0;for(const line of csv.trim().split('\n').slice(1)){const row=line.split(',');debits+=Number(row[5]);credits+=Number(row[6]);expect(row[7]).toBe('USD');}expect(debits).toBe(credits);expect(debits).toBeGreaterThan(0);await expect(page.locator('#status')).toHaveText('Synthetic CSV exported.');
+ checkpoint('responsive and access control');
+ for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.locator('#login')).toBeVisible();await expect(page.locator('#summary')).toBeEmpty();
+ await page.getByLabel('Owner email').fill('staff@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.staff!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Owner access required.');await expect(page.locator('#workspace')).toBeHidden();expect(errors).toEqual([]);expect(external).toEqual([]);
+});
