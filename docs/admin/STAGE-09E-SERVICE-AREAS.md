@@ -8,3 +8,6 @@ Core routes, existing logistics context policy revision, conditional air/road ch
 
 ## Real browser regression
 Added authenticated browser coverage for 51 state options, manual locality registration, company base and persisted mileage/time limits, both-direction travel checks, staff/viewer write denial, origin rejection, mobile reflow, logout clearing and no local/session storage. Source remains isolated. Census public official archive names and required columns independently confirmed against Census Gazetteer 2026 index and record layouts. Actual national import and CI pass remain unverified.
+
+## Import failure correction
+Run 46546271111: 43 service-area assertions passed; both official archives downloaded but national import rolled back. Prior parser assumed TSV only and masked error details. Updated header-based TAB/PIPE parsing (official per-state 2026 text uses a pipe-rendered header), exact field validation and safe phase/line/SQLSTATE diagnostics. No row validation weakened, no data ignored beyond existing PR scope. New CI required; exact original failure cause not proven until rerun.
