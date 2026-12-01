@@ -44,7 +44,17 @@ jobs:
       - name: Home H2 browser engines
         run: npx playwright install --with-deps chromium firefox webkit
       - name: Home H2 visual and accessibility matrix
-        run: npx playwright test --config=tests/home-release/playwright.config.ts
+        run: |
+          set -euo pipefail
+          mkdir -p "$PWD/home-release-evidence"
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/home-h7-matrix.json" \
+          PLAYWRIGHT_HTML_OUTPUT_DIR="$PWD/home-release-evidence/report" \
+          PLAYWRIGHT_HTML_OPEN=never \
+            npx playwright test --config=tests/home-release/playwright.config.ts --reporter=line,json,html
+          test -s "$RUNNER_TEMP/home-h7-matrix.json"
+          cp "$RUNNER_TEMP/home-h7-matrix.json" "$PWD/home-release-evidence/results.json"
+          test -s "$PWD/home-release-evidence/report/index.html"
+          echo 'H7 matrix JSON and HTML reports captured at explicit absolute paths'
       - name: Preserve Home H2 visual evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -200,6 +210,7 @@ jobs:
             ${{ runner.temp }}/home-h7-frontend.json
             ${{ runner.temp }}/home-h7-tests.txt
             ${{ runner.temp }}/home-h7-browser.json
+            ${{ runner.temp }}/home-h7-matrix.json
             ${{ runner.temp }}/home-h7-unit.txt
             ${{ runner.temp }}/home-h7-audit.json
             ${{ runner.temp }}/home-h7-package.txt

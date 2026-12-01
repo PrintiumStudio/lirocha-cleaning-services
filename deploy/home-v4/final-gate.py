@@ -143,7 +143,10 @@ def frontend_report(commit,run_id,temp,frontend,history):
         packages[kind]={"artifact_id":p["artifact_id"],"archive_sha256":p["archive_sha256"],"files":len(old["files"]),"bytes":sum(x["bytes"] for x in old["files"])}
     metrics=lighthouse([read_json(p) for p in sorted((frontend/"home-h3-lighthouse").glob("lhr-*.json"))])
     previous=counts_from_playwright(read_json(temp/"home-h7-browser.json"),68,dict.fromkeys(("desktop","tablet","mobile","small-mobile"),17))
-    matrix=counts_from_playwright(read_json(frontend/"home-release-evidence/results.json"),60,{f"{browser}-{width}":4 for browser in ("chromium","firefox","webkit") for width in (320,390,768,1024,1440)})
+    matrix_raw=temp/"home-h7-matrix.json"
+    require(matrix_raw.read_bytes()==(frontend/"home-release-evidence/results.json").read_bytes(),"Archived matrix JSON differs from raw report")
+    require((frontend/"home-release-evidence/report/index.html").is_file(),"Missing matrix HTML report")
+    matrix=counts_from_playwright(read_json(matrix_raw),60,{f"{browser}-{width}":4 for browser in ("chromium","firefox","webkit") for width in (320,390,768,1024,1440)})
     return {"schema":1,"release":"home-v4.0","commit":commit,"run_id":run_id,"scope":"isolated_technical_only",
             "historical":history,"changed_paths":changes,"packages":packages,"lighthouse":metrics,
             "browser":{"existing":previous,"matrix":matrix,"total":128},
