@@ -10,9 +10,11 @@ sudo apt-get update -qq
 sudo apt-get install -y --no-install-recommends osmium-tool
 osmium --version
 base='https://download.geofabrik.de/north-america/us'
-for state in new-hampshire massachusetts; do
+download_state(){
+  local state="$1" url expected
+
   url="$base/$state-latest.osm.pbf"
-  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 --retry 2 --max-filesize 600000000 "$url" -o "$dir/$state.osm.pbf"
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --connect-timeout 30 --max-time 780 --retry 1 --retry-max-time 780 --max-filesize 600000000 "$url" -o "$dir/$state.osm.pbf"
   curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 30 "$url.md5" -o "$dir/$state.md5"
   expected="$(awk 'NR==1{print $1}' "$dir/$state.md5")"
   [[ "$expected" =~ ^[a-fA-F0-9]{32}$ ]]
@@ -20,7 +22,14 @@ for state in new-hampshire massachusetts; do
   printf 'OSM source %s sha256 ' "$url"
   sha256sum "$dir/$state.osm.pbf" | cut -d' ' -f1
   osmium fileinfo "$dir/$state.osm.pbf"
-done
+}
+# Parallel independent downloads avoid serial transfer time; both must pass checksums.
+download_state new-hampshire & nh=$!
+download_state massachusetts & ma=$!
+status=0
+wait "$nh" || status=1
+wait "$ma" || status=1
+[[ "$status" = 0 ]]
 osmium merge "$dir/new-hampshire.osm.pbf" "$dir/massachusetts.osm.pbf" -o "$dir/region.osm.pbf"
 sha256sum "$dir/region.osm.pbf"
 # The actual regional graph, not a mocked service.
