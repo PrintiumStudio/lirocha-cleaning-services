@@ -45,7 +45,7 @@ def fetch_range(url, start, end, dest, deadline, testing=False):
     args = ["curl", "--silent", "--show-error", "--fail", "--location",
             "--max-redirs", "3", "--proto", proto, "--proto-redir", proto,
             "--connect-timeout", "20", "--max-time", str(min(180, int(remain))),
-            "--max-filesize", str(end-start+1), "--header", "Accept-Encoding: identity",
+            "--max-filesize", str(max(65536, end-start+1)), "--header", "Accept-Encoding: identity",
             "--range", f"{start}-{end}", "--dump-header", str(hdr), "--output", str(dest), url]
     if testing:
         args[1:1] = ["--noproxy", "*"]
@@ -238,6 +238,14 @@ def self_test():
                 self.end_headers()
                 self.wfile.write(value)
                 return
+            if self.path=="/redirect":
+                body=b"x"*2048
+                self.send_response(301)
+                self.send_header("Location","/good")
+                self.send_header("Content-Length",str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             match=re.fullmatch(r"bytes=(\d+)-(\d+)",self.headers.get("Range",""))
             if not match:
                 self.send_error(400);return
@@ -281,6 +289,9 @@ def self_test():
             count=assemble(url+"/good",output,parts,hashlib.md5(payload,usedforsecurity=False).hexdigest(),time.monotonic()+60,32768,True)
             assert count==4 and output.read_bytes()==payload and 8192 in resumed
             print("Segmented downloader interrupted transfer and resume: PASS",flush=True)
+            redirect=root/"redirect";redirect.mkdir()
+            assert probe(url+"/redirect",redirect,time.monotonic()+10,True)==len(payload)
+            print("Segmented downloader redirect with nonempty body: PASS",flush=True)
             bad=root/"bad";bad.mkdir()
             try:
                 probe(url+"/bad",bad,time.monotonic()+10,True)
