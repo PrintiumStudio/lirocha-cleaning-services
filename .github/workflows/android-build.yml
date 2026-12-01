@@ -29,6 +29,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: '8.9'
+      - name: Reserve disk space on disposable GitHub runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$HOME" "$ANDROID_HOME"
+          # These preinstalled toolchains are not used by the Android build.
+          # Only the ephemeral hosted runner is affected.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h "$HOME" "$ANDROID_HOME"
+          available=$(df -Pk "$HOME" | awk 'END {print $4}')
+          if (( available < 12 * 1024 * 1024 )); then
+            echo "::error::Less than 12 GiB available before Android build"
+            exit 1
+          fi
       - name: Verify catalog and native navigation
         run: python3 scripts/validate_catalog.py
       - name: Install Android SDK components
@@ -57,11 +71,21 @@ jobs:
           export ANDROID_SDK_HOME="$HOME"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd --force --name lirocha-ci --path "$ANDROID_AVD_HOME/lirocha-ci.avd" --package 'system-images;android-35;google_apis;x86_64'
+          config="$ANDROID_AVD_HOME/lirocha-ci.avd/config.ini"
+          test -f "$config"
+          sed -i '/^disk.dataPartition.size=/d' "$config"
+          printf '%s\n' 'disk.dataPartition.size=2147483648' >> "$config"
+          df -h "$ANDROID_AVD_HOME" | tee disk-space.log
+          available=$(df -Pk "$ANDROID_AVD_HOME" | awk 'END {print $4}')
+          if (( available < 5 * 1024 * 1024 )); then
+            echo "::error::Less than 5 GiB available for 2 GiB emulator userdata and runtime files"
+            exit 1
+          fi
           avdmanager list avd
           "$ANDROID_HOME/emulator/emulator" -list-avds | tee avds.log
           grep -Fx lirocha-ci avds.log
           "$ANDROID_HOME/emulator/emulator" -accel-check
-          "$ANDROID_HOME/emulator/emulator" -avd lirocha-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd lirocha-ci -no-window -no-audio -no-boot-anim -no-snapshot -partition-size 2048 -gpu swiftshader_indirect > emulator.log 2>&1 &
           emulator_pid=$!
           trap 'status=$?; if [[ "$status" != 0 ]]; then tail -100 emulator.log || true; fi; kill "$emulator_pid" 2>/dev/null || true; exit "$status"' EXIT
           deadline=$((SECONDS + 480))
@@ -96,3 +120,4 @@ jobs:
             android-app/app/schemas/
             android-app/emulator.log
             android-app/avds.log
+            android-app/disk-space.log
