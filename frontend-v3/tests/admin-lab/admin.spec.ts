@@ -188,3 +188,35 @@ test('smart logistics private preview, role restrictions and no schedule mutatio
  expect((await request.post(path+'recommend',{headers:va,data:{}})).status()).toBe(403);
  expect((await request.post(path+'context',{headers:{...auth,Origin:'https://external.invalid'},data:{}})).status()).toBe(403);
 });
+
+test('service area settings: actual private gateway, manual locality and persisted limits',async({page,request,baseURL})=>{
+ const origin=baseURL!;const root='/api/v1/admin/service-areas/';
+ expect((await request.post(root+'states',{headers:{Origin:origin},data:{}})).status()).toBe(401);
+ const auth=async(role:keyof typeof passwords)=>{const r=await request.post('/api/v1/auth/login',{headers:{Origin:origin},data:{email:role+'@example.invalid',password:passwords[role]}});expect(r.status()).toBe(200);return {Origin:origin,Authorization:'Bearer '+(await r.json()).token};};
+ const viewer=await auth('viewer'),staff=await auth('staff'),owner=await auth('owner');
+ expect((await request.post(root+'states',{headers:viewer,data:{}})).status()).toBe(403);
+ expect((await request.post(root+'manual',{headers:staff,data:{state:'NH',name:'Denied'}})).status()).toBe(403);
+ await page.goto('/service-areas');await page.locator('#email').fill('owner@example.invalid');await page.locator('#password').fill(passwords.owner!);await page.getByRole('button',{name:'Sign in'}).click();
+ await expect(page.locator('#workspace')).toBeVisible();
+ await expect(page.locator('#state option')).toHaveCount(51);
+ await page.locator('#state').selectOption('NH');await page.locator('#prefix').fill('Synthetic Coverage Town');
+ await page.getByRole('button',{name:'Register typed locality (manual, unverified)'}).click();
+ await expect(page.locator('#status')).toContainText('Manual locality registered');
+ await page.getByRole('button',{name:'Use selected locality as base'}).click();
+ await expect(page.locator('#base-state')).toHaveValue('NH');
+ await page.locator('#base-lat').fill('43');await page.locator('#base-lon').fill('-71');
+ await page.locator('#states').selectOption(['NH','MA']);await page.locator('#miles').fill('40');await page.locator('#minutes').fill('60');
+ await page.getByRole('button',{name:'Save company policy'}).click();
+ await expect(page.locator('#status')).toHaveText('Company policy saved in private lab.');
+ const p=await request.post(root+'get',{headers:owner,data:{}});expect(p.status()).toBe(200);const policy=(await p.json()).policy;expect(policy.max_miles).toBe(40);expect(policy.states).toEqual(expect.arrayContaining(['NH','MA']));
+ const input={state:'NH',locality_key:policy.base_key,team_id:null,destination_lat:null,destination_lon:null,road_out_miles:40,road_in_miles:40,out_minutes:60,in_minutes:60};
+ const evaluate=async(data:object)=>{const r=await request.post(root+'evaluate',{headers:staff,data});expect(r.status()).toBe(200);return r.json();};
+ expect((await evaluate(input)).decision).toBe('within_supplied_inputs_only');
+ expect((await evaluate({...input,road_in_miles:null})).decision).toBe('manual_review_road_distance');
+ expect((await evaluate({...input,road_in_miles:41})).decision).toBe('outside_miles');
+ expect((await request.post(root+'get',{headers:{...owner,Origin:'https://external.invalid'},data:{}})).status()).toBe(403);
+ for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ await page.getByRole('button',{name:'Sign out'}).click();await expect(page.locator('#workspace')).toBeHidden();
+ await expect(page.locator('#base-key')).toBeEmpty();await expect(page.locator('#base-lat')).toBeEmpty();
+ expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length,document.cookie])).toEqual([0,0,'']);
+});
