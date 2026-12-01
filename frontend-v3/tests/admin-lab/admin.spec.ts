@@ -215,7 +215,14 @@ test('service area settings: actual private gateway, manual locality and persist
  expect((await evaluate({...input,road_in_miles:null})).decision).toBe('manual_review_road_distance');
  expect((await evaluate({...input,road_in_miles:41})).decision).toBe('outside_miles');
  expect((await request.post(root+'get',{headers:{...owner,Origin:'https://external.invalid'},data:{}})).status()).toBe(403);
- for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ for(const width of [320,390,768,1280]){
+  await page.setViewportSize({width,height:900});
+  const overflow=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,offenders:Array.from(document.querySelectorAll('body *')).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>innerWidth+1||r.left<-1);}).map(e=>e.tagName+(e.id?'#'+e.id:'')).slice(0,12)}));
+  expect(overflow.scroll,JSON.stringify(overflow)).toBeLessThanOrEqual(width+1);
+  const key=await page.locator('#key').evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth}));
+  expect(key.scroll,'Full locality key must wrap at '+width).toBeLessThanOrEqual(key.client+1);
+  await expect(page.locator('#manual')).toBeVisible();await expect(page.locator('#policy button')).toBeVisible();
+ }
  await page.getByRole('button',{name:'Sign out'}).click();await expect(page.locator('#workspace')).toBeHidden();
  await expect(page.locator('#base-key')).toBeEmpty();await expect(page.locator('#base-lat')).toBeEmpty();
  expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length,document.cookie])).toEqual([0,0,'']);

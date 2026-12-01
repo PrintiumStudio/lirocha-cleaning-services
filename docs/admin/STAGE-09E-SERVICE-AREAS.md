@@ -11,3 +11,6 @@ Added authenticated browser coverage for 51 state options, manual locality regis
 
 ## Import failure correction
 Run 46546271111: 43 service-area assertions passed; both official archives downloaded but national import rolled back. Prior parser assumed TSV only and masked error details. Updated header-based TAB/PIPE parsing (official per-state 2026 text uses a pipe-rendered header), exact field validation and safe phase/line/SQLSTATE diagnostics. No row validation weakened, no data ignored beyond existing PR scope. New CI required; exact original failure cause not proven until rerun.
+
+## Corrective validation — 2026-11-30
+Run 46547485426 Core job 142303828476: official Census 2026 place and county subdivision archives parsed as PIPE; 67,513 locality records imported into disposable PostgreSQL and national count validated. All 43 coverage assertions and 6 existing browser tests passed. New browser test failed only at viewport overflow assertion after saving policy and evaluating boundaries. Long manual locality key and control labels are now explicitly breakable in scoped CSS; no global overflow hiding. Responsive assertion preserved for 320/390/768/1280, with offender diagnostics and full-key wrapping check. No production data or deploy. New Quality Gate required.
