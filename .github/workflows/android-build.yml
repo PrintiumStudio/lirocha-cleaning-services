@@ -52,12 +52,24 @@ jobs:
           set -euo pipefail
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
-          echo no | avdmanager create avd --force --name lirocha-ci --package 'system-images;android-35;google_apis;x86_64'
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_SDK_HOME="$HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name lirocha-ci --path "$ANDROID_AVD_HOME/lirocha-ci.avd" --package 'system-images;android-35;google_apis;x86_64'
+          avdmanager list avd
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee avds.log
+          grep -Fx lirocha-ci avds.log
+          "$ANDROID_HOME/emulator/emulator" -accel-check
           "$ANDROID_HOME/emulator/emulator" -avd lirocha-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
           emulator_pid=$!
-          trap 'kill "$emulator_pid" || true' EXIT
-          timeout 300 adb wait-for-device
-          timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 5; done'
+          trap 'status=$?; if [[ "$status" != 0 ]]; then tail -100 emulator.log || true; fi; kill "$emulator_pid" 2>/dev/null || true; exit "$status"' EXIT
+          deadline=$((SECONDS + 480))
+          until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; do
+            kill -0 "$emulator_pid"
+            if (( SECONDS >= deadline )); then echo "Emulator boot timeout"; exit 124; fi
+            sleep 5
+          done
           adb shell input keyevent 82
           gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest
       - name: Hash APK and AAB
@@ -83,3 +95,4 @@ jobs:
             android-app/app/build/outputs/androidTest-results/
             android-app/app/schemas/
             android-app/emulator.log
+            android-app/avds.log
