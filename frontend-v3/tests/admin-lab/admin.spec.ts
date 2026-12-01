@@ -153,3 +153,38 @@ test('private governance workflows through actual Core and persistent PostgreSQL
  for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
  expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length,document.cookie])).toEqual([0,0,'']);
 });
+
+test('smart logistics private preview, role restrictions and no schedule mutation',async({page,request,baseURL})=>{
+ const path='/api/v1/admin/logistics/';
+ expect((await request.post(path+'context',{headers:{Origin:baseURL!},data:{}})).status()).toBe(401);
+ await login(page,'owner');
+ const loginResp=await request.post('/api/v1/auth/login',{headers:{Origin:baseURL!},data:{email:'owner@example.invalid',password:passwords.owner}});
+ expect(loginResp.status()).toBe(200);const auth={Origin:baseURL!,Authorization:'Bearer '+(await loginResp.json()).token};
+ const post=async(path:string,data:object,code=200)=>{const r=await request.post('/api'+path,{headers:auth,data});expect(r.status()).toBe(code);return r.json();};
+ const lead=await post('/v1/leads',{name:'Synthetic route client',email:'route-browser@example.invalid',phone:'5550100',city:'Nashua',service:'Residential Cleaning'},201);
+ await post('/v1/admin/leads/'+lead.id+'/transition',{expected_status:'new',status:'contacted'});
+ await post('/v1/admin/leads/'+lead.id+'/convert',{expected_status:'contacted'},201);
+ const e=await post('/v1/admin/estimates',{lead_id:lead.id,version:1,rooms:[{id:1,type:'bedroom',size:'M',heavy:false,position:0}],service:'residential',frequency:'weekly',city:'Nashua',estimated_price:120},201);
+ await post('/v1/admin/estimates/'+e.id+'/transition',{expected_status:'draft',status:'requested'});
+ await post('/v1/admin/estimates/'+e.id+'/transition',{expected_status:'requested',status:'accepted'});
+ const j=await post('/v1/admin/jobs',{estimate_id:e.id},201);
+ await page.getByRole('button',{name:'Smart logistics'}).click();
+ await page.locator('#log-job').fill(String(j.id));await page.locator('#log-date').fill('2091-01-10');await page.locator('#log-days').fill('3');
+ await page.getByRole('button',{name:'Load schedule context'}).click();await expect(page.locator('#status')).toHaveText('Schedule context loaded.');
+ await expect(page.locator('#log-context')).toContainText('25 labor minutes');
+ await page.locator('#log-state').selectOption('NH');await page.locator('#log-cost').fill('70');
+ for(const field of await page.locator('#log-legs input[id$="-minutes"]').all())await field.fill('30');
+ for(const field of await page.locator('#log-legs input[id$="-miles"]').all())await field.fill('15');
+ await page.getByRole('button',{name:'Recommend routes'}).click();await expect(page.locator('#status')).toHaveText('Route preview complete. No schedule changed.');
+ await expect(page.locator('#log-result .log-option')).toHaveCount(3);
+ await expect(page.locator('#log-result')).toContainText('Recommendations — not booked');
+ const job=await request.get('/api/v1/admin/jobs/'+j.id,{headers:auth});expect(job.status()).toBe(200);expect((await job.json()).status).toBe('pending');
+ for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ await page.getByRole('button',{name:'Sign out'}).click();await expect(page.locator('#log-result')).toBeEmpty();
+ await login(page,'viewer');await expect(page.getByRole('button',{name:'Smart logistics',includeHidden:true})).toBeHidden();
+ const vr=await request.post('/api/v1/auth/login',{headers:{Origin:baseURL!},data:{email:'viewer@example.invalid',password:passwords.viewer}});
+ expect(vr.status()).toBe(200);const va={Origin:baseURL!,Authorization:'Bearer '+(await vr.json()).token};
+ expect((await request.post(path+'context',{headers:va,data:{job_id:j.id,start_date:'2091-01-10',days:3}})).status()).toBe(403);
+ expect((await request.post(path+'recommend',{headers:va,data:{}})).status()).toBe(403);
+ expect((await request.post(path+'context',{headers:{...auth,Origin:'https://external.invalid'},data:{}})).status()).toBe(403);
+});

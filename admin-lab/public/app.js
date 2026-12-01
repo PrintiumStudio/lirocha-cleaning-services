@@ -17,7 +17,7 @@ function resetSession(){
  $('lead-list').replaceChildren();$('detail-fields').replaceChildren();$('detail').hidden=true;
  $('pricing-output').textContent='';$('pricing-output').hidden=true;$('estimate-output').textContent='';
  $('lead-count').textContent='—';$('new-count').textContent='—';$('role-metric').textContent='—';$('role').textContent='';
- $('rooms').replaceChildren();state.rooms=0;addRoom();showView('dashboard');resetOperations();resetGovernance();
+ $('rooms').replaceChildren();state.rooms=0;addRoom();showView('dashboard');resetOperations();resetGovernance();resetLogistics();
 }
 async function api(path,body){
  const generation=state.generation;
@@ -58,7 +58,7 @@ $('login').addEventListener('submit',e=>{e.preventDefault();void action(async()=
  state.token=result.token;
  try{const me=await api('/v1/me');if(!['owner','staff','viewer'].includes(me.role))throw Error('Invalid role.');
  state.role=me.role;$('role').textContent=me.role;$('role-metric').textContent=me.role;
- $('create').hidden=me.role==='viewer';$('ops-action').hidden=me.role==='viewer';$('save-estimate').hidden=me.role==='viewer';$('ops-kind').querySelector('[value=audit]').hidden=me.role!=='owner';configureGovernance(me.role);$('login-panel').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;
+ $('create').hidden=me.role==='viewer';$('ops-action').hidden=me.role==='viewer';$('save-estimate').hidden=me.role==='viewer';$('ops-kind').querySelector('[value=audit]').hidden=me.role!=='owner';configureGovernance(me.role);document.querySelector('[data-view=logistics]').hidden=!writable();$('login-panel').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;
  await loadLeads();}catch(error){resetSession();throw error;}
 });});
 $('logout').addEventListener('click',()=>void action(async()=>{
@@ -226,4 +226,56 @@ $('gov-action').addEventListener('submit',e=>{e.preventDefault();void action(asy
  }
  $('gov-confirm').checked=false;
  const result=await api(govBase+path,payload);await loadGovernance();status('Governance action completed. ID '+result.id);
+});});
+
+let logisticsContext=null;
+function resetLogistics(){
+ logisticsContext=null;$('logistics-context').reset();$('logistics-plan').reset();$('logistics-plan').hidden=true;
+ for(const id of ['log-context','log-legs','log-result'])$(id).replaceChildren();
+ document.querySelector('[data-view=logistics]').hidden=true;
+}
+function clock(minute){return String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');}
+function minutes(id){const [h,m]=$(id).value.split(':').map(Number);return h*60+m;}
+function logNumber(id){if($(id).value==='')throw Error('Enter required planning number.');return Number($(id).value);}
+function clearLogPlan(){logisticsContext=null;$('logistics-plan').hidden=true;for(const id of ['log-context','log-legs','log-result'])$(id).replaceChildren();}
+$('logistics-context').addEventListener('input',clearLogPlan);
+$('logistics-context').addEventListener('submit',e=>{e.preventDefault();void action(async()=>{
+ if(!writable())throw Error('Access denied.');clearLogPlan();
+ const payload={job_id:safeId($('log-job').value),start_date:$('log-date').value,days:logNumber('log-days')};
+ const c=await api('/v1/admin/logistics/context',payload);logisticsContext={payload,data:c};
+ $('log-context').append(text('p','Pending job '+c.candidate.job_id+' · '+c.candidate.city+' · '+c.candidate.frequency+' · '+c.candidate.duration_minutes+' labor minutes · $'+(c.candidate.price_cents/100).toFixed(2)));
+ for(const day of c.days){
+  const group=document.createElement('article');group.append(text('h3',day.date));
+  if(day.blocked)group.append(text('p','Manual review required for this day.'));
+  for(const v of day.visits)group.append(text('p','Job '+v.job_id+' · '+v.city+' · '+clock(v.start)+'–'+clock(v.end)+' · '+v.frequency+' · '+(v.team_id===null?'Unassigned':'Team member '+v.team_id)));
+  if(!day.visits.length&&!day.blocked)group.append(text('p','No fixed visits.'));$('log-context').append(group);
+ }
+ for(const [i,leg] of c.required_legs.entries()){
+  const el=document.createElement('div');el.className='log-leg';el.append(text('strong',leg.from+' → '+leg.to));
+  for(const [key,label,max,step] of [['minutes','Minutes',360,1],['miles','Miles',300,.1]]){
+   const wrap=text('label',label+' ('+leg.from+' to '+leg.to+')'),input=document.createElement('input');
+   input.type='number';input.min='0';input.max=String(max);input.step=String(step);input.id='log-leg-'+i+'-'+key;wrap.append(input);el.append(wrap);
+  }$('log-legs').append(el);
+ }
+ $('logistics-plan').hidden=false;status('Schedule context loaded.');
+});});
+$('logistics-plan').addEventListener('input',()=>$('log-result').replaceChildren());
+$('logistics-plan').addEventListener('submit',e=>{e.preventDefault();void action(async()=>{
+ if(!writable()||!logisticsContext)throw Error('Refresh schedule context.');
+ $('log-result').replaceChildren();const {payload,data:c}=logisticsContext;const legs=[];
+ for(const [i,leg] of c.required_legs.entries()){
+  const m=$('log-leg-'+i+'-minutes').value,d=$('log-leg-'+i+'-miles').value;
+  if(m===''&&d==='')continue;if(m===''||d==='')throw Error('Enter both minutes and miles, or leave both blank.');
+  legs.push({...leg,minutes:Number(m),tenths_mile:Math.round(Number(d)*10)});
+ }
+ const r=await api('/v1/admin/logistics/recommend',{...payload,context_revision:c.context_revision,planning:{state:$('log-state').value,work_start:minutes('log-start'),work_end:minutes('log-end'),lunch_start:minutes('log-ls'),lunch_end:minutes('log-le'),buffer_minutes:logNumber('log-buffer'),cost_cents_per_mile:logNumber('log-cost'),legs}});
+ $('log-result').append(text('h3','Recommendations — not booked'),text('p','Service area: '+r.service_area.replaceAll('_',' ')+'. Manual inputs only; verify route and schedule before booking.'));
+ for(const opt of r.recommendations){
+  const article=document.createElement('article');article.className='log-option';
+  article.append(text('h4',opt.date+' · '+clock(opt.start_minute)+'–'+clock(opt.end_minute)),text('p','HQ → '+opt.job_order.map(id=>'Job '+id).join(' → ')+' → HQ'),text('p','Extra travel: '+opt.extra_travel_minutes+' min · '+(opt.extra_tenths_mile/10).toFixed(1)+' mi · Estimated incremental driving cost: $'+(opt.extra_drive_cost_cents/100).toFixed(2)),text('p','Quote: $'+(opt.candidate_price_cents/100).toFixed(2)+' · '+opt.existing_visits+' existing visits. Not net profit.'));
+  $('log-result').append(article);
+ }
+ if(!r.recommendations.length)$('log-result').append(text('p','No verified feasible recommendations on supplied inputs.'));
+ for(const d of r.excluded_days)$('log-result').append(text('p',d.date+': '+d.reason.replaceAll('_',' ')));
+ status('Route preview complete. No schedule changed.');
 });});

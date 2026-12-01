@@ -241,3 +241,7 @@ Repositório privado: PrintiumStudio/lirocha-cleaning-services. Base staging con
 Este documento consolida as instruções do proprietário e explicita propostas de engenharia. Os textos, valores e receitas obrigatórios são originários do TXT anexado; o HTML é referência e apresenta lacunas (Canvas 2D, resumo modal sem integração efetiva e giro que não retoma após interação). A imagem contém valores ilustrativos divergentes. Preservar os três anexos originais no dossiê do projeto. Alterações de regra comercial ou identidade exigem aprovação expressa.
 
 Status: documento preparado para revisão. Nenhuma alteração executada no GitHub, SentinelX, VPS, código-fonte ou produção como parte desta entrega.
+
+
+## Adendo — Etapa 9C Smart Logistics (autorização isolada)
+Área alvo definida pelo proprietário: MA e NH, até 60 minutos de carro a partir de 20 Country Club Dr, Manchester, NH 03102. A primeira entrega é somente o planejador privado de uma equipe, com tempos e distâncias fornecidos pelo operador e testes sintéticos. Recomenda até três dias/horários, preservando visitas fixas, almoço, deslocamento e buffers; utiliza duração e preço persistidos da estimativa aceita. Não agenda, não muda preços, não persiste endereços e não consulta trânsito/mapas externos. A ampliação do catálogo público, verificação real de endereços, recorrência automática, várias equipes e integração de rotas reais requerem autorização específica. Ver docs/admin/STAGE-09C-SMART-LOGISTICS.md. Homologação pendente; sem merge/deployment.

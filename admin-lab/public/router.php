@@ -34,6 +34,7 @@ if(preg_match('~^/v1/admin/(?:leads/[1-9][0-9]{0,17}/(?:transition|convert)|esti
 if(preg_match('~^/v1/admin/governance/(billing|team|assignments|content|consents|notifications|catalog|billing-summary)$~D',$target,$m))$allowed=in_array($m[1],['catalog','billing-summary'],true)?['GET']:['GET','POST'];
 if(preg_match('~^/v1/admin/governance/(billing|team|content)/[1-9][0-9]{0,17}$~D',$target))$allowed=['GET'];
 if(preg_match('~^/v1/admin/governance/(?:billing/[1-9][0-9]{0,17}/transition|team/[1-9][0-9]{0,17}/update|content/[1-9][0-9]{0,17}/discard|notifications/[1-9][0-9]{0,17}/cancel)$~D',$target))$allowed=['POST'];
+if(in_array($target,['/v1/admin/logistics/context','/v1/admin/logistics/recommend'],true))$allowed=['POST'];
 if($allowed===null)reply(404,['error'=>'Not found']);
 if(!in_array($method,$allowed,true))reply(405,['error'=>'Method not allowed']);
 if(isset($_SERVER['HTTP_ORIGIN'])&&$_SERVER['HTTP_ORIGIN']!=='http://'.$host)reply(403,['error'=>'Origin denied']);
