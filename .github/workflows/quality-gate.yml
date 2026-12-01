@@ -156,6 +156,20 @@ jobs:
           path: ${{ runner.temp }}/home-h5-controller-tests.txt
           retention-days: 14
           if-no-files-found: warn
+      - name: H6 real process interruption and loopback recovery rehearsal
+        run: |
+          set -euo pipefail
+          export H5_PINNED_PACKAGES="$RUNNER_TEMP/home-h5-pinned"
+          mkdir -p "$RUNNER_TEMP/home-h6-recovery"
+          python3 ../deploy/home-v4/tests/test-recovery.py 2>&1 | tee "$RUNNER_TEMP/home-h6-recovery/tests.txt"
+      - name: Preserve H6 rehearsal evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: home-v4-h6-recovery-evidence
+          path: ${{ runner.temp }}/home-h6-recovery/
+          retention-days: 14
+          if-no-files-found: error
   infrastructure:
     runs-on: ubuntu-latest
     timeout-minutes: 25

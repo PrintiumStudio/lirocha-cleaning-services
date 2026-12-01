@@ -22,8 +22,10 @@ require,digest,json_bytes=v["require"],v["digest"],v["json_bytes"]
 PIN=json.loads((HERE/"release-pin.json").read_bytes(),object_pairs_hook=v["unique_object"])
 VERSION="1.3-lab"
 
-def atomic(path,data,mode):
-    fd,name=tempfile.mkstemp(prefix=".h5-",dir=path.parent)
+def atomic(path,data,mode,stage=None):
+    # Public writes stage privately on the same filesystem; a killed process
+    # cannot leave a partially written temporary file in the served tree.
+    fd,name=tempfile.mkstemp(prefix=".h5-",dir=stage or path.parent)
     try:
         with os.fdopen(fd,"wb") as f:
             f.write(data)
@@ -32,6 +34,8 @@ def atomic(path,data,mode):
             os.fsync(f.fileno())
         os.replace(name,path)
         sync_dir(path.parent)
+        if stage is not None:
+            sync_dir(stage)
     finally:
         if os.path.exists(name):
             os.unlink(name)
@@ -81,6 +85,7 @@ class Controller:
         self.state=self.root/"state"
         self.active=self.state/"active"
         self.audit=self.state/"audit.jsonl"
+        self.stage=self.active/"staging"
 
     def event(self,event,**fields):
         data=json_bytes({"controller":VERSION,"event":event,**fields})
@@ -99,6 +104,24 @@ class Controller:
             yield
         finally:
             os.close(fd)
+
+    def stage_directory(self):
+        path=safe_path(self.state,"active/staging")
+        require(path.is_dir() and path.stat().st_uid==os.getuid() and stat.S_IMODE(path.stat().st_mode)==0o700,"Unsafe private staging")
+        require(path.stat().st_dev==self.site.stat().st_dev,"Staging and site must share a filesystem")
+        return path
+
+    def clear_stage(self):
+        if not self.stage.exists():
+            require(not self.stage.is_symlink(),"Unsafe staging path")
+            return
+        path=self.stage_directory()
+        for entry in path.iterdir():
+            s=entry.lstat()
+            require(entry.name.startswith(".h5-") and stat.S_ISREG(s.st_mode) and s.st_nlink==1 and s.st_uid==os.getuid(),"Unexpected staging entry")
+        for entry in path.iterdir():
+            entry.unlink()
+        sync_dir(path)
 
     def package(self,kind):
         require(kind in PIN["packages"],"Invalid kind")
@@ -149,7 +172,7 @@ class Controller:
         p=j["plan"]
         require(p["commit"]==PIN["commit"] and p["archive_sha256"]==PIN["packages"][p["kind"]]["archive_sha256"],"Journal release mismatch")
         v["allowed_names"](p["kind"],[e["path"] for e in p["files"]])
-        require(j["status"] in ("prepared","applying","applied","rolling-back","rollback-failed","rolled-back"),"Invalid journal status")
+        require(j["status"] in ("preparing","prepared","applying","applied","rolling-back","rollback-failed","rolled-back"),"Invalid journal status")
         return j
 
     def check_backup(self,plan):
@@ -173,8 +196,14 @@ class Controller:
             files=self.package(kind)
             require(all(digest(files[e["path"]])==e["after"]["sha256"] for e in plan["files"]),"Package changed")
             self.active.mkdir(mode=0o700)
+            sync_dir(self.state)
             (self.active/"backup").mkdir(mode=0o700)
-            j={"plan":plan,"approval":approval,"status":"prepared"}
+            self.stage.mkdir(mode=0o700)
+            sync_dir(self.active)
+            stage=self.stage_directory()
+            j={"plan":plan,"approval":approval,"status":"preparing"}
+            self.write_journal(j)
+            self.event("preparing",kind=kind,approval=approval)
             # No site change until every old file is captured and verified.
             for e in plan["files"]:
                 name=e["path"]
@@ -184,26 +213,34 @@ class Controller:
                     saved=safe_path(self.active,"backup/"+name)
                     saved.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
                     atomic(saved,target.read_bytes(),0o600)
+                    for parent in saved.parents:
+                        sync_dir(parent)
+                        if parent==self.active:
+                            break
             self.check_backup(plan)
+            j["status"]="prepared"
             self.write_journal(j)
             self.event("backup-verified",kind=kind,approval=approval)
             try:
                 j["status"]="applying"
                 self.write_journal(j)
                 for name in plan["missing_dirs"]:
-                    safe_path(self.site,name).mkdir(mode=0o755)
+                    directory=safe_path(self.site,name)
+                    directory.mkdir(mode=0o755)
+                    sync_dir(directory.parent)
                 # New hashed bundles/media before index. Old bundles are never pruned.
                 order=sorted(plan["files"],key=lambda e:(e["path"]=="index.html",e["path"]))
                 for i,e in enumerate(order,1):
                     target=safe_path(self.site,e["path"])
                     require(file_state(target)==e["before"],"Destination changed during apply")
                     if e["before"]!=e["after"]:
-                        atomic(target,files[e["path"]],e["after"]["mode"])
+                        atomic(target,files[e["path"]],e["after"]["mode"],stage=stage)
                     require(file_state(target)==e["after"],"Post-write verification failed")
                     self.event("file-verified",kind=kind,path=e["path"],sha256=e["after"]["sha256"])
                     if fail_after==i:
                         raise RuntimeError("Injected lab failure")
                 require(all(file_state(safe_path(self.site,e["path"]))==e["after"] for e in plan["files"]),"Final verification failed")
+                self.clear_stage()
                 j["status"]="applied"
                 self.write_journal(j)
                 self.event("applied",kind=kind,approval=approval)
@@ -215,11 +252,26 @@ class Controller:
 
     def restore(self,j):
         p=j["plan"]
+        if j["status"]=="preparing":
+            # No site mutation is permitted before verified backups + prepared journal.
+            require(all(file_state(safe_path(self.site,e["path"]))==e["before"] for e in p["files"]),"Destination changed during preparation")
+            require(all(not safe_path(self.site,n).exists() for n in p["missing_dirs"]),"Unexpected directory during preparation")
+            self.clear_stage()
+            j["status"]="rolled-back"
+            self.write_journal(j)
+            self.event("preparation-aborted",kind=p["kind"],approval=j["approval"])
+            return
+        if j["status"]=="rolled-back":
+            require(all(file_state(safe_path(self.site,e["path"]))==e["before"] for e in p["files"]),"Destination changed after rollback")
+            self.clear_stage()
+            return
         saved=self.check_backup(p)
         # Refuse to overwrite third-party changes or corrupted backups.
         for e in p["files"]:
             now=file_state(safe_path(self.site,e["path"]))
             require(now==e["before"] or now==e["after"],"Unexpected destination change: "+e["path"])
+        stage=self.stage_directory()
+        self.clear_stage()
         j["status"]="rolling-back"
         self.write_journal(j)
         try:
@@ -228,7 +280,8 @@ class Controller:
                 name=e["path"]
                 target=safe_path(self.site,name)
                 if e["before"] is not None and file_state(target)!=e["before"]:
-                    atomic(target,saved[name],e["before"]["mode"])
+                    atomic(target,saved[name],e["before"]["mode"],stage=stage)
+                    self.event("restored-file",kind=p["kind"],path=name,sha256=e["before"]["sha256"])
             for e in p["files"]:
                 target=safe_path(self.site,e["path"])
                 if e["before"] is None and target.exists():
@@ -241,6 +294,7 @@ class Controller:
                     path.rmdir()
                     sync_dir(path.parent)
             require(all(file_state(safe_path(self.site,e["path"]))==e["before"] for e in p["files"]),"Rollback verification failed")
+            self.clear_stage()
             j["status"]="rolled-back"
             self.write_journal(j)
             self.event("rolled-back",kind=p["kind"],approval=j["approval"])
