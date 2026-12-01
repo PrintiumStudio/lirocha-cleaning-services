@@ -11,6 +11,8 @@ jobs:
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      h7_report: ${{ steps.h7.outputs.report }}
     permissions:
       contents: read
       actions: read
@@ -25,11 +27,19 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
-      - run: npm run test && npm run build
+      - name: Unit tests and exact build
+        run: |
+          set -euo pipefail
+          npm run test | tee "$RUNNER_TEMP/home-h7-unit.txt"
+          npm run build
       - run: python3 ../scripts/check-release.py dist
       - run: npm audit --audit-level=high
+      - name: H7 raw npm audit evidence
+        run: npm audit --json > "$RUNNER_TEMP/home-h7-audit.json"
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e -- --reporter=line
+      - name: Existing browser regression with raw evidence
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/home-h7-browser.json" npm run test:e2e -- --reporter=line,json
       - name: Home H2 browser engines
         run: npx playwright install --with-deps chromium firefox webkit
       - name: Home H2 visual and accessibility matrix
@@ -84,7 +94,9 @@ jobs:
           retention-days: 14
           if-no-files-found: error
       - name: Home H4 package integrity and negative tests
-        run: python3 ../scripts/tests/test-home-release.py
+        run: |
+          set -euo pipefail
+          python3 ../scripts/tests/test-home-release.py 2>&1 | tee "$RUNNER_TEMP/home-h7-package.txt"
       - name: Home H4 package exact tested build and prove deterministic archives
         run: |
           set -euo pipefail
@@ -168,6 +180,28 @@ jobs:
         with:
           name: home-v4-h6-recovery-evidence
           path: ${{ runner.temp }}/home-h6-recovery/
+          retention-days: 14
+          if-no-files-found: error
+      - name: H7 evidence gate negative and positive cases
+        run: |
+          set -euo pipefail
+          python3 ../deploy/home-v4/tests/test-final-gate.py 2>&1 | tee "$RUNNER_TEMP/home-h7-tests.txt"
+      - name: H7 consolidate original and current evidence
+        id: h7
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ../deploy/home-v4/final-gate.py frontend --out "$RUNNER_TEMP/home-h7-frontend.json"
+      - name: Preserve H7 frontend evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: home-v4-h7-frontend-evidence
+          path: |
+            ${{ runner.temp }}/home-h7-frontend.json
+            ${{ runner.temp }}/home-h7-tests.txt
+            ${{ runner.temp }}/home-h7-browser.json
+            ${{ runner.temp }}/home-h7-unit.txt
+            ${{ runner.temp }}/home-h7-audit.json
+            ${{ runner.temp }}/home-h7-package.txt
           retention-days: 14
           if-no-files-found: error
   infrastructure:
@@ -373,3 +407,19 @@ jobs:
             fi
           fi
           echo 'All quality checks passed. This workflow never deploys.'
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: H7 final technical acceptance (production always blocked)
+        env:
+          H7_FRONTEND_REPORT: ${{ needs.frontend.outputs.h7_report }}
+          H7_JOB_RESULTS: '{"frontend":"${{ needs.frontend.result }}","infrastructure":"${{ needs.infrastructure.result }}","secrets":"${{ needs.secrets.result }}","backend":"${{ needs.backend.result }}","three-runtime":"${{ needs.three-runtime.result }}"}'
+        run: python3 deploy/home-v4/final-gate.py finalize --out "$RUNNER_TEMP/home-h7-final/technical-acceptance.json"
+      - name: Preserve official H7 technical acceptance
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: home-v4-h7-final-technical-acceptance
+          path: ${{ runner.temp }}/home-h7-final/
+          retention-days: 14
+          if-no-files-found: error
