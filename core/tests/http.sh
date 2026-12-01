@@ -39,6 +39,7 @@ project="lirocha-core-lab-$(openssl rand -hex 6)"
 export CORE_IMAGE="lirocha-core-lab:${project#lirocha-core-lab-}"
 pricing_projects=()
 cleanup(){
+  docker rm -f "$project-home-dna" >/dev/null 2>&1 || true
   for isolated in "${pricing_projects[@]}"; do
     docker compose -p "$isolated" -f compose.yaml down -v --remove-orphans >/dev/null 2>&1 || true
   done
@@ -64,6 +65,13 @@ dc up -d --wait db
 dc run --rm -T migrate
 dc up -d api
 dc run --rm -T test bash -o pipefail -c 'php -v | head -n1; /usr/lib/postgresql/18/bin/pg_dump --version; find src public bin tests -name "*.php" -print0 | xargs -0 -n1 php -l && php tests/run.php && bash tests/http.sh --inside && php tests/admin-operations.php && php tests/admin-governance.php && php tests/logistics.php && php tests/tracking.php && php tests/service-areas.php'
+# Home DNA private HTTP gateway: isolated network, no host ports or credentials.
+node --check ../admin-lab/public/home-dna.js
+docker run -d --name "$project-home-dna" --network "${project}_core_private" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -e CORE_LAB=1 -v "$(cd ../admin-lab/public && pwd):/admin:ro" "$CORE_IMAGE" php -S 0.0.0.0:8080 -t /admin /admin/router.php >/dev/null
+test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$project-home-dna")" = 0
+test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/admin"}}{{.RW}}{{end}}{{end}}' "$project-home-dna")" = false
+dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/home-dna.php
+docker rm -f "$project-home-dna" >/dev/null
 # Confirm neither service publishes a host port.
 for service in db api; do
   container="$(dc ps -q "$service")"

@@ -20,7 +20,8 @@ try{
  $start=microtime(true);$admin=Database::connect('admin');$m=Database::connect('migrator');$r=Database::connect();$backup=Database::connect('backup');
  check((int)$admin->query("SHOW server_version_num")->fetchColumn()>=180000&&(int)$admin->query("SHOW server_version_num")->fetchColumn()<190000,'PostgreSQL 18');
  $dir=__DIR__.'/../migrations';Database::migrate($m,$dir);Database::migrate($m,$dir);
- check((int)$m->query("SELECT count(*) FROM core.schema_migrations")->fetchColumn()===5,'migration idempotent');
+ check((int)$m->query("SELECT count(*) FROM core.schema_migrations")->fetchColumn()===6,'migration idempotent');
+ check($m->query("SELECT id FROM core.schema_migrations ORDER BY id DESC LIMIT 1")->fetchColumn()==='006_home_dna.sql','exact sixth migration');
  $temp=sys_get_temp_dir().'/core-test-'.bin2hex(random_bytes(8));mkdir($temp,0700);
  foreach(glob($dir.'/*.sql') as $file)copy($file,$temp.'/'.basename($file));
  file_put_contents($temp.'/001_initial.sql',"\n-- altered",FILE_APPEND);
@@ -29,7 +30,7 @@ try{
  file_put_contents($temp.'/004_bad.sql',"CREATE TABLE core.rollback_probe(id int); SELECT no_such_function();");
  rejects(fn()=>Database::migrate($m,$temp),'invalid migration rejected');
  check($m->query("SELECT to_regclass('core.rollback_probe') IS NULL")->fetchColumn()===true,'DDL rolled back');
- unlink($temp.'/004_bad.sql');unlink($temp.'/001_initial.sql');unlink($temp.'/002_admin_operations.sql');unlink($temp.'/003_admin_governance.sql');rmdir($temp);
+ foreach(glob($temp.'/*.sql') as $file)unlink($file);rmdir($temp);
  rejects(fn()=>$r->exec("CREATE TABLE core.forbidden(id int)"),'runtime DDL denied');
  rejects(fn()=>$r->exec("CREATE ROLE forbidden LOGIN"),'runtime role creation denied');
  rejects(fn()=>$backup->exec("DELETE FROM core.leads"),'backup role read only');
