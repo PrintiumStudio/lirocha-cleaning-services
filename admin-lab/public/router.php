@@ -31,10 +31,10 @@ if(preg_match('~^/tracking-map/(1[0-8])/([0-9]{1,6})/([0-9]{1,6})\.png$~D',$path
  $info=@getimagesize($file);if(!$info||$info[0]!==256||$info[1]!==256||$info[2]!==IMAGETYPE_PNG)reply(404,['error'=>'Tile unavailable']);
  header('Content-Type: image/png');header('X-Map-Attribution: '.$attribution);readfile($file);exit;
 }
-$files=['/'=>'index.html','/app.js'=>'app.js','/style.css'=>'style.css','/tracking'=>'tracking.html','/tracking.js'=>'tracking.js','/tracking.css'=>'tracking.css','/service-areas'=>'service-areas.html','/service-areas.js'=>'service-areas.js','/home-dna'=>'home-dna.html','/home-dna.js'=>'home-dna.js','/smart-quote'=>'smart-quote.html','/smart-quote.js'=>'smart-quote.js','/smart-booking'=>'smart-booking.html','/smart-booking.js'=>'smart-booking.js'];
+$files=['/'=>'index.html','/app.js'=>'app.js','/style.css'=>'style.css','/tracking'=>'tracking.html','/tracking.js'=>'tracking.js','/tracking.css'=>'tracking.css','/service-areas'=>'service-areas.html','/service-areas.js'=>'service-areas.js','/home-dna'=>'home-dna.html','/home-dna.js'=>'home-dna.js','/smart-quote'=>'smart-quote.html','/smart-quote.js'=>'smart-quote.js','/smart-booking'=>'smart-booking.html','/smart-booking.js'=>'smart-booking.js','/customer-portal'=>'customer-portal.html','/customer-portal.js'=>'customer-portal.js'];
 if(isset($files[$path])){
     if($method!=='GET')reply(405,['error'=>'Method not allowed']);
-    $mime=['index.html'=>'text/html; charset=utf-8','app.js'=>'text/javascript; charset=utf-8','style.css'=>'text/css; charset=utf-8','tracking.html'=>'text/html; charset=utf-8','tracking.js'=>'text/javascript; charset=utf-8','tracking.css'=>'text/css; charset=utf-8','service-areas.html'=>'text/html; charset=utf-8','service-areas.js'=>'text/javascript; charset=utf-8','home-dna.html'=>'text/html; charset=utf-8','home-dna.js'=>'text/javascript; charset=utf-8','smart-quote.html'=>'text/html; charset=utf-8','smart-quote.js'=>'text/javascript; charset=utf-8','smart-booking.html'=>'text/html; charset=utf-8','smart-booking.js'=>'text/javascript; charset=utf-8'];
+    $mime=['index.html'=>'text/html; charset=utf-8','app.js'=>'text/javascript; charset=utf-8','style.css'=>'text/css; charset=utf-8','tracking.html'=>'text/html; charset=utf-8','tracking.js'=>'text/javascript; charset=utf-8','tracking.css'=>'text/css; charset=utf-8','service-areas.html'=>'text/html; charset=utf-8','service-areas.js'=>'text/javascript; charset=utf-8','home-dna.html'=>'text/html; charset=utf-8','home-dna.js'=>'text/javascript; charset=utf-8','smart-quote.html'=>'text/html; charset=utf-8','smart-quote.js'=>'text/javascript; charset=utf-8','smart-booking.html'=>'text/html; charset=utf-8','smart-booking.js'=>'text/javascript; charset=utf-8','customer-portal.html'=>'text/html; charset=utf-8','customer-portal.js'=>'text/javascript; charset=utf-8'];
     header('Content-Type: '.$mime[$files[$path]]);readfile(__DIR__.'/'.$files[$path]);exit;
 }
 $routes=['/v1/auth/login'=>['POST'],'/v1/auth/logout'=>['POST'],'/v1/me'=>['GET'],'/v1/leads'=>['GET','POST'],'/v1/estimates/calculate'=>['POST']];
@@ -53,17 +53,19 @@ if(preg_match('~^/v1/admin/service-areas/(states|search|manual|get|save|team|eva
 if(preg_match('~^/v1/admin/home-dna/(list|create|get|revise|history|access|access-state)$~D',$target))$allowed=['POST'];
 if(preg_match('~^/v1/admin/smart-quote/(policy|save-policy|calculate|save|get|list)$~D',$target))$allowed=['POST'];
 if(preg_match('~^/v1/admin/smart-booking/(capacity|save-capacity|preview|save|get|list|cancel)$~D',$target))$allowed=['POST'];
+if(preg_match('~^/v1/customer-portal/(login|logout|me|properties|quotes|services|requests|submit)$~D',$target)||preg_match('~^/v1/admin/customer-portal/(issue|revoke|publish|requests)$~D',$target))$allowed=['POST'];
 if($allowed===null)reply(404,['error'=>'Not found']);
 if(!in_array($method,$allowed,true))reply(405,['error'=>'Method not allowed']);
 if(isset($_SERVER['HTTP_ORIGIN'])&&$_SERVER['HTTP_ORIGIN']!=='http://'.$host)reply(403,['error'=>'Origin denied']);
 if(($_SERVER['HTTP_SEC_FETCH_SITE']??'same-origin')==='cross-site')reply(403,['error'=>'Origin denied']);
 if($method==='POST'&&($_SERVER['HTTP_ORIGIN']??'')!=='http://'.$host)reply(403,['error'=>'Origin required']);
 $auth=$_SERVER['HTTP_AUTHORIZATION']??'';
-if($target!=='/v1/auth/login'&&!preg_match('/^Bearer [a-f0-9]{64}$/D',$auth))reply(401,['error'=>'Authentication required']);
+$anonymous=in_array($target,['/v1/auth/login','/v1/customer-portal/login'],true);
+if(!$anonymous&&!preg_match('/^Bearer [a-f0-9]{64}$/D',$auth))reply(401,['error'=>'Authentication required']);
 $query=parse_url($uri,PHP_URL_QUERY);
 if($query!==null&&(!in_array($target,['/v1/leads','/v1/admin/clients','/v1/admin/estimates','/v1/admin/jobs','/v1/admin/schedules','/v1/admin/audit','/v1/admin/governance/billing','/v1/admin/governance/team','/v1/admin/governance/assignments','/v1/admin/governance/content','/v1/admin/governance/consents','/v1/admin/governance/notifications'],true)||$method!=='GET'||!preg_match('/^(?:limit=[0-9]{1,2}|offset=[0-9]{1,5})(?:&(?:limit=[0-9]{1,2}|offset=[0-9]{1,5}))?$/D',$query)))reply(400,['error'=>'Invalid query']);
 $headers=['Accept: application/json','Connection: close'];
-if($target!=='/v1/auth/login')$headers[]='Authorization: '.$auth;
+if(!$anonymous)$headers[]='Authorization: '.$auth;
 $body='';
 if($method==='POST'){
     if(strtolower(trim(explode(';',$_SERVER['CONTENT_TYPE']??'',2)[0]))!=='application/json')reply(415,['error'=>'JSON required']);

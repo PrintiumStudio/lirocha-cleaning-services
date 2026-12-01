@@ -355,3 +355,38 @@ test('local road routing: actual OSRM, coverage, protected server matrix and pri
  await page.getByRole('button',{name:'Sign out'}).click();await expect(page.locator('#log-road-points')).toBeEmpty();await expect(page.locator('#log-result')).toBeEmpty();
  expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length,document.cookie])).toEqual([0,0,'']);
 });
+
+test('customer portal: private identity, isolation, pending registration, revocation and responsive UI',async({page,request,baseURL})=>{
+ const origin=baseURL!,root='/api/v1/customer-portal/',admin='/api/v1/admin/customer-portal/';
+ const lr=await request.post('/api/v1/auth/login',{headers:{Origin:origin},data:{email:'owner@example.invalid',password:passwords.owner}});expect(lr.status()).toBe(200);
+ const owner=(await lr.json()).token;
+ const post=async(path:string,data:object,token:string,code=200)=>{const r=await request.post(path,{headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})},data});expect(r.status()).toBe(code);return r.json();};
+ const clients:number[]=[];
+ for(const name of ['Portal browser A','Portal browser B']){
+  const l=await post('/api/v1/leads',{name,email:'portal-browser@example.invalid',phone:'5550100',city:'Manchester',service:'Residential Cleaning'},owner,201);
+  await post('/api/v1/admin/leads/'+l.id+'/transition',{expected_status:'new',status:'contacted'},owner);
+  const c=await post('/api/v1/admin/leads/'+l.id+'/convert',{expected_status:'contacted'},owner,201);clients.push(c.client_id);
+ }
+ const profile={label:'Synthetic portal property',sqft:1200,rooms:[{key:1,type:'bedroom',size:'M',sqft:160,floor:'hardwood',surfaces:['wood'],delicate:false,heavy:false}],pets:[],restrictions:[],preferences:[]};
+ const {randomUUID}=await import('node:crypto');
+ for(const client_id of clients)await post('/api/v1/admin/home-dna/create',{client_id,request_key:randomUUID(),profile:{...profile,label:client_id===clients[0]?'Portal browser home A':'Portal browser home B'}},owner,201);
+ const a=await post(admin+'issue',{client_id:clients[0]},owner,201),b=await post(admin+'issue',{client_id:clients[1]},owner,201);
+ const bt=(await post(root+'login',{credential:b.credential},'')).token;
+ await post(root+'me',{},owner,401);await post('/api/v1/admin/home-dna/list',{client_id:clients[0],after_id:0,limit:25},bt,401);
+ expect((await request.post(root+'login',{headers:{Origin:'https://external.invalid'},data:{credential:a.credential}})).status()).toBe(403);
+ const external:string[]=[];const errors:string[]=[];page.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(origin+'/'))external.push(r.url());});page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('/customer-portal');await page.getByLabel('Private access credential').fill(a.credential);await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('Dashboard updated.');
+ await expect(page.locator('#properties')).toContainText('Portal browser home A');await expect(page.locator('#properties')).not.toContainText('Portal browser home B');
+ await expect(page.locator('#credential')).toHaveValue('');
+ await page.getByLabel('New property nickname (no address or access code)').fill('Second home');
+ await page.getByRole('button',{name:'Request property registration'}).click();
+ await expect(page.locator('#status')).toHaveText('Request saved for review. No booking confirmed.');
+ await expect(page.locator('#requests')).toContainText('Second home');await expect(page.locator('#requests')).toContainText('Pending review');
+ expect((await post(root+'requests',{after_id:0,limit:25},bt)).items).toEqual([]);
+ for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length,document.cookie])).toEqual([0,0,'']);
+ await post(admin+'revoke',{account_id:a.account_id},owner);
+ await page.getByRole('button',{name:'Refresh dashboard'}).click();await expect(page.locator('#login')).toBeVisible();await expect(page.locator('#properties')).toBeEmpty();await expect(page.locator('#requests')).toBeEmpty();
+ expect(external).toEqual([]);expect(errors).toEqual([]);
+});
