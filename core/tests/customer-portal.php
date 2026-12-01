@@ -14,6 +14,11 @@ function httpP(string $url,string $path,array $data,string $token='',string $ori
  $ctx=stream_context_create(['http'=>['method'=>'POST','header'=>implode("\r\n",$headers),'content'=>json_encode((object)$data,JSON_THROW_ON_ERROR),'ignore_errors'=>true,'follow_location'=>0,'timeout'=>15]]);
  $f=@fopen($url.$path,'rb',false,$ctx);if(!$f)throw new RuntimeException('Gateway unavailable');$m=stream_get_meta_data($f);$raw=stream_get_contents($f);fclose($f);if(!preg_match('~^HTTP/\S+ ([1-5][0-9]{2})~',$m['wrapper_data'][0]??'',$v))throw new RuntimeException('Invalid gateway');return [(int)$v[1],json_decode($raw,true,16,JSON_THROW_ON_ERROR),$m['wrapper_data']];
 }
+function quietP(array $cmd,array $env):int{$p=proc_open($cmd,[0=>['file','/dev/null','r'],1=>['file','/dev/null','w'],2=>['file','/dev/null','w']],$pipes,null,$env);return is_resource($p)?proc_close($p):1;}
+if(($argv[1]??'')==='--race'){
+ $a=json_decode(stream_get_contents(STDIN),true,16,JSON_THROW_ON_ERROR);$api=new Api(Database::connect());echo "ready\n";flush();
+ [$status,$v]=$api->handle('POST','/v1/customer-portal/submit',[],'Bearer '.$a['token'],'application/json',json_encode($a['body'],JSON_THROW_ON_ERROR));echo json_encode(['status'=>$status,'id'=>$v['id']??null],JSON_THROW_ON_ERROR)."\n";exit(0);
+}
 try{
  $m=Database::connect('migrator');$r=Database::connect();$api=new Api($r);$backup=Database::connect('backup');
  $owner=(int)$m->query('SELECT owner_id FROM core.service_area WHERE singleton')->fetchColumn();ck($owner>0,'synthetic service owner');
@@ -53,6 +58,24 @@ try{
  ck(count(req($api,'requests',$page,$ta,200)['items'])===4,'four own pending requests');ck(req($api,'requests',$page,$tb,200)['items']===[],'cross client requests hidden');ck(count(req($api,$admin.'requests',['client_id'=>$a]+$page,$o,200)['items'])===4,'owner review queue');
  ck($m->query("SELECT md5(string_agg(to_jsonb(j)::text,',' ORDER BY id)) FROM core.jobs j")->fetchColumn()===$before,'legacy jobs byte-equivalent');ck((int)$m->query("SELECT count(*) FROM core.home_properties WHERE client_id=$a")->fetchColumn()===1,'property registration is request only');
  ck((int)$backup->query('SELECT count(*) FROM core.portal_requests')->fetchColumn()>=4,'backup can read new tables');
+ // Two independent PostgreSQL connections replay the same UUID while a third holds the portal lock.
+ $race=array_replace($prop,['label'=>'Concurrent home','request_key'=>uuidP()]);
+ $r->beginTransaction();$r->exec("SELECT pg_advisory_xact_lock(hashtextextended('customer-portal:v1',0))");
+ $children=[];$result=[];
+ try{
+  for($i=0;$i<2;$i++){
+   $p=proc_open(['php',__FILE__,'--race'],[0=>['pipe','r'],1=>['pipe','w'],2=>['file','/dev/null','w']],$pipes);
+   if(!is_resource($p))throw new RuntimeException('race process unavailable');
+   $children[]=[$p,$pipes];fwrite($pipes[0],json_encode(['token'=>$ta,'body'=>$race],JSON_THROW_ON_ERROR));fclose($pipes[0]);
+   ck(trim((string)fgets($pipes[1]))==='ready','independent request ready');
+  }
+  $r->commit();
+  foreach($children as [$p,$pipes]){$line=fgets($pipes[1]);fclose($pipes[1]);$result[]=json_decode((string)$line,true,16,JSON_THROW_ON_ERROR);ck(proc_close($p)===0,'race process exited');}
+ }finally{if($r->inTransaction())$r->rollBack();}
+ $statuses=array_column($result,'status');sort($statuses);ck($statuses===[200,201]&&$result[0]['id']===$result[1]['id'],'concurrent replay exactly one request');
+ ck((int)$m->query("SELECT count(*) FROM core.portal_requests WHERE client_id=$a")->fetchColumn()===5,'concurrent request inserted once');
+ req($api,'submit',array_replace($race,['label'=>'Different home']),$ta,409);
+ req($api,'submit',array_replace($cancel,['target_id'=>"1 OR 1=1",'request_key'=>uuidP()]),$ta,400);
  foreach(["UPDATE core.portal_requests SET label='Changed'","DELETE FROM core.portal_accounts","UPDATE core.portal_publications SET client_id=$b"] as $sql){try{$r->exec($sql);throw new RuntimeException('runtime mutation allowed');}catch(PDOException $e){ck($e->getCode()==='42501','runtime immutable privilege');}}
  $ta2=req($api,'login',['credential'=>$aa['credential']],'',200)['token'];req($api,'me',[],$ta,401);req($api,'me',[],$ta2,200);
  $gw=getenv('HOME_DNA_GATEWAY');ck(is_string($gw)&&$gw!=='','actual private gateway configured');$url='http://'.$gw.':8080';$path='/api/v1/customer-portal/';
@@ -63,5 +86,14 @@ try{
  req($api,$admin.'revoke',['account_id'=>$bb['account_id']],$o,200);req($api,'me',[],$hr[1]['token'],401);req($api,'login',['credential'=>$bb['credential']],'',401);
  $new=req($api,$admin.'issue',['client_id'=>$b],$o,201);ck($new['account_id']!==$bb['account_id'],'reissue new identity');
  $t=req($api,'login',['credential'=>$new['credential']],'',200)['token'];$m->exec("UPDATE core.portal_sessions SET expires_at=now()-interval '1 second' WHERE account_id=".(int)$new['account_id']);req($api,'me',[],$t,401);
+ // Verify populated customer tables through actual pg_dump and pg_restore, not a mock.
+ $tables=['portal_accounts'=>'id','portal_revocations'=>'account_id','portal_sessions'=>'id','portal_publications'=>'quote_id','portal_requests'=>'id'];$hashes=[];
+ foreach($tables as $t=>$order)$hashes[$t]=$m->query("SELECT md5(coalesce(string_agg(to_jsonb(x)::text,',' ORDER BY $order),'')) FROM core.$t x")->fetchColumn();
+ ck(quietP(['php',__DIR__.'/../bin/backup.php','customer-portal.dump'],['PATH'=>getenv('PATH'),'CORE_LAB'=>'1'])===0,'backup populated portal');
+ $adminDb=Database::connect('admin');$adminDb->exec('DROP DATABASE core_restore WITH (FORCE)');$adminDb->exec('CREATE DATABASE core_restore');$adminDb->exec('REVOKE CONNECT ON DATABASE core_restore FROM PUBLIC');
+ ck(quietP(['/usr/lib/postgresql/18/bin/pg_restore','-h','db','-U','core_admin','-d','core_restore','--exit-on-error','--no-owner','--no-acl','/lab-backups/customer-portal.dump'],['PATH'=>getenv('PATH'),'PGPASSWORD'=>Database::secret('admin'),'PGCONNECT_TIMEOUT'=>'5'])===0,'restore populated portal');
+ $rest=Database::connect('admin','core_restore');foreach($tables as $t=>$order)ck($rest->query("SELECT md5(coalesce(string_agg(to_jsonb(x)::text,',' ORDER BY $order),'')) FROM core.$t x")->fetchColumn()===$hashes[$t],'restored '.$t.' digest');
+ ck((int)$rest->query("SELECT count(*) FROM pg_indexes WHERE schemaname='core' AND indexname='portal_once_target'")->fetchColumn()===1,'restored duplicate target constraint');
+ unlink('/lab-backups/customer-portal.dump');
  echo "$n customer portal assertions passed\n";
 }catch(Throwable $e){fwrite(STDERR,"Customer portal failure: ".$e->getMessage()."\n");exit(1);}
