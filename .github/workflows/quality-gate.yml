@@ -27,6 +27,18 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --reporter=line
+      - name: Home H2 browser engines
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Home H2 visual and accessibility matrix
+        run: npx playwright test --config=tests/home-release/playwright.config.ts
+      - name: Preserve Home H2 visual evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: home-v4-h2-visual-evidence
+          path: frontend-v3/home-release-evidence/
+          retention-days: 14
+          if-no-files-found: error
       - name: Lighthouse thresholds (local preview)
         run: npx --yes @lhci/cli@0.15.1 autorun --config=lighthouserc.cjs
   infrastructure:
