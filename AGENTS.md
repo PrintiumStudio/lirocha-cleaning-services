@@ -219,3 +219,7 @@ Tested 4a63b7e6c1c8319297dd9386c15dfaab650600ea tree900d934e3bfd983fe85846a3d8f6
 
 ## Owner decision — Stage09C Smart Logistics
 Owner confirmed target service policy MA/NH within 60 minutes of the Manchester base and authorized the fourteen-file isolated Stage09C scope described in docs/admin/STAGE-09C-SMART-LOGISTICS.md. This is a pending expansion, not authorization to change the existing public city catalogue, quote pipeline, production service claims, schedules, grants, database, real customer data or external service integrations. Private read-only single-crew recommendations using manually supplied travel inputs only. Existing section 0 and all release blockers apply. No merge/deploy.
+
+
+## Stage 09D — isolated live tracking foundation
+Owner authorized isolated development only. Scope, consent, privacy, status, pending UI/Android/map work, and requested Stage09E configurable service areas: docs/admin/STAGE-09D-LIVE-TRACKING.md. No production changes, merge or deployment; all release blockers retained.

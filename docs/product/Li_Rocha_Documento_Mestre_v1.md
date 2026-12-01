@@ -245,3 +245,7 @@ Status: documento preparado para revisão. Nenhuma alteração executada no GitH
 
 ## Adendo — Etapa 9C Smart Logistics (autorização isolada)
 Área alvo definida pelo proprietário: MA e NH, até 60 minutos de carro a partir de 20 Country Club Dr, Manchester, NH 03102. A primeira entrega é somente o planejador privado de uma equipe, com tempos e distâncias fornecidos pelo operador e testes sintéticos. Recomenda até três dias/horários, preservando visitas fixas, almoço, deslocamento e buffers; utiliza duração e preço persistidos da estimativa aceita. Não agenda, não muda preços, não persiste endereços e não consulta trânsito/mapas externos. A ampliação do catálogo público, verificação real de endereços, recorrência automática, várias equipes e integração de rotas reais requerem autorização específica. Ver docs/admin/STAGE-09C-SMART-LOGISTICS.md. Homologação pendente; sem merge/deployment.
+
+
+## Stage 09D — isolated live tracking foundation
+Owner authorized isolated development only. Scope, consent, privacy, status, pending UI/Android/map work, and requested Stage09E configurable service areas: docs/admin/STAGE-09D-LIVE-TRACKING.md. No production changes, merge or deployment; all release blockers retained.

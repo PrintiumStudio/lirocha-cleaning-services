@@ -121,3 +121,7 @@ Documentation provenance: PR5 content is an exact prefix of PR7 in all three mas
 
 ## Planned service-area and smart logistics expansion (private laboratory)
 Owner-defined target: MA and NH within 60 minutes by road of the Manchester base. See [Stage09C scope](docs/admin/STAGE-09C-SMART-LOGISTICS.md) for the private read-only single-crew schedule recommender using operator-supplied directed travel times and mileage, not live maps. The current public catalogue and price rules are unchanged pending separate approval. No production deployment or automatic booking.
+
+
+## Stage 09D — isolated live tracking foundation
+Owner authorized isolated development only. Scope, consent, privacy, status, pending UI/Android/map work, and requested Stage09E configurable service areas: docs/admin/STAGE-09D-LIVE-TRACKING.md. No production changes, merge or deployment; all release blockers retained.
