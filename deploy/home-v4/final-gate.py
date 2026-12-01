@@ -159,6 +159,16 @@ def finalize(front,commit,run_id,jobs):
     require(front["schema"]==1 and front["release"]=="home-v4.0" and front["commit"]==commit and front["run_id"]==run_id and front["scope"]=="isolated_technical_only","Current evidence identity mismatch")
     require(front["production_authorized"] is False and front["production_blockers"]==BLOCKERS,"Production boundary mismatch")
     require(front["unit_tests"]==5 and front["npm_vulnerabilities"]==0 and front["package_tests"]==21 and front["controller_tests"]==23 and front["browser"]["total"]==128,"Missing technical evidence")
+    require(front["browser"]["existing"]==dict.fromkeys(("desktop","tablet","mobile","small-mobile"),17) and front["browser"]["matrix"]=={f"{b}-{w}":4 for b in ("chromium","firefox","webkit") for w in (320,390,768,1024,1440)},"Incomplete browser evidence")
+    require(front["changed_paths"]==sorted({"deploy/home-v4/final-gate.py","deploy/home-v4/tests/test-final-gate.py",".github/workflows/quality-gate.yml","docs/release/HOME-V4-HOMOLOGATION.md"}),"Final scope mismatch")
+    targets={"performance":(.95,True),"accessibility":(.98,True),"best-practices":(.95,True),"seo":(1,True),"largest-contentful-paint":(2500,False),"cumulative-layout-shift":(.1,False)}
+    require(set(front["lighthouse"])==set(targets),"Missing Lighthouse evidence")
+    for key,(target,minimum) in targets.items():
+        metric=front["lighthouse"][key]
+        values=metric["values"]
+        require(len(values)==3 and all(type(x) in (int,float) and math.isfinite(x) and x>=0 and (not minimum or x<=1) for x in values),"Invalid final metric")
+        med=statistics.median(values)
+        require(metric["target"]==target and metric["median"]==med and (med>=target if minimum else med<=target),"Final Lighthouse threshold: "+key)
     require(front["recovery"]["tests"]==11 and front["recovery"]["real_sigkills"]==9 and front["recovery"]["http_checks"]>=150,"Recovery totals failed")
     require(set(front["historical"])==set(HISTORY),"Missing stage history")
     for stage,(rid,sha) in HISTORY.items():

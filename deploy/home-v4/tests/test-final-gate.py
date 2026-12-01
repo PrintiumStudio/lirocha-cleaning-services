@@ -20,7 +20,11 @@ def history():
 def front():
     return {"schema":1,"release":"home-v4.0","commit":COMMIT,"run_id":RUN,"scope":"isolated_technical_only",
             "production_authorized":False,"production_blockers":g["BLOCKERS"],
-            "unit_tests":5,"npm_vulnerabilities":0,"package_tests":21,"controller_tests":23,"browser":{"total":128},
+            "unit_tests":5,"npm_vulnerabilities":0,"package_tests":21,"controller_tests":23,
+            "browser":{"total":128,"existing":dict.fromkeys(("desktop","tablet","mobile","small-mobile"),17),
+                       "matrix":{f"{b}-{w}":4 for b in ("chromium","firefox","webkit") for w in (320,390,768,1024,1440)}},
+            "changed_paths":sorted({"deploy/home-v4/final-gate.py","deploy/home-v4/tests/test-final-gate.py",".github/workflows/quality-gate.yml","docs/release/HOME-V4-HOMOLOGATION.md"}),
+            "lighthouse":g["lighthouse"]([lh(),lh(),lh()]),
             "recovery":{"tests":11,"real_sigkills":9,"http_checks":396},
             "historical":g["check_history"](history()),
             "packages":{k:{"artifact_id":x["artifact_id"],"archive_sha256":x["archive_sha256"],"files":10 if k=="static" else 1} for k,x in PIN["packages"].items()}}
@@ -62,6 +66,15 @@ class GateTest(unittest.TestCase):
         with self.assertRaises(ValueError):self.final(f)
     def test_missing_blockers_rejected(self):
         f=front();f["production_blockers"]=[]
+        with self.assertRaises(ValueError):self.final(f)
+    def test_missing_final_browser_matrix(self):
+        f=front();f["browser"]["matrix"]={}
+        with self.assertRaises(ValueError):self.final(f)
+    def test_missing_final_lighthouse_metric(self):
+        f=front();del f["lighthouse"]["seo"]
+        with self.assertRaises(ValueError):self.final(f)
+    def test_final_lighthouse_median_mismatch(self):
+        f=front();f["lighthouse"]["seo"]["values"]=[.99,.99,1]
         with self.assertRaises(ValueError):self.final(f)
     def test_wrong_package_digest(self):
         f=front();f["packages"]["static"]["archive_sha256"]="0"*64

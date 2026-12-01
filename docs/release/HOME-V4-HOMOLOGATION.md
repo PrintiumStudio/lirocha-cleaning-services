@@ -67,3 +67,5 @@ Owner expressly authorized exactly deploy/home-v4/final-gate.py, deploy/home-v4/
 - Verify live baseline files and hashes, independently restorable off-site backup and measured recovery; no whole shared VPS restore. Establish RPO/RTO and retention/encryption evidence.
 - Separate authorization for protected quote PHP and any Nginx/security-header changes; controlled live TLS/HTTP/SMTP verification plan, no real customer messages in CI.
 - Explicit owner approval for exact pinned static/quote packages and server-specific rollout/rollback plan. No merge or deployment implied by H7. No VPS, SaaS, Android, main/staging or permissions changes. Revert four authorized paths to roll back development only.
+
+H7 implementation refinement before acceptance: fetch full Git history for frontend scope-diff verification (default checkout depth 1 cannot prove the H6 boundary). Aggregate gate also independently recomputes Lighthouse medians and checks exact project matrix and approved paths, with three additional negative fixtures. No change outside the approved four paths.
