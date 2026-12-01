@@ -80,6 +80,35 @@ jobs:
           path: frontend-v3/home-h3-lighthouse/
           retention-days: 14
           if-no-files-found: error
+      - name: Home H4 package integrity and negative tests
+        run: python3 ../scripts/tests/test-home-release.py
+      - name: Home H4 package exact tested build and prove deterministic archives
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/home-v4-candidate"
+          repeat="$RUNNER_TEMP/home-v4-repeat"
+          python3 ../scripts/package-home-release.py --dist dist --out "$out" --commit "$GITHUB_SHA"
+          python3 ../scripts/package-home-release.py --dist dist --out "$repeat" --commit "$GITHUB_SHA"
+          diff -r "$out" "$repeat"
+          for kind in static quote; do
+            python3 ../scripts/verify-home-release.py "$out/$kind" --kind "$kind" --commit "$GITHUB_SHA"
+            (cd "$out/$kind" && sha256sum -c SHA256SUMS)
+          done
+          echo 'H4 exact tested build, separate archives and deterministic packaging PASS'
+      - name: Preserve Home H4 static candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: home-v4.0-static-candidate
+          path: ${{ runner.temp }}/home-v4-candidate/static/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Preserve Home H4 quote candidate (separate approval required)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: home-v4.0-quote-candidate
+          path: ${{ runner.temp }}/home-v4-candidate/quote/
+          retention-days: 14
+          if-no-files-found: error
   infrastructure:
     runs-on: ubuntu-latest
     timeout-minutes: 25
