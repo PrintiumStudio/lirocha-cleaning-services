@@ -1,1 +1,2 @@
 #map{display:block;width:100%;height:auto;max-width:512px}#map[hidden]{display:none}
+#map{border:1px solid #cdd5e5;border-radius:10px;background:#dce2e7}#map-note,#issued,#position{overflow-wrap:anywhere}#map-note{font-size:.9rem;color:#34425a}

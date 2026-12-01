@@ -245,24 +245,39 @@ test('live tracking: real gateway, assigned contractor, consent, arrival and rev
  const zoned=(time:number)=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'longOffset'}).formatToParts(new Date(time)).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':'+p.second+p.timeZoneName.replace('GMT','');};
  await post('admin/jobs/'+j.id+'/schedule',{expected_status:'pending',starts_at:zoned(Date.now()-600000),ends_at:zoned(Date.now()+7200000),timezone:'America/New_York'},owner);
  const coverageBefore=await post('admin/service-areas/get',{},owner);expect(coverageBefore.policy.max_miles).toBe(40);
- const issue={job_id:j.id,dest_lat:43,dest_lon:-71};
+ // Public Manchester city-center test coordinate; not a real customer's location.
+ const lat=42.9956,lon=-71.4548;
+ const issue={job_id:j.id,dest_lat:lat,dest_lon:lon};
  await post('tracking/issue',issue,viewer,403);
  const keys=await post('tracking/issue',issue,owner,201);
  expect(keys.cleaner_token).not.toBe(keys.customer_token);
  for(const token of [keys.cleaner_token,keys.customer_token]){const denied=await request.post('/api/v1/admin/service-areas/get',{headers:{Origin:origin,Authorization:'Bearer '+token},data:{}});expect(denied.status()).toBe(401);}
+ const external:string[]=[];page.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(origin+'/'))external.push(r.url());});
+ let blocked=0;const blockMap=async(route:any)=>{blocked++;await route.abort();};
+ await page.route('**/tracking-map/**',blockMap);
  await page.goto('/tracking');await page.locator('#token').fill(keys.customer_token);await page.getByRole('button',{name:'Open tracking'}).click();
  await expect(page.locator('#status')).toHaveText('Scheduled');
  await expect(page.locator('#position')).toBeEmpty();
  await post('tracking/cleaner',{event:'start',consent:false},keys.cleaner_token,409);
  await post('tracking/cleaner',{event:'start',consent:true},keys.cleaner_token);
- const fix={lat:43,lon:-71,accuracy_m:10,observed_at:Math.floor(Date.now()/1000)};
+ const fix={lat,lon,accuracy_m:10,observed_at:Math.floor(Date.now()/1000)};
  await post('tracking/cleaner',{event:'position',...fix},keys.cleaner_token);
  await expect(page.locator('#status')).toHaveText('Approaching',{timeout:12000});
- await expect(page.locator('#position')).toContainText('43.00000');
+ await expect(page.locator('#position')).toContainText('42.99560');
+ await expect.poll(()=>blocked).toBeGreaterThan(0);
  await expect(page.locator('#map')).toBeHidden();
+ await page.unroute('**/tracking-map/**',blockMap);
+ await expect(page.locator('#map')).toBeVisible({timeout:15000});
+ await expect(page.locator('#map-note')).toContainText('US Census Bureau TIGER/Line 2026');
+ await expect(page.locator('#map-note')).toContainText('no street labels, routing or driving ETA');
+ const roadPixels=await page.locator('#map').evaluate((e:HTMLCanvasElement)=>{const a=e.getContext('2d')!.getImageData(0,0,512,320).data;let count=0;for(let i=0;i<a.length;i+=4){const x=(i/4)%512,y=Math.floor(i/4/512);if(Math.hypot(x-256,y-160)>60&&a[i]===a[i+1]&&a[i+1]===a[i+2]&&a[i]>=80&&a[i]<200)count++;}return count;});
+ expect(roadPixels).toBeGreaterThan(50);
+ for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ await expect(page.locator('#map')).toBeVisible({timeout:12000});
  await post('tracking/cleaner',{event:'arrive',...fix},keys.cleaner_token);
  await expect(page.locator('#status')).toHaveText('Arrived near your home',{timeout:12000});
- await expect(page.locator('#position')).toBeEmpty();
+ await expect(page.locator('#position')).toBeEmpty();await expect(page.locator('#map')).toBeHidden();
+ expect(await page.locator('#map').evaluate((e:HTMLCanvasElement)=>e.getContext('2d')!.getImageData(256,160,1,1).data[3])).toBe(0);
  await post('tracking/cleaner',{event:'begin'},keys.cleaner_token);
  await post('tracking/cleaner',{event:'complete'},keys.cleaner_token);
  await expect(page.locator('#status')).toHaveText('Service completed',{timeout:12000});
@@ -272,6 +287,10 @@ test('live tracking: real gateway, assigned contractor, consent, arrival and rev
  await expect(page.locator('#token')).toBeEmpty();await expect(page.locator('#position')).toBeEmpty();
  expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length,document.cookie])).toEqual([0,0,'']);
  expect((await request.get('/tracking-map/14/1/1.png')).status()).toBe(404);
+ await expect(page.locator('#map')).toBeHidden();expect(external).toEqual([]);
+ const tile=(lat:number,lon:number)=>{const n=2**14;return '/tracking-map/14/'+Math.floor((lon+180)/360*n)+'/'+Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2*n)+'.png';};
+ for(const path of [tile(lat,lon),tile(42.3601,-71.0589)]){const r=await request.get(path);expect(r.status()).toBe(200);expect(r.headers()['content-type']).toContain('image/png');expect(r.headers()['x-map-attribution']).toContain('TIGER/Line 2026');expect(r.headers()['cache-control']).toBe('no-store');const bytes=await r.body();expect(bytes.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');expect(bytes.readUInt32BE(16)).toBe(256);expect(bytes.readUInt32BE(20)).toBe(256);}
+ const path=tile(lat,lon);expect((await request.get(path+'?gps=forbidden')).status()).toBe(405);expect((await request.post(path)).status()).toBe(405);expect((await request.get(path,{headers:{Origin:'https://external.invalid'}})).status()).toBe(403);expect((await request.get(path,{headers:{'Sec-Fetch-Site':'cross-site'}})).status()).toBe(403);expect((await request.get('/tracking-map/14/16384/1.png')).status()).toBe(404);expect((await request.get('/manifest.json')).status()).toBe(404);
  expect(await post('admin/service-areas/get',{},owner)).toEqual(coverageBefore);
  expect((await request.get('/tracking.css')).status()).toBe(200);
  expect((await request.get('/service-areas')).status()).toBe(200);

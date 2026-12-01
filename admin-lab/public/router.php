@@ -19,9 +19,11 @@ $method=$_SERVER['REQUEST_METHOD']??'';
 $uri=$_SERVER['REQUEST_URI']??'/';
 $path=parse_url($uri,PHP_URL_PATH);
 if(!is_string($path))reply(400,['error'=>'Invalid path']);
-// Disabled by default; local, reviewed raster data only.
+// Disabled by default; local public road geometry only; never a GPS history endpoint.
 if(preg_match('~^/tracking-map/(1[0-8])/([0-9]{1,6})/([0-9]{1,6})\.png$~D',$path,$tile)){
  if($method!=='GET'||parse_url($uri,PHP_URL_QUERY)!==null)reply(405,['error'=>'Method not allowed']);
+ if(isset($_SERVER['HTTP_ORIGIN'])&&$_SERVER['HTTP_ORIGIN']!=='http://'.$host)reply(403,['error'=>'Origin denied']);
+ if(($_SERVER['HTTP_SEC_FETCH_SITE']??'same-origin')==='cross-site')reply(403,['error'=>'Origin denied']);
  $z=(int)$tile[1];$x=(int)$tile[2];$y=(int)$tile[3];
  if($x>=2**$z||$y>=2**$z)reply(404,['error'=>'Tile unavailable']);
  $file='/maps/tiles/'.$z.'/'.$x.'/'.$y.'.png';$real=realpath($file);$attribution=getenv('LR_MAP_ATTRIBUTION');

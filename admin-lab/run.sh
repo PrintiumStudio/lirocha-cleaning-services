@@ -4,11 +4,18 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root/core"
 umask 077
 export LAB_SECRET_DIR="$(mktemp -d)"
+export LR_MAP_DIR="$(mktemp -d)"
+export LR_LOCAL_MAP=0
 project="lirocha-admin-lab-$(openssl rand -hex 6)"
 export CORE_IMAGE="lirocha-admin-lab:$(openssl rand -hex 6)"
 dc(){ docker compose -p "$project" -f compose.yaml -f ../admin-lab/compose.yaml "$@"; }
-cleanup(){ dc down -v --remove-orphans >/dev/null 2>&1 || true; docker image rm "$CORE_IMAGE" >/dev/null 2>&1 || true; rm -rf "$LAB_SECRET_DIR"; }
+cleanup(){ dc down -v --remove-orphans >/dev/null 2>&1 || true; docker image rm "$CORE_IMAGE" >/dev/null 2>&1 || true; rm -rf "$LAB_SECRET_DIR" "$LR_MAP_DIR"; }
 trap cleanup EXIT
+# Download only the public regional archives; no GPS, account or address inputs.
+python3 "$root/admin-lab/bin/build-road-tiles.py" "$LR_MAP_DIR"
+chmod -R a+rX "$LR_MAP_DIR"
+# The bind root must be traversable by the isolated PHP container.
+chmod a+rx "$LR_MAP_DIR"
 for name in admin migrator runtime backup; do openssl rand -hex 32 > "$LAB_SECRET_DIR/$name"; chmod 0444 "$LAB_SECRET_DIR/$name"; done
 docker pull postgres:18
 docker pull php:8.5-cli-trixie
@@ -38,6 +45,7 @@ for service in db api; do
 done
 test "$(docker inspect --format '{{len .Mounts}}' "$(dc ps -q admin)")" = 2 || docker inspect --format '{{range .Mounts}}{{println .Destination .RW}}{{end}}' "$(dc ps -q admin)"
 test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/admin"}}{{.RW}}{{end}}{{end}}' "$(dc ps -q admin)")" = false
+ test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/maps"}}{{.RW}}{{end}}{{end}}' "$(dc ps -q admin)")" = false
 binding="$(dc port admin 8080)"
 [[ "$binding" =~ ^127\.0\.0\.1:[0-9]{1,5}$ ]]
 export LR_ADMIN_URL="http://$binding"
@@ -47,7 +55,20 @@ curl -fsS "$LR_ADMIN_URL/" >/dev/null
 curl -fsS "$LR_ADMIN_URL/tracking" >/dev/null
 curl -fsS "$LR_ADMIN_URL/tracking.css" >/dev/null
 curl -fsS "$LR_ADMIN_URL/service-areas" >/dev/null
+# Verify the disabled flag rejects an actual existing road tile before enabling.
+sample="$(python3 -c 'import math; z=2**14; print(f"14/{int((-71.4548+180)/360*z)}/{int((1-math.asinh(math.tan(math.radians(42.9956)))/math.pi)/2*z)}.png")')"
+test -s "$LR_MAP_DIR/tiles/$sample"
+test "$(curl -s -o /dev/null -w '%{http_code}' "$LR_ADMIN_URL/tracking-map/$sample")" = 404
+export LR_LOCAL_MAP=1
+dc up -d --no-deps --force-recreate admin
+binding="$(dc port admin 8080)"
+[[ "$binding" =~ ^127\.0\.0\.1:[0-9]{1,5}$ ]]
+export LR_ADMIN_URL="http://$binding"
+for i in {1..40}; do if curl -fsS --max-time 2 "$LR_ADMIN_URL/" >/dev/null; then break; fi; sleep 1; done
+curl -fsS "$LR_ADMIN_URL/tracking-map/$sample" | cmp "$LR_MAP_DIR/tiles/$sample" -
 test "$(curl -s -o /dev/null -w '%{http_code}' "$LR_ADMIN_URL/tracking-map/14/1/1.png")" = 404
+test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/maps"}}{{.RW}}{{end}}{{end}}' "$(dc ps -q admin)")" = false
+echo 'Smart Maps disabled/enabled real tile and read-only mount: PASS'
 dc exec -T admin php -l /admin/router.php
 cd "$root/frontend-v3"
 node --check ../admin-lab/public/app.js

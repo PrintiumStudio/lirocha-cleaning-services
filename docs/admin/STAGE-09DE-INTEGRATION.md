@@ -25,3 +25,7 @@ Retain all 9E tests and append the 9D browser case; prove coverage persists acro
 
 ## Rollback
 Original 9D and 9E references unchanged; no live change. If failure, retain evidence and correct only these authorized paths; do not weaken gates or force-push. Abandon candidate if necessary; any future promotion or deployment requires separate approval and tested rollback.
+
+
+## Verified integrated baseline
+Exact integrated head 76414e47cf65e663571b9686e44a8933f5d0f4b8, Quality Gate 46554867572: 7/7. Core: 57 base + 350 estimator + 342 CRM + 116 governance + 80 logistics + 30 tracking + 43 coverage = 1,018 checks/assertions. 67,513 Census localities, 8/8 private browser, 84/84 public browser and 19/19 release matrix. Lighthouse 98/99/96/100. The earlier aggregate 918 was an arithmetic error; individual counts unchanged. SentinelX revision112. This baseline remains unchanged. Owner authorized Stage09F, see STAGE-09F-SMART-MAPS.md; actual road geometry in isolated lab only. ETA and notifications remain unimplemented.

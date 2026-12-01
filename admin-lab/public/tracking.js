@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);let session=null,timer=null,generation=0,loading=false;
-let mapSeq=0;function clearPosition(){mapSeq++;$('distance').textContent='';$('position').textContent='';$('map').hidden=true;$('map').getContext('2d').clearRect(0,0,512,320);$('map-note').textContent='Road map unavailable until private map data is configured. No driving ETA.';}
+let mapSeq=0;function clearPosition(){mapSeq++;$('distance').textContent='';$('position').textContent='';$('map').hidden=true;$('map').getContext('2d').clearRect(0,0,512,320);$('map-note').textContent='Local road map unavailable or no fresh GPS fix. No driving ETA.';}
 function close(){generation++;session=null;clearInterval(timer);timer=null;loading=false;$('token').value='';$('issued').textContent='';$('owner-tools').hidden=true;$('status').textContent='Not connected';clearPosition();}
 async function request(route,body,s){const r=await fetch('/api/v1/tracking/'+route,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+s.token},cache:'no-store',body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});if(!r.ok)throw new Error('Request unavailable');return r.json();}
 function render(data){clearPosition();$('status').textContent=data.approaching?'Approaching':({'scheduled':'Scheduled','en_route':'On the way','arrived':'Arrived near your home','in_progress':'Cleaning in progress','completed':'Service completed','stopped':'Tracking ended'}[data.status]||'Unavailable');if(!data.position)return;const p=data.position;$('distance').textContent='GPS accuracy ±'+Math.round(p.accuracy_m)+' m · straight-line distance '+Math.round(data.straight_line_m)+' m (not road distance)';$('position').textContent='Latest GPS fix: '+p.lat.toFixed(5)+', '+p.lon.toFixed(5)+' · '+p.observed_at;void drawMap(p);}
@@ -13,15 +13,18 @@ $('revoke').addEventListener('click',async()=>{const s=session;if(!s||s.role!=='
 async function drawMap(p){
  const seq=++mapSeq,z=14,n=2**z;if(Math.abs(p.lat)>85)return;
  const cx=(p.lon+180)/360*n*256,cy=(1-Math.asinh(Math.tan(p.lat*Math.PI/180))/Math.PI)/2*n*256,left=cx-256,top=cy-160,tasks=[];
+ const centerX=Math.floor(cx/256),centerY=Math.floor(cy/256);
  for(let ty=Math.floor(top/256);ty<=Math.floor((top+319)/256);ty++)for(let tx=Math.floor(left/256);tx<=Math.floor((left+511)/256);tx++){
    if(ty<0||ty>=n)continue;
-   tasks.push((async()=>{const r=await fetch('/tracking-map/'+z+'/'+((tx+n)%n)+'/'+ty+'.png',{cache:'no-store',signal:AbortSignal.timeout(4000)});const attribution=r.headers.get('X-Map-Attribution');if(!r.ok||!attribution)throw Error('Map unavailable');return {bitmap:await createImageBitmap(await r.blob()),x:tx*256-left,y:ty*256-top,attribution};})());
+   tasks.push((async()=>{const r=await fetch('/tracking-map/'+z+'/'+((tx+n)%n)+'/'+ty+'.png',{cache:'no-store',signal:AbortSignal.timeout(4000)});const attribution=r.headers.get('X-Map-Attribution');if(!r.ok||!attribution)throw Error('Map unavailable');return {bitmap:await createImageBitmap(await r.blob()),x:tx*256-left,y:ty*256-top,attribution,center:tx===centerX&&ty===centerY};})());
  }
  const results=await Promise.allSettled(tasks);
- if(seq===mapSeq&&session&&results.length&&results.every(r=>r.status==='fulfilled')){
-  const c=$('map'),ctx=c.getContext('2d');for(const r of results)ctx.drawImage(r.value.bitmap,r.value.x,r.value.y,256,256);
+ const available=results.filter(r=>r.status==='fulfilled');const central=available.find(r=>r.value.center);
+ if(seq===mapSeq&&session&&central){
+  const c=$('map'),ctx=c.getContext('2d');ctx.fillStyle='#dce2e7';ctx.fillRect(0,0,512,320);for(const r of available)ctx.drawImage(r.value.bitmap,r.value.x,r.value.y,256,256);
+  const metersPerPixel=40075016.686*Math.cos(p.lat*Math.PI/180)/(n*256);const radius=Math.min(150,Math.max(2,p.accuracy_m/metersPerPixel));ctx.fillStyle='rgba(23,99,72,.15)';ctx.beginPath();ctx.arc(256,160,radius,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='#176348';ctx.strokeStyle='white';ctx.lineWidth=3;ctx.beginPath();ctx.arc(256,160,8,0,Math.PI*2);ctx.fill();ctx.stroke();c.hidden=false;
-  $('map-note').textContent=results[0].value.attribution+' · GPS marker only. No driving ETA.';
+  $('map-note').textContent=central.value.attribution+' · '+(available.length<results.length?'Partial road coverage. ':'')+'Road geometry and GPS marker only; no street labels, routing or driving ETA.';
  }
  for(const r of results)if(r.status==='fulfilled')r.value.bitmap.close();
 }
