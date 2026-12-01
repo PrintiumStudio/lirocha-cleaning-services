@@ -40,7 +40,46 @@ jobs:
           retention-days: 14
           if-no-files-found: error
       - name: Lighthouse thresholds (local preview)
+        if: '!cancelled()'
         run: npx --yes @lhci/cli@0.15.1 autorun --config=lighthouserc.cjs
+      - name: Home H3 strict Lighthouse three-run medians
+        if: '!cancelled()'
+        run: |
+          node --input-type=module <<'JS'
+          import {readdirSync,readFileSync,mkdirSync,copyFileSync,writeFileSync} from 'node:fs';
+          const dir='.lighthouseci',out='home-h3-lighthouse';
+          const files=readdirSync(dir).filter(n=>/^lhr-.*\.json$/.test(n));
+          if(files.length!==3)throw Error('Exactly three measured Lighthouse JSON reports required');
+          mkdirSync(out,{recursive:true});
+          for(const f of files)copyFileSync(dir+'/'+f,out+'/'+f);
+          const results=files.map(f=>JSON.parse(readFileSync(dir+'/'+f,'utf8')));
+          const median=values=>{
+            if(values.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw Error('Missing measured metric');
+            return [...values].sort((a,b)=>a-b)[1];
+          };
+          const evidence={runs:files,metrics:{}};let failed=false;
+          for(const [key,target] of Object.entries({performance:.95,accessibility:.98,'best-practices':.95,seo:1})){
+            const values=results.map(r=>r.categories?.[key]?.score),value=median(values),pass=value>=target;
+            evidence.metrics[key]={values,median:value,target,pass};
+            console.log(key,JSON.stringify(values),'median',value,'target',target,pass?'PASS':'FAIL');if(!pass)failed=true;
+          }
+          for(const [key,target] of [['largest-contentful-paint',2500],['cumulative-layout-shift',.1]]){
+            const values=results.map(r=>r.audits?.[key]?.numericValue),value=median(values),pass=value<=target;
+            evidence.metrics[key]={values,median:value,target,pass};
+            console.log(key,JSON.stringify(values),'median',value,'target',target,pass?'PASS':'FAIL');if(!pass)failed=true;
+          }
+          writeFileSync(out+'/summary.json',JSON.stringify(evidence,null,2)+'\n');
+          console.log('INP, physical devices and WCAG manual review not certified by lab navigation.');
+          if(failed)process.exitCode=1;
+          JS
+      - name: Preserve H3 Lighthouse evidence
+        if: '!cancelled()'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: home-v4-h3-lighthouse-evidence
+          path: frontend-v3/home-h3-lighthouse/
+          retention-days: 14
+          if-no-files-found: error
   infrastructure:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -59,6 +98,62 @@ jobs:
           exit 1
       - run: bash scripts/security-http.sh
       - run: bash scripts/rate-limit.sh
+      - name: Home H3 browser under actual isolated CSP
+        working-directory: frontend-v3
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          node --input-type=module <<'JS'
+          import {chromium} from '@playwright/test';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch();
+          try {
+            const context=await browser.newContext({ignoreHTTPSErrors:true,reducedMotion:'reduce',viewport:{width:390,height:844}});
+            const page=await context.newPage();
+            const origin='https://127.0.0.1:8443',external=[],errors=[],sent=[];
+            page.on('pageerror',e=>errors.push(e.message));
+            await page.addInitScript(()=>{
+              window.h3CspViolations=[];
+              document.addEventListener('securitypolicyviolation',e=>window.h3CspViolations.push({directive:e.effectiveDirective,blocked:e.blockedURI}));
+            });
+            await page.route('**/*',route=>{
+              if(new URL(route.request().url()).origin!==origin){external.push(route.request().url());return route.abort();}
+              if(route.request().method()==='POST'){
+                assert.equal(new URL(route.request().url()).pathname,'/send-quote.php');
+                sent.push(route.request().postData());
+                return route.fulfill({status:200,contentType:'application/json',body:'{"success":true}'});
+              }
+              if(!['GET','HEAD'].includes(route.request().method()))return route.abort();
+              return route.continue();
+            });
+            const response=await page.goto(origin+'/');
+            assert.equal(response.status(),200);
+            assert.match(response.headers()['content-security-policy'],/script-src 'self';/);
+            await page.getByRole('button',{name:'Play slideshow'}).waitFor({state:'visible'});
+            const next=page.getByRole('button',{name:'Next slide'});
+            await next.click();
+            await page.locator('.lr-carousel__slide[aria-label="2 of 2"]:not([hidden])').waitFor({state:'visible'});
+            const logo=page.locator('.lr-brand__poster');
+            await logo.waitFor({state:'visible'});
+            await page.waitForFunction(()=>[...document.querySelectorAll('.lr-brand__poster,.lr-carousel__slide:not([hidden]) img')].every(i=>i.complete&&i.naturalWidth>0));
+            const form=page.locator('#request');
+            await form.getByLabel('Full name').fill('Synthetic CSP QA');
+            await form.getByLabel('Phone number').fill('5550100');
+            await form.getByLabel('Email address').fill('qa@example.invalid');
+            await form.getByLabel('City',{exact:true}).selectOption('Manchester');
+            await form.getByRole('button',{name:'Request Free Quote'}).click();
+            await page.waitForFunction(()=>document.querySelector('#quote-status')?.textContent?.includes('Thank you!'));
+            assert.equal(sent.length,1);
+            assert.equal(new URLSearchParams(sent[0]).get('email'),'qa@example.invalid');
+            assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
+            assert.deepEqual(await page.evaluate(()=>window.h3CspViolations),[]);
+            // A harmless inline script must actually be blocked, not merely advertised.
+            await page.evaluate(()=>{const s=document.createElement('script');s.textContent='window.h3InlineExecuted=true';document.head.append(s);});
+            await page.waitForFunction(()=>window.h3CspViolations.some(v=>v.directive.startsWith('script-src')&&v.blocked==='inline'));
+            assert.equal(await page.evaluate(()=>window.h3InlineExecuted),undefined);
+            console.log('H3 actual Nginx CSP: hydration, carousel, local image, mocked form and inline-script blocking PASS');
+          } finally {await browser.close();}
+          JS
       - name: Lint all versioned PHP
         run: |
           set -o pipefail

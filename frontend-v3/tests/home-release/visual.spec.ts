@@ -139,3 +139,34 @@ test('logo motion capability, poster fallback and local-only quote interaction',
  ok=false;await fill();await form.getByRole('button',{name:'Request Free Quote'}).click();await expect(form.locator('#quote-status')).toContainText('Unable to send');await expect(form.getByLabel('Full name')).toHaveValue('Synthetic Home QA');expect(sent).toHaveLength(2);
  await form.screenshot({path:info.outputPath('quote-mocked-failure.png'),animations:'disabled',caret:'hide'});
 });
+
+test('H3 canonical metadata and genuine static crawler resources',async({page,request})=>{
+ await page.goto('/');
+ await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
+ await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href','https://lirochacleaningservices.com/');
+ await expect(page).toHaveTitle('Li Rocha Cleaning Services | Manchester, NH');
+ const meta=await page.evaluate(()=>{
+  const value=(selector:string)=>document.querySelector<HTMLMetaElement>(selector)?.content;
+  return {description:value('meta[name="description"]'),ogTitle:value('meta[property="og:title"]'),ogDescription:value('meta[property="og:description"]'),ogUrl:value('meta[property="og:url"]'),ogImage:value('meta[property="og:image"]'),ogType:value('meta[property="og:type"]'),ogAlt:value('meta[property="og:image:alt"]'),card:value('meta[name="twitter:card"]'),twitterTitle:value('meta[name="twitter:title"]'),twitterDescription:value('meta[name="twitter:description"]'),twitterImage:value('meta[name="twitter:image"]'),twitterAlt:value('meta[name="twitter:image:alt"]')};
+ });
+ expect(meta.description).toContain('Manchester');
+ expect(meta.ogTitle).toBe(await page.title());expect(meta.twitterTitle).toBe(meta.ogTitle);
+ expect(meta.ogDescription).toBe(meta.description);expect(meta.twitterDescription).toBe(meta.description);
+ expect(meta.ogUrl).toBe('https://lirochacleaningservices.com/');expect(meta.ogType).toBe('website');
+ expect(meta.ogImage).toBe('https://lirochacleaningservices.com/assets/images/cleaning-01.webp');
+ expect(meta.twitterImage).toBe(meta.ogImage);expect(meta.card).toBe('summary_large_image');
+ expect(meta.ogAlt).toBeTruthy();expect(meta.twitterAlt).toBe(meta.ogAlt);
+ const previewImage=await request.get(new URL(meta.ogImage!).pathname);
+ expect(previewImage.status()).toBe(200);expect(previewImage.headers()['content-type']).toMatch(/^image\/webp/);
+ expect((await previewImage.body()).length).toBeGreaterThan(1000);
+ const robots=await request.get('/robots.txt');expect(robots.status()).toBe(200);expect(robots.headers()['content-type']).toMatch(/^text\/plain(?:;|$)/i);
+ expect((await robots.text()).trim().split(/\r?\n/)).toEqual(['User-agent: *','Disallow: /admin/','Disallow: /api/','Disallow: /send-quote.php','Sitemap: https://lirochacleaningservices.com/sitemap.xml']);
+ const sitemap=await request.get('/sitemap.xml');expect(sitemap.status()).toBe(200);expect(sitemap.headers()['content-type']).toMatch(/^(?:application|text)\/xml(?:;|$)/i);
+ const xml=await sitemap.text();
+ const parsed=await page.evaluate(xml=>{
+  const doc=new DOMParser().parseFromString(xml,'application/xml'),ns='http://www.sitemaps.org/schemas/sitemap/0.9';
+  return {errors:doc.getElementsByTagName('parsererror').length,root:doc.documentElement.localName,namespace:doc.documentElement.namespaceURI,urls:doc.getElementsByTagNameNS(ns,'url').length,locs:Array.from(doc.getElementsByTagNameNS(ns,'loc')).map(n=>n.textContent),children:Array.from(doc.documentElement.children).map(n=>n.localName)};
+ },xml);
+ expect(parsed).toEqual({errors:0,root:'urlset',namespace:'http://www.sitemaps.org/schemas/sitemap/0.9',urls:1,locs:['https://lirochacleaningservices.com/'],children:['url']});
+ expect(xml).not.toMatch(/\/(?:admin\/|api\/|send-quote\.php)/);
+});
