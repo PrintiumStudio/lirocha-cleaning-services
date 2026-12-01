@@ -48,9 +48,9 @@ try {
     $m=Database::connect('migrator');$r=Database::connect();
     verify($m->query('SELECT current_database()')->fetchColumn()==='core_lab','lab database');
     verify($r->query('SELECT current_user')->fetchColumn()==='core_runtime','runtime identity');
-    verify((int)$m->query('SELECT count(*) FROM core.schema_migrations')->fetchColumn()===7,'seven expected migrations applied');
-    verify($m->query('SELECT id FROM core.schema_migrations ORDER BY id DESC LIMIT 1')->fetchColumn()==='007_profit_intelligence.sql','exact seventh migration');
-    foreach(['pricing_versions','leads','estimates','estimate_rooms','users','home_properties','home_revisions','home_access_events','profit_policies','smart_quotes'] as $table)
+    verify((int)$m->query('SELECT count(*) FROM core.schema_migrations')->fetchColumn()===8,'eight expected migrations applied');
+    verify($m->query('SELECT id FROM core.schema_migrations ORDER BY id DESC LIMIT 1')->fetchColumn()==='008_smart_booking.sql','exact eighth migration');
+    foreach(['pricing_versions','leads','estimates','estimate_rooms','users','home_properties','home_revisions','home_access_events','profit_policies','smart_quotes','booking_capacity','booking_series','booking_slots','booking_cancellations'] as $table)
         verify((int)$m->query('SELECT count(*) FROM core.'.$table)->fetchColumn()===0,'fresh empty '.$table);
     $canonical=file_get_contents(__DIR__.'/../estimator-config.json');
     if($canonical===false)throw new RuntimeException('Missing canonical config');

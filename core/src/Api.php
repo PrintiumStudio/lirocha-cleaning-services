@@ -14,6 +14,8 @@ require_once __DIR__.'/ServiceAreas.php';
 require_once __DIR__.'/HomeDNA.php';
 require_once __DIR__.'/ProfitIntelligence.php';
 require_once __DIR__.'/SmartQuote.php';
+require_once __DIR__.'/BookingPlanner.php';
+require_once __DIR__.'/SmartBooking.php';
 final class Api {
  private Auth $auth;
  public function __construct(private PDO $p){$this->auth=new Auth($p);}
@@ -33,6 +35,7 @@ final class Api {
    if(str_starts_with($path,'/v1/admin/governance/'))return (new AdminGovernance($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);
    if(str_starts_with($path,'/v1/admin/home-dna/'))return (new HomeDNA($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);
    if(str_starts_with($path,'/v1/admin/smart-quote/'))return (new SmartQuote($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);
+   if(str_starts_with($path,'/v1/admin/smart-booking/'))return (new SmartBooking($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);
    if(str_starts_with($path,'/v1/admin/'))return (new AdminOperations($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);
    if($path==='/health')return $method==='GET'?[200,['status'=>'ok']]:[405,['error'=>'Method not allowed']];
    $routes=['/v1/auth/login'=>['POST'],'/v1/auth/logout'=>['POST'],'/v1/me'=>['GET'],'/v1/leads'=>['GET','POST'],'/v1/estimates/calculate'=>['POST']];
