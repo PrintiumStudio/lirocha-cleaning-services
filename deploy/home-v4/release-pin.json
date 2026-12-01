@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "release": "home-v4.0",
+  "commit": "071d7171b2089d1a67d95321c620e7a516922046",
+  "run_id": 46644324352,
+  "packages": {
+    "static": {
+      "artifact_id": 15487406866,
+      "artifact_sha256": "e56a8a8faf158b14c3af906f300ea5e8c0a8cb9152c262d6fa52f2895eb53b32",
+      "archive_sha256": "7719faadbd4bc1a7f12b9b75f8c5927b11bb540a3b1ad0f3ff0b6eacc782b8c0"
+    },
+    "quote": {
+      "artifact_id": 15487521876,
+      "artifact_sha256": "613791bf4b98cd99d5d473b3f46df2f80c78b0b437572f0b4b220e802c88a1fa",
+      "archive_sha256": "0ea21e4e04e640b1bd3f3a5158daf3aba5fb14c76abb55c9dc8c735e8d23faf8"
+    }
+  }
+}

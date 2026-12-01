@@ -11,6 +11,9 @@ jobs:
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     defaults:
       run:
         working-directory: frontend-v3
@@ -109,6 +112,50 @@ jobs:
           path: ${{ runner.temp }}/home-v4-candidate/quote/
           retention-days: 14
           if-no-files-found: error
+      - name: H5 download exact successful H4 artifacts (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,subprocess,zipfile
+          p=json.load(open('../deploy/home-v4/release-pin.json'))
+          base='https://api.github.com/repos/PrintiumStudio/lirocha-cleaning-services/actions/'
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'home-h5-pinned'
+          out.mkdir(mode=0o700)
+          def fetch(url,dest):
+              subprocess.run(['curl','--fail','--silent','--show-error','--location','--max-time','120','--retry','2','--proto','=https','--proto-redir','=https','-H','Authorization: Bearer '+os.environ['GH_TOKEN'],'-H','Accept: application/vnd.github+json','-o',str(dest),url],check=True)
+          meta=out/'run.json'
+          fetch(base+'runs/'+str(p['run_id']),meta)
+          run=json.loads(meta.read_bytes())
+          assert run['head_sha']==p['commit'] and run['status']=='completed' and run['conclusion']=='success'
+          for kind,x in p['packages'].items():
+              archive=out/(kind+'.artifact.zip')
+              fetch(base+'artifacts/'+str(x['artifact_id'])+'/zip',archive)
+              assert hashlib.sha256(archive.read_bytes()).hexdigest()==x['artifact_sha256'], 'Outer artifact SHA256 mismatch'
+              dest=out/kind
+              dest.mkdir(mode=0o700)
+              with zipfile.ZipFile(archive) as z:
+                  names=z.namelist()
+                  assert sorted(names)==sorted(['home-v4.0-'+kind+'.zip','manifest.json','SHA256SUMS'])
+                  for i in z.infolist():
+                      assert 0<i.file_size<=10_065_536 and not i.is_dir()
+                      (dest/i.filename).write_bytes(z.read(i))
+              print('H5 pinned H4 artifact verified',kind,x['artifact_id'])
+          PY
+      - name: H5 controller security, backup and rollback tests (lab only)
+        run: |
+          set -euo pipefail
+          export H5_PINNED_PACKAGES="$RUNNER_TEMP/home-h5-pinned"
+          python3 ../deploy/home-v4/tests/test-controller.py 2>&1 | tee "$RUNNER_TEMP/home-h5-controller-tests.txt"
+      - name: Preserve H5 controller lab report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: home-v4-h5-controller-evidence
+          path: ${{ runner.temp }}/home-h5-controller-tests.txt
+          retention-days: 14
+          if-no-files-found: warn
   infrastructure:
     runs-on: ubuntu-latest
     timeout-minutes: 25
