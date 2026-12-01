@@ -390,3 +390,55 @@ test('customer portal: private identity, isolation, pending registration, revoca
  await page.getByRole('button',{name:'Refresh dashboard'}).click();await expect(page.locator('#login')).toBeVisible();await expect(page.locator('#properties')).toBeEmpty();await expect(page.locator('#requests')).toBeEmpty();
  expect(external).toEqual([]);expect(errors).toEqual([]);
 });
+
+test('professional portal: assigned schedule, offline persistence and replay, PWA shell, private data and revocation',async({page,context,request,baseURL})=>{
+ const origin=baseURL!,root='/api/v1/professional-portal/',admin='/api/v1/admin/professional-portal/';
+ const lr=await request.post('/api/v1/auth/login',{headers:{Origin:origin},data:{email:'owner@example.invalid',password:passwords.owner}});expect(lr.status()).toBe(200);const owner=(await lr.json()).token;
+ const post=async(path:string,data:object,token:string,code=200)=>{const r=await request.post(path,{headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})},data});expect(r.status()).toBe(code);return r.json();};
+ const teams:number[]=[],jobs:number[]=[];
+ const zoned=(time:number)=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'longOffset'}).formatToParts(new Date(time)).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':'+p.second+p.timeZoneName.replace('GMT','');};
+ for(let i=0;i<2;i++){
+  const l=await post('/api/v1/leads',{name:'Professional browser '+i,email:'professional-browser@example.invalid',phone:'5550100',city:'Manchester',service:'Residential Cleaning'},owner,201);
+  await post('/api/v1/admin/leads/'+l.id+'/transition',{expected_status:'new',status:'contacted'},owner);await post('/api/v1/admin/leads/'+l.id+'/convert',{expected_status:'contacted'},owner,201);
+  const e=await post('/api/v1/admin/estimates',{lead_id:l.id,version:1,rooms:[{id:1,type:'bedroom',size:'M',heavy:false,position:0}],service:'residential',frequency:'weekly',city:'Manchester',estimated_price:120},owner,201);
+  await post('/api/v1/admin/estimates/'+e.id+'/transition',{expected_status:'draft',status:'requested'},owner);await post('/api/v1/admin/estimates/'+e.id+'/transition',{expected_status:'requested',status:'accepted'},owner);
+  const j=await post('/api/v1/admin/jobs',{estimate_id:e.id},owner,201);jobs.push(j.id);
+  const t=await post('/api/v1/admin/governance/team',{display_name:'Professional browser '+i,work_role:'Contractor'},owner,201);teams.push(t.id);
+  await post('/api/v1/admin/governance/assignments',{job_id:j.id,team_id:t.id,expected_team_id:null},owner,201);
+  const start=Date.now()+(4+i*2)*3600000;
+  await post('/api/v1/admin/jobs/'+j.id+'/schedule',{expected_status:'pending',starts_at:zoned(start),ends_at:zoned(start+3600000),timezone:'America/New_York'},owner);
+ }
+ const a=await post(admin+'issue',{team_id:teams[0]},owner,201),b=await post(admin+'issue',{team_id:teams[1]},owner,201);
+ const bt=(await post(root+'login',{credential:b.credential},'')).token;
+ expect((await post(root+'schedule',{after_id:0,limit:25},bt)).items.map((x:any)=>x.id)).toEqual([jobs[1]]);
+ await post(root+'me',{},owner,401);await post('/api/v1/customer-portal/me',{},bt,401);
+ expect((await request.post(root+'login',{headers:{Origin:'https://external.invalid'},data:{credential:a.credential}})).status()).toBe(403);
+ const external:string[]=[],errors:string[]=[];page.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(origin+'/'))external.push(r.url());});page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('/professional-portal');await page.getByLabel('Professional access credential').fill(a.credential);await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await expect(page.locator('#status')).toHaveText('Schedule updated.');
+ await expect(page.getByRole('button',{name:'Open service #'+jobs[0],exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Open service #'+jobs[1],exact:true})).toHaveCount(0);
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true);
+ const cache=await page.evaluate(async()=>{const c=await caches.open('lirocha-professional-shell-v1');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+ expect(cache).toEqual(['/professional-offline.js','/professional-portal','/professional-portal.js','/professional.webmanifest','/style.css']);
+ const mf=await request.get('/professional.webmanifest');expect(mf.status()).toBe(200);expect((await mf.json()).scope).toBe('/professional-portal');expect((await request.get('/professional-icon.svg')).status()).toBe(200);
+ await page.getByRole('button',{name:'Open service #'+jobs[0],exact:true}).click();
+ await expect(page.getByRole('button',{name:'Check my location'})).toBeDisabled();
+ const date=new Date(Date.now()+2*86400000).toISOString().slice(0,10);
+ await context.setOffline(true);await expect(page.locator('#connection')).toContainText('Offline');
+ await page.getByLabel('From date').fill(date);await page.getByLabel('Through date').fill(date);await page.getByRole('button',{name:'Record availability'}).click();
+ await expect(page.locator('#queue')).toHaveText('1 pending event');await expect(page.locator('#status')).toContainText('synchronization pending');
+ const rows=await page.evaluate(async()=>{const db=await new Promise<IDBDatabase>((resolve,reject)=>{const r=indexedDB.open('lirocha-professional-queue-v1',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});try{return await new Promise<any[]>((resolve,reject)=>{const q=db.transaction('events').objectStore('events').getAll();q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});}finally{db.close();}});
+ expect(rows).toHaveLength(1);expect(Object.keys(rows[0].event).sort()).toEqual(['assignment_version','available_from','available_until','code','job_id','kind','observed_at','request_key']);expect(JSON.stringify(rows)).not.toContain(a.credential);
+ expect((await post(admin+'events',{team_id:teams[0],after_id:0,limit:25},owner)).items).toEqual([]);
+ // Offline reload serves only the static shell; never restores credentials or private dashboard.
+ await page.reload();await expect(page.getByLabel('Professional access credential')).toBeVisible();await expect(page.locator('#workspace')).toBeHidden();await expect(page.locator('#jobs')).toBeEmpty();
+ await context.setOffline(false);await page.getByLabel('Professional access credential').fill(a.credential);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#queue')).toHaveText('1 pending event');
+ await page.getByRole('button',{name:'Sync pending events'}).click();await expect(page.locator('#queue')).toHaveText('0 pending events');await expect(page.locator('#status')).toContainText('synchronized');
+ const events=(await post(admin+'events',{team_id:teams[0],after_id:0,limit:25},owner)).items;expect(events).toHaveLength(1);expect(events[0].kind).toBe('availability');
+ await page.getByRole('button',{name:'Sync pending events'}).click();await expect(page.locator('#status')).toContainText('synchronized');expect((await post(admin+'events',{team_id:teams[0],after_id:0,limit:25},owner)).items).toHaveLength(1);
+ expect((await post(admin+'events',{team_id:teams[1],after_id:0,limit:25},owner)).items).toEqual([]);
+ for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length,document.cookie])).toEqual([0,0,'']);
+ await post(admin+'revoke',{account_id:a.account_id},owner);await page.getByRole('button',{name:'Refresh schedule'}).click();await expect(page.locator('#login')).toBeVisible();await expect(page.locator('#jobs')).toBeEmpty();
+ expect(external).toEqual([]);expect(errors).toEqual([]);
+});

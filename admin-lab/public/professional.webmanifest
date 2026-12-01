@@ -1,0 +1,19 @@
+{
+  "id": "/professional-portal",
+  "name": "Li Rocha Professional Portal",
+  "short_name": "Li Rocha Pro",
+  "start_url": "/professional-portal",
+  "scope": "/professional-portal",
+  "display": "standalone",
+  "background_color": "#f3f6fb",
+  "theme_color": "#081d70",
+  "lang": "en-US",
+  "icons": [
+    {
+      "src": "/professional-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

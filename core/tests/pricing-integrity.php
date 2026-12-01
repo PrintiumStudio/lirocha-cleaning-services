@@ -48,9 +48,9 @@ try {
     $m=Database::connect('migrator');$r=Database::connect();
     verify($m->query('SELECT current_database()')->fetchColumn()==='core_lab','lab database');
     verify($r->query('SELECT current_user')->fetchColumn()==='core_runtime','runtime identity');
-    verify((int)$m->query('SELECT count(*) FROM core.schema_migrations')->fetchColumn()===9,'nine expected migrations applied');
-    verify($m->query('SELECT id FROM core.schema_migrations ORDER BY id DESC LIMIT 1')->fetchColumn()==='009_customer_portal.sql','exact ninth migration');
-    foreach(['pricing_versions','leads','estimates','estimate_rooms','users','home_properties','home_revisions','home_access_events','profit_policies','smart_quotes','booking_capacity','booking_series','booking_slots','booking_cancellations','portal_accounts','portal_revocations','portal_sessions','portal_publications','portal_requests'] as $table)
+    verify((int)$m->query('SELECT count(*) FROM core.schema_migrations')->fetchColumn()===10,'ten expected migrations applied');
+    verify($m->query('SELECT id FROM core.schema_migrations ORDER BY id DESC LIMIT 1')->fetchColumn()==='010_professional_portal.sql','exact tenth migration');
+    foreach(['pricing_versions','leads','estimates','estimate_rooms','users','home_properties','home_revisions','home_access_events','profit_policies','smart_quotes','booking_capacity','booking_series','booking_slots','booking_cancellations','portal_accounts','portal_revocations','portal_sessions','portal_publications','portal_requests','professional_accounts','professional_revocations','professional_sessions','professional_instructions','professional_events'] as $table)
         verify((int)$m->query('SELECT count(*) FROM core.'.$table)->fetchColumn()===0,'fresh empty '.$table);
     $canonical=file_get_contents(__DIR__.'/../estimator-config.json');
     if($canonical===false)throw new RuntimeException('Missing canonical config');
