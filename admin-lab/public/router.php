@@ -39,6 +39,7 @@ if(isset($files[$path])){
 }
 $routes=['/v1/auth/login'=>['POST'],'/v1/auth/logout'=>['POST'],'/v1/me'=>['GET'],'/v1/leads'=>['GET','POST'],'/v1/estimates/calculate'=>['POST']];
 $target=str_starts_with($path,'/api/')?substr($path,4):'';
+// OSRM itself is never proxied. Only the existing authenticated logistics API can request estimates.
 $allowed=$routes[$target]??(preg_match('~^/v1/(?:leads|pricing/versions)/[1-9][0-9]{0,17}$~D',$target)?['GET']:null);
 if(preg_match('~^/v1/admin/(overview|clients|estimates|jobs|schedules|audit)$~D',$target,$m))$allowed=in_array($m[1],['estimates','jobs'],true)?['GET','POST']:['GET'];
 if(preg_match('~^/v1/admin/(clients|estimates|jobs)/[1-9][0-9]{0,17}$~D',$target))$allowed=['GET'];

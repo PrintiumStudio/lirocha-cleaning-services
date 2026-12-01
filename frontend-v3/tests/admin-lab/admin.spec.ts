@@ -295,3 +295,48 @@ test('live tracking: real gateway, assigned contractor, consent, arrival and rev
  expect((await request.get('/tracking.css')).status()).toBe(200);
  expect((await request.get('/service-areas')).status()).toBe(200);
 });
+
+
+test('local road routing: actual OSRM, coverage, protected server matrix and private preview',async({page,request,baseURL})=>{
+ const origin=baseURL!,root='/api/v1/admin/logistics/',areas='/api/v1/admin/service-areas/';
+ const auth=async(role:keyof typeof passwords)=>{const r=await request.post('/api/v1/auth/login',{headers:{Origin:origin},data:{email:role+'@example.invalid',password:passwords[role]}});expect(r.status()).toBe(200);return {Origin:origin,Authorization:'Bearer '+(await r.json()).token};};
+ const owner=await auth('owner'),viewer=await auth('viewer');
+ const post=async(path:string,data:object,code=200,headers=owner)=>{const r=await request.post(path,{headers,data});expect(r.status()).toBe(code);return r.json();};
+ const old=(await post(areas+'get',{})).policy;
+ expect(old).not.toBeNull();
+ const policy={base_state:'NH',base_key:old.base_key,base_lat:42.9956,base_lon:-71.4548,states:['NH','MA'],included:[],excluded:[],mode:'road',max_miles:40,max_minutes:60,expected_revision:old.revision};
+ await post(areas+'save',policy);
+ const lead=await post('/api/v1/leads',{name:'Synthetic routing client',email:'osrm-browser@example.invalid',phone:'5550100',city:'Nashua',service:'Residential Cleaning'},201);
+ await post('/api/v1/admin/leads/'+lead.id+'/transition',{expected_status:'new',status:'contacted'});
+ await post('/api/v1/admin/leads/'+lead.id+'/convert',{expected_status:'contacted'},201);
+ const estimate=await post('/api/v1/admin/estimates',{lead_id:lead.id,version:1,rooms:[{id:1,type:'bedroom',size:'M',heavy:false,position:0}],service:'residential',frequency:'weekly',city:'Nashua',estimated_price:120},201);
+ await post('/api/v1/admin/estimates/'+estimate.id+'/transition',{expected_status:'draft',status:'requested'});
+ await post('/api/v1/admin/estimates/'+estimate.id+'/transition',{expected_status:'requested',status:'accepted'});
+ const j=await post('/api/v1/admin/jobs',{estimate_id:estimate.id},201);
+ const payload={job_id:j.id,start_date:'2092-01-10',days:3};
+ const c=await post(root+'context',payload);expect(c.road_routing_available).toBe(true);
+ const planning={state:'NH',work_start:480,work_end:1020,lunch_start:720,lunch_end:750,buffer_minutes:10,cost_cents_per_mile:70,locality_key:null,road_points:[{job_id:j.id,lat:42.7654,lon:-71.4676}]};
+ const input={...payload,context_revision:c.context_revision,planning};
+ const result=await post(root+'recommend',input);
+ expect(result.mode).toBe('local_osrm_estimate');expect(result.traffic_live).toBe(false);expect(result.booking_authorized).toBe(false);expect(result.schedule_modified).toBe(false);
+ expect(result.legs).toHaveLength(2);expect(result.service_area).toBe('within_supplied_inputs_only');expect(result.recommendations).toHaveLength(3);
+ for(const l of result.legs){expect(l.minutes).toBeGreaterThan(0);expect(l.tenths_mile).toBeGreaterThan(100);expect(l.tenths_mile).toBeLessThan(400);}
+ await post(root+'recommend',{...input,planning:{...planning,legs:[]}},400);
+ await post(root+'recommend',{...input,planning:{...planning,road_points:[]}},400);
+ await post(root+'recommend',{...input,planning:{...planning,road_points:[{job_id:j.id,lat:42.4,lon:-70.0}]}},503);
+ await post(root+'recommend',{...input,context_revision:'stale'},409);
+ await post(root+'recommend',input,403,viewer);
+ expect((await request.get('/table/v1/driving/-71,43;-70,43')).status()).toBe(404);
+ await login(page,'owner');await page.getByRole('button',{name:'Smart logistics'}).click();
+ await page.locator('#log-job').fill(String(j.id));await page.locator('#log-date').fill(payload.start_date);await page.locator('#log-days').fill('3');
+ await page.getByRole('button',{name:'Load schedule context'}).click();await expect(page.locator('#status')).toHaveText('Schedule context loaded.');
+ await page.locator('#log-state').selectOption('NH');await page.locator('#log-cost').fill('70');
+ await page.locator('#log-travel-source').selectOption('road');await expect(page.locator('#log-legs')).toBeHidden();
+ await page.locator('#log-road-'+j.id+'-lat').fill('42.7654');await page.locator('#log-road-'+j.id+'-lon').fill('-71.4676');
+ await page.getByRole('button',{name:'Recommend routes'}).click();await expect(page.locator('#status')).toHaveText('Route preview complete. No schedule changed.');
+ await expect(page.locator('#log-result')).toContainText('OpenStreetMap / OSRM car-profile estimate; no live traffic');await expect(page.locator('#log-result .log-option')).toHaveCount(3);
+ for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ const job=await request.get('/api/v1/admin/jobs/'+j.id,{headers:owner});expect(job.status()).toBe(200);expect((await job.json()).status).toBe('pending');
+ await page.getByRole('button',{name:'Sign out'}).click();await expect(page.locator('#log-road-points')).toBeEmpty();await expect(page.locator('#log-result')).toBeEmpty();
+ expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length,document.cookie])).toEqual([0,0,'']);
+});

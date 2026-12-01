@@ -231,19 +231,22 @@ $('gov-action').addEventListener('submit',e=>{e.preventDefault();void action(asy
 let logisticsContext=null;
 function resetLogistics(){
  logisticsContext=null;$('logistics-context').reset();$('logistics-plan').reset();$('logistics-plan').hidden=true;
- for(const id of ['log-context','log-legs','log-result'])$(id).replaceChildren();
+ for(const id of ['log-context','log-legs','log-road-points','log-result'])$(id).replaceChildren();
  document.querySelector('[data-view=logistics]').hidden=true;
 }
 function clock(minute){return String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');}
 function minutes(id){const [h,m]=$(id).value.split(':').map(Number);return h*60+m;}
 function logNumber(id){if($(id).value==='')throw Error('Enter required planning number.');return Number($(id).value);}
-function clearLogPlan(){logisticsContext=null;$('logistics-plan').hidden=true;for(const id of ['log-context','log-legs','log-result'])$(id).replaceChildren();}
+function clearLogPlan(){logisticsContext=null;$('logistics-plan').hidden=true;for(const id of ['log-context','log-legs','log-road-points','log-result'])$(id).replaceChildren();}
 $('logistics-context').addEventListener('input',clearLogPlan);
 $('logistics-context').addEventListener('submit',e=>{e.preventDefault();void action(async()=>{
  if(!writable())throw Error('Access denied.');clearLogPlan();
  const payload={job_id:safeId($('log-job').value),start_date:$('log-date').value,days:logNumber('log-days')};
  const c=await api('/v1/admin/logistics/context',payload);logisticsContext={payload,data:c};
  const coverage=c.coverage_policy;$('log-coverage').hidden=!coverage;
+ for(const id of ['log-lat','log-lon'])$(id).disabled=false;
+ $('log-travel-source').value='manual';$('log-travel-source').querySelector('[value=road]').disabled=!c.road_routing_available;
+ $('log-road-fields').hidden=true;$('log-legs').hidden=false;
  for(const id of ['log-locality','log-lat','log-lon'])$(id).value='';
  $('log-state').replaceChildren(new Option('Select state',''),...(coverage?coverage.states:['NH','MA']).map(s=>new Option(s,s)));
  $('log-context').append(text('p','Pending job '+c.candidate.job_id+' · '+c.candidate.city+' · '+c.candidate.frequency+' · '+c.candidate.duration_minutes+' labor minutes · $'+(c.candidate.price_cents/100).toFixed(2)));
@@ -260,19 +263,38 @@ $('logistics-context').addEventListener('submit',e=>{e.preventDefault();void act
    input.type='number';input.min='0';input.max=String(max);input.step=String(step);input.id='log-leg-'+i+'-'+key;wrap.append(input);el.append(wrap);
   }$('log-legs').append(el);
  }
+ const ids=[...new Set(c.required_legs.flatMap(leg=>[leg.from,leg.to]).filter(id=>id!=='HQ'))];
+ for(const id of ids){
+  const el=document.createElement('fieldset');el.append(text('legend','Job '+id+' — operator-confirmed coordinates'));
+  for(const [key,label,min,max] of [['lat','Latitude',41.1,45.4],['lon','Longitude',-73.6,-69.8]]){
+   const wrap=text('label',label),input=document.createElement('input');input.type='number';input.min=String(min);input.max=String(max);input.step='any';input.id='log-road-'+id+'-'+key;input.disabled=true;wrap.append(input);el.append(wrap);
+  }$('log-road-points').append(el);
+ }
  $('logistics-plan').hidden=false;status('Schedule context loaded.');
 });});
+$('log-travel-source').addEventListener('change',()=>{
+ const road=$('log-travel-source').value==='road';$('log-road-fields').hidden=!road;$('log-legs').hidden=road;
+ for(const input of $('log-road-points').querySelectorAll('input')){input.disabled=!road;input.required=road;}
+ for(const input of $('log-legs').querySelectorAll('input'))input.disabled=road;
+ for(const id of ['log-lat','log-lon'])$(id).disabled=road;
+ $('log-result').replaceChildren();
+});
 $('logistics-plan').addEventListener('input',()=>$('log-result').replaceChildren());
 $('logistics-plan').addEventListener('submit',e=>{e.preventDefault();void action(async()=>{
  if(!writable()||!logisticsContext)throw Error('Refresh schedule context.');
- $('log-result').replaceChildren();const {payload,data:c}=logisticsContext;const legs=[];
+ $('log-result').replaceChildren();const {payload,data:c}=logisticsContext;const legs=[];const road=$('log-travel-source').value==='road';
+ if(!road){
  for(const [i,leg] of c.required_legs.entries()){
   const m=$('log-leg-'+i+'-minutes').value,d=$('log-leg-'+i+'-miles').value;
   if(m===''&&d==='')continue;if(m===''||d==='')throw Error('Enter both minutes and miles, or leave both blank.');
   legs.push({...leg,minutes:Number(m),tenths_mile:Math.round(Number(d)*10)});
  }
- const r=await api('/v1/admin/logistics/recommend',{...payload,context_revision:c.context_revision,planning:{...(c.coverage_policy?{locality_key:$('log-locality').value||null,destination_lat:$('log-lat').value===''?null:Number($('log-lat').value),destination_lon:$('log-lon').value===''?null:Number($('log-lon').value)}:{}),state:$('log-state').value,work_start:minutes('log-start'),work_end:minutes('log-end'),lunch_start:minutes('log-ls'),lunch_end:minutes('log-le'),buffer_minutes:logNumber('log-buffer'),cost_cents_per_mile:logNumber('log-cost'),legs}});
- $('log-result').append(text('h3','Recommendations — not booked'),text('p','Service area: '+r.service_area.replaceAll('_',' ')+'. Manual inputs only; verify route and schedule before booking.'));
+ }
+ const source=road?{road_points:[...new Set(c.required_legs.flatMap(leg=>[leg.from,leg.to]).filter(id=>id!=='HQ'))].map(job_id=>({job_id,lat:logNumber('log-road-'+job_id+'-lat'),lon:logNumber('log-road-'+job_id+'-lon')}))}:{legs};
+ const evidence=c.coverage_policy?{locality_key:$('log-locality').value||null,...(road?{}:{destination_lat:$('log-lat').value===''?null:Number($('log-lat').value),destination_lon:$('log-lon').value===''?null:Number($('log-lon').value)})}:{};
+ const r=await api('/v1/admin/logistics/recommend',{...payload,context_revision:c.context_revision,planning:{...evidence,state:$('log-state').value,work_start:minutes('log-start'),work_end:minutes('log-end'),lunch_start:minutes('log-ls'),lunch_end:minutes('log-le'),buffer_minutes:logNumber('log-buffer'),cost_cents_per_mile:logNumber('log-cost'),...source}});
+ $('log-result').append(text('h3','Recommendations — not booked'),text('p','Service area: '+r.service_area.replaceAll('_',' ')+(r.mode==='local_osrm_estimate'?'. OpenStreetMap / OSRM car-profile estimate; no live traffic. Verify points, route and schedule before booking.':'. Manual inputs only; verify route and schedule before booking.')));
+ if(r.mode==='local_osrm_estimate')for(const leg of r.legs)$('log-result').append(text('p',leg.from+' → '+leg.to+': '+leg.minutes+' min · '+(leg.tenths_mile/10).toFixed(1)+' mi'));
  for(const opt of r.recommendations){
   const article=document.createElement('article');article.className='log-option';
   article.append(text('h4',opt.date+' · '+clock(opt.start_minute)+'–'+clock(opt.end_minute)),text('p','HQ → '+opt.job_order.map(id=>'Job '+id).join(' → ')+' → HQ'),text('p','Extra travel: '+opt.extra_travel_minutes+' min · '+(opt.extra_tenths_mile/10).toFixed(1)+' mi · Estimated incremental driving cost: $'+(opt.extra_drive_cost_cents/100).toFixed(2)),text('p','Quote: $'+(opt.candidate_price_cents/100).toFixed(2)+' · '+opt.existing_visits+' existing visits. Not net profit.'));

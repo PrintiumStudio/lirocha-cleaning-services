@@ -6,16 +6,20 @@ umask 077
 export LAB_SECRET_DIR="$(mktemp -d)"
 export LR_MAP_DIR="$(mktemp -d)"
 export LR_LOCAL_MAP=0
+export LR_ROUTING_DIR="$(mktemp -d)"
+export LR_ROAD_ROUTING=1
+export LR_OSRM_IMAGE="ghcr.io/project-osrm/osrm-backend@sha256:5116c66d814485be70bc7b239be890e4d36f62b1025a2f1c8139c20fa2697309"
 project="lirocha-admin-lab-$(openssl rand -hex 6)"
 export CORE_IMAGE="lirocha-admin-lab:$(openssl rand -hex 6)"
 dc(){ docker compose -p "$project" -f compose.yaml -f ../admin-lab/compose.yaml "$@"; }
-cleanup(){ dc down -v --remove-orphans >/dev/null 2>&1 || true; docker image rm "$CORE_IMAGE" >/dev/null 2>&1 || true; rm -rf "$LAB_SECRET_DIR" "$LR_MAP_DIR"; }
+cleanup(){ dc down -v --remove-orphans >/dev/null 2>&1 || true; docker image rm "$CORE_IMAGE" >/dev/null 2>&1 || true; rm -rf "$LAB_SECRET_DIR" "$LR_MAP_DIR" "$LR_ROUTING_DIR"; }
 trap cleanup EXIT
 # Download only the public regional archives; no GPS, account or address inputs.
 python3 "$root/admin-lab/bin/build-road-tiles.py" "$LR_MAP_DIR"
 chmod -R a+rX "$LR_MAP_DIR"
 # The bind root must be traversable by the isolated PHP container.
 chmod a+rx "$LR_MAP_DIR"
+bash "$root/admin-lab/bin/build-routing.sh" "$LR_ROUTING_DIR"
 for name in admin migrator runtime backup; do openssl rand -hex 32 > "$LAB_SECRET_DIR/$name"; chmod 0444 "$LAB_SECRET_DIR/$name"; done
 docker pull postgres:18
 docker pull php:8.5-cli-trixie
@@ -28,7 +32,20 @@ dc config --quiet
 dc build migrate
 dc up -d --wait db
 dc run --rm -T migrate
-dc up -d api admin
+dc up -d api admin routing routing-fixture
+# Real engine, fixture directionality, failure cases and no mock fallback.
+dc run --rm -T test php tests/routing.php
+# Engine loss must fail closed, then restore only the disposable service.
+dc stop routing
+dc run --rm -T test php tests/routing.php --unavailable
+dc up -d routing
+dc run --rm -T test php tests/routing.php --ready
+dc stop routing-fixture
+for service in routing routing-fixture; do
+ test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$(dc ps -aq "$service")")" = 0
+ test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.RW}}{{end}}{{end}}' "$(dc ps -aq "$service")")" = false
+done
+ test "$(docker network inspect --format '{{.Internal}}' "${project}_routing_private")" = true
 for role in owner staff viewer; do
   pw="$(openssl rand -hex 24)"
   printf '%s\n' "$pw" | dc run --rm -T test php bin/bootstrap-user.php "$role@example.invalid" "$role" >/dev/null
@@ -70,6 +87,7 @@ test "$(curl -s -o /dev/null -w '%{http_code}' "$LR_ADMIN_URL/tracking-map/14/1/
 test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/maps"}}{{.RW}}{{end}}{{end}}' "$(dc ps -q admin)")" = false
 echo 'Smart Maps disabled/enabled real tile and read-only mount: PASS'
 dc exec -T admin php -l /admin/router.php
+dc exec -T api php -l /app/src/RoadRouting.php
 cd "$root/frontend-v3"
 node --check ../admin-lab/public/app.js
 node --check ../admin-lab/public/service-areas.js

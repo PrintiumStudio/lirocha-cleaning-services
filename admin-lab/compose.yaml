@@ -1,4 +1,36 @@
 services:
+  api:
+    environment:
+      LR_ROAD_ROUTING: ${LR_ROAD_ROUTING:-0}
+    networks: [core_private, routing_private]
+  test:
+    environment:
+      LR_ROAD_ROUTING: ${LR_ROAD_ROUTING:-0}
+    networks: [core_private, routing_private]
+  routing:
+    image: ${LR_OSRM_IMAGE:?set reviewed routing image}
+    user: '10001:10001'
+    networks: [routing_private]
+    volumes:
+      - ${LR_ROUTING_DIR:?set disposable routing directory}:/data:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    entrypoint: ['sh','-c']
+    command: ['exec osrm-routed --algorithm mld --threads 2 --max-table-size 42 /data/region.osrm >/dev/null 2>&1']
+  routing-fixture:
+    image: ${LR_OSRM_IMAGE:?set reviewed routing image}
+    user: '10001:10001'
+    networks: [routing_private]
+    volumes:
+      - ${LR_ROUTING_DIR:?set disposable routing directory}:/data:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    entrypoint: ['sh','-c']
+    command: ['exec osrm-routed --algorithm mld --threads 1 /data/fixture.osrm >/dev/null 2>&1']
   admin:
     image: ${CORE_IMAGE:?set isolated image name}
     environment:
@@ -18,3 +50,5 @@ services:
     command: ["sh","-c","exec php -d display_errors=0 -d log_errors=0 -S 0.0.0.0:8080 -t /admin /admin/router.php 2>/dev/null"]
 networks:
   admin_edge: {}
+  routing_private:
+    internal: true

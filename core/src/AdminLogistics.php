@@ -6,6 +6,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
 require_once __DIR__.'/RoutePlanner.php';
+require_once __DIR__.'/RoadRouting.php';
 
 final class AdminLogistics {
  public function __construct(private PDO $p){}
@@ -51,17 +52,36 @@ final class AdminLogistics {
    $context=$this->context($id,$first,$length);if($context===null)return [409,['error'=>'Pending job unavailable']];
    $policy=(new ServiceAreas($this->p))->policy($context['candidate']['team_id']);
    if($policy!==null){$context['coverage_policy']=$policy;$context['hq']='Configured company base (operator supplied)';}
+   if(RoadRouting::enabled()&&$policy!==null)$context['road_routing_available']=true;
    $revision=hash('sha256',json_encode($context,JSON_THROW_ON_ERROR));
    if(!$recommend)return [200,$context+['context_revision'=>$revision]];
    if(!is_string($a['context_revision'])||!hash_equals($revision,$a['context_revision']))return [409,['error'=>'Schedule changed; refresh context']];
    if(!is_array($a['planning']))throw new InvalidArgumentException('Invalid planning');
    $plan=$a['planning'];
+   $road=array_key_exists('road_points',$plan);
+   if($road){
+    if(!RoadRouting::enabled())return [503,['error'=>'Local routing unavailable']];
+    if($policy===null)return [409,['error'=>'Configure company base first']];
+    if(!is_array($plan['road_points'])||array_key_exists('legs',$plan))throw new InvalidArgumentException('Use one travel source');
+    if(!in_array($plan['state']??null,['NH','MA'],true))throw new InvalidArgumentException('Outside routing region');
+    if(array_key_exists('destination_lat',$plan)||array_key_exists('destination_lon',$plan))throw new InvalidArgumentException('Use candidate point only');
+    $points=$plan['road_points'];unset($plan['road_points']);
+    $candidate=null;
+    foreach($points as $point)if(is_array($point)&&($point['job_id']??null)===$id)$candidate=$point;
+    if($candidate===null)throw new InvalidArgumentException('Missing candidate point');
+    $dest=RoadRouting::point(['lat'=>$candidate['lat']??null,'lon'=>$candidate['lon']??null]);
+    $plan['destination_lat']=$dest['lat'];$plan['destination_lon']=$dest['lon'];
+    try{$plan['legs']=RoadRouting::matrix($context['required_legs'],$points,['lat'=>$policy['base_lat'],'lon'=>$policy['base_lon']]);}
+    catch(\RuntimeException){return [503,['error'=>'Local road route unavailable; verify points or choose manual review']];}
+   }
    if($policy!==null&&isset($plan['locality_key'])){
     $key=$plan['locality_key'];if(!is_string($key)||strlen($key)>80)throw new InvalidArgumentException();
     $q=$this->p->prepare('SELECT state FROM core.us_localities WHERE key=?');$q->execute([$key]);
     if($q->fetchColumn()!==($plan['state']??null))throw new InvalidArgumentException();
    }
-   return [200,RoutePlanner::recommend($context,$plan)+['context_revision'=>$revision,'timezone'=>RoutePlanner::ZONE]];
+   $result=RoutePlanner::recommend($context,$plan);
+   if($road){$result['mode']='local_osrm_estimate';$result['travel_source']='OpenStreetMap / OSRM car profile';$result['traffic_live']=false;$result['booking_authorized']=false;$result['legs']=$plan['legs'];}
+   return [200,$result+['context_revision'=>$revision,'timezone'=>RoutePlanner::ZONE]];
   });
  }
 }

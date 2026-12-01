@@ -15,6 +15,12 @@ final class RoutePlanner {
  public static function integer(mixed $v,int $min,int $max):int{
   if(!is_int($v)||$v<$min||$v>$max)throw new InvalidArgumentException('Invalid number');return $v;
  }
+ // Round up to avoid understating travel for coverage and schedule gates.
+ public static function roadUnits(mixed $seconds,mixed $meters):array{
+  foreach([$seconds,$meters] as $v)if((!is_int($v)&&!is_float($v))||!is_finite((float)$v)||$v<0)throw new \RuntimeException('Invalid road metric');
+  if($seconds>21600||$meters>482803.2)throw new \RuntimeException('Route exceeds planning limits');
+  return ['minutes'=>(int)ceil($seconds/60),'tenths_mile'=>(int)ceil($meters/160.9344)];
+ }
  public static function day(mixed $v):DateTimeImmutable{
   if(!is_string($v)||!preg_match('/^20[2-9][0-9]-[0-9]{2}-[0-9]{2}$/D',$v))throw new InvalidArgumentException('Invalid date');
   $d=DateTimeImmutable::createFromFormat('!Y-m-d',$v,new DateTimeZone(self::ZONE));
