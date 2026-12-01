@@ -92,11 +92,15 @@ def fetch_range(url, start, end, dest, deadline, testing=False):
     return total,size
 
 def probe(url, folder, deadline, testing=False):
-    for attempt in range(5):
-        total, size = fetch_range(url,0,0,folder/"probe.part",deadline,testing)
+    for attempt in range(8):
+        try:
+            total, size = fetch_range(url,0,0,folder/"probe.part",deadline,testing)
+        except subprocess.TimeoutExpired:
+            total,size=None,0
         if total is not None and size==1:
             return total
-        time.sleep(min(attempt+1,4))
+        if attempt<7:
+            backoff(attempt,deadline,testing)
     raise RuntimeError("unable to obtain authoritative byte range size")
 
 def segment(url, folder, start, end, total, deadline, testing=False):
@@ -107,7 +111,7 @@ def segment(url, folder, start, end, total, deadline, testing=False):
     attempts = 0
     while received < end-start+1:
         attempts += 1
-        if attempts>24 or failures>=5 or time.monotonic()>=deadline:
+        if attempts>24 or failures>=8 or time.monotonic()>=deadline:
             raise TimeoutError(f"segment incomplete at {start+received}")
         try:
             actual, size = fetch_range(url,start+received,end,temp,deadline,testing)
@@ -125,7 +129,7 @@ def segment(url, folder, start, end, total, deadline, testing=False):
                 print(f"Resuming verified segment at byte {start+received}",flush=True)
         else:
             failures += 1
-            time.sleep(min(failures,4))
+            backoff(failures-1,deadline,testing)
         temp.unlink(missing_ok=True)
     if part.stat().st_size!=end-start+1:
         raise BadRange("segment file size mismatch")
@@ -155,18 +159,41 @@ def assemble(url, output, folder, expected, deadline, chunk=CHUNK, testing=False
     assembled.replace(output)
     return len(ranges)
 
-def checksum(url, deadline):
+def backoff(attempt, deadline, testing=False):
     remain=deadline-time.monotonic()
-    if remain<1:
-        raise TimeoutError("checksum deadline reached")
-    raw=subprocess.check_output(["curl","--fail","--silent","--show-error","--location",
-         "--max-redirs","3","--proto","=https","--proto-redir","=https","--connect-timeout","15",
-         "--max-time",str(min(30,max(1,int(remain)))),"--max-filesize","4096",url+".md5"],
-         timeout=min(35,max(2,remain+2)),text=True)
-    values=raw.split()
-    if not values or not re.fullmatch(r"[a-fA-F0-9]{32}",values[0]):
-        raise ValueError("publisher checksum missing")
-    return values[0].lower()
+    if remain<=1:
+        raise TimeoutError("cartographic transfer deadline reached")
+    delay=0.05 if testing else min(60, 2**min(attempt+2,6))
+    time.sleep(min(delay,remain-1))
+
+def checksum(url, deadline, testing=False):
+    # A transient TCP/DNS/TLS/HTTP failure must not abort the complete build
+    # on the first request. Retry only transport failures, never invalid MD5.
+    proto="=http" if testing else "=https"
+    for attempt in range(8):
+        remain=deadline-time.monotonic()
+        if remain<1:
+            raise TimeoutError("checksum deadline reached")
+        args=["curl","--fail","--silent","--show-error","--location",
+              "--max-redirs","3","--proto",proto,"--proto-redir",proto,"--connect-timeout","20",
+              "--max-time",str(min(45,max(1,int(remain)))),"--max-filesize","4096",url+".md5"]
+        if testing:
+            args[1:1]=["--noproxy","*"]
+        try:
+            raw=subprocess.check_output(args,timeout=min(50,max(2,remain+2)),text=True)
+        except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as exc:
+            if isinstance(exc,subprocess.CalledProcessError) and exc.returncode not in (5,6,7,18,22,28,35,52,55,56):
+                raise
+            if attempt==7:
+                raise RuntimeError("publisher checksum unavailable after bounded retries") from exc
+            print(f"Publisher checksum transport retry {attempt+1}/7",flush=True)
+            backoff(attempt,deadline,testing)
+            continue
+        values=raw.split()
+        if not values or not re.fullmatch(r"[a-fA-F0-9]{32}",values[0]):
+            raise ValueError("publisher checksum missing or invalid")
+        return values[0].lower()
+    raise RuntimeError("publisher checksum unavailable")
 
 def download_state(state):
     url=BASE+state+"-latest.osm.pbf"
@@ -186,11 +213,31 @@ def self_test():
     payload=bytes(range(256))*512
     interrupted=set()
     resumed=set()
+    checksum_attempts=[]
     lock=threading.Lock()
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self,*args):
             pass
         def do_GET(self):
+            if self.path=="/checksum.md5":
+                with lock:
+                    checksum_attempts.append(1)
+                    count=len(checksum_attempts)
+                if count<=2:
+                    self.send_error(503);return
+                value=(hashlib.md5(payload,usedforsecurity=False).hexdigest()+"  fixture.pbf\n").encode()
+                self.send_response(200)
+                self.send_header("Content-Length",str(len(value)))
+                self.end_headers()
+                self.wfile.write(value)
+                return
+            if self.path=="/invalid.md5":
+                value=b"not-a-checksum"
+                self.send_response(200)
+                self.send_header("Content-Length",str(len(value)))
+                self.end_headers()
+                self.wfile.write(value)
+                return
             match=re.fullmatch(r"bytes=(\d+)-(\d+)",self.headers.get("Range",""))
             if not match:
                 self.send_error(400);return
@@ -218,6 +265,15 @@ def self_test():
     worker.start()
     try:
         url=f"http://127.0.0.1:{server.server_port}"
+        assert checksum(url+"/checksum",time.monotonic()+20,True)==hashlib.md5(payload,usedforsecurity=False).hexdigest()
+        assert len(checksum_attempts)==3
+        print("Publisher checksum transient HTTP failure/recovery: PASS",flush=True)
+        try:
+            checksum(url+"/invalid",time.monotonic()+10,True)
+        except ValueError:
+            print("Publisher checksum invalid response rejection: PASS",flush=True)
+        else:
+            raise AssertionError("invalid publisher checksum accepted")
         with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
             root=pathlib.Path(tmp)
             output=root/"fixture.pbf"
