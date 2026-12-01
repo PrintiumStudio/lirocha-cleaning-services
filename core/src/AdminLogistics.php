@@ -49,11 +49,19 @@ final class AdminLogistics {
   return Database::transaction($this->p,function()use($id,$first,$length,$recommend,$a){
    $this->p->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
    $context=$this->context($id,$first,$length);if($context===null)return [409,['error'=>'Pending job unavailable']];
+   $policy=(new ServiceAreas($this->p))->policy($context['candidate']['team_id']);
+   if($policy!==null){$context['coverage_policy']=$policy;$context['hq']='Configured company base (operator supplied)';}
    $revision=hash('sha256',json_encode($context,JSON_THROW_ON_ERROR));
    if(!$recommend)return [200,$context+['context_revision'=>$revision]];
    if(!is_string($a['context_revision'])||!hash_equals($revision,$a['context_revision']))return [409,['error'=>'Schedule changed; refresh context']];
    if(!is_array($a['planning']))throw new InvalidArgumentException('Invalid planning');
-   return [200,RoutePlanner::recommend($context,$a['planning'])+['context_revision'=>$revision,'timezone'=>RoutePlanner::ZONE]];
+   $plan=$a['planning'];
+   if($policy!==null&&isset($plan['locality_key'])){
+    $key=$plan['locality_key'];if(!is_string($key)||strlen($key)>80)throw new InvalidArgumentException();
+    $q=$this->p->prepare('SELECT state FROM core.us_localities WHERE key=?');$q->execute([$key]);
+    if($q->fetchColumn()!==($plan['state']??null))throw new InvalidArgumentException();
+   }
+   return [200,RoutePlanner::recommend($context,$plan)+['context_revision'=>$revision,'timezone'=>RoutePlanner::ZONE]];
   });
  }
 }

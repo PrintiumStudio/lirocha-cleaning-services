@@ -48,7 +48,7 @@ try {
     $m=Database::connect('migrator');$r=Database::connect();
     verify($m->query('SELECT current_database()')->fetchColumn()==='core_lab','lab database');
     verify($r->query('SELECT current_user')->fetchColumn()==='core_runtime','runtime identity');
-    verify((int)$m->query('SELECT count(*) FROM core.schema_migrations')->fetchColumn()===4,'four expected migrations applied');
+    verify((int)$m->query('SELECT count(*) FROM core.schema_migrations')->fetchColumn()===5,'five expected migrations applied');
     foreach(['pricing_versions','leads','estimates','estimate_rooms','users'] as $table)
         verify((int)$m->query('SELECT count(*) FROM core.'.$table)->fetchColumn()===0,'fresh empty '.$table);
     $canonical=file_get_contents(__DIR__.'/../estimator-config.json');

@@ -10,6 +10,7 @@ require_once __DIR__.'/AdminOperations.php';
 require_once __DIR__.'/AdminGovernance.php';
 require_once __DIR__.'/AdminLogistics.php';
 require_once __DIR__.'/LiveTracking.php';
+require_once __DIR__.'/ServiceAreas.php';
 final class Api {
  private Auth $auth;
  public function __construct(private PDO $p){$this->auth=new Auth($p);}
@@ -24,6 +25,7 @@ final class Api {
   try{
    if(strlen($raw)>16384)return [413,['error'=>'Request too large']];
    if(str_starts_with($path,'/v1/tracking/'))return (new LiveTracking($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);
+   if(str_starts_with($path,'/v1/admin/service-areas/'))return (new ServiceAreas($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);
    if(str_starts_with($path,'/v1/admin/logistics/'))return (new AdminLogistics($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);
    if(str_starts_with($path,'/v1/admin/governance/'))return (new AdminGovernance($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);
    if(str_starts_with($path,'/v1/admin/'))return (new AdminOperations($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);

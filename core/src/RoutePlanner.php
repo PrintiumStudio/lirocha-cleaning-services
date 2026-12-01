@@ -60,8 +60,11 @@ final class RoutePlanner {
   return ['travel_minutes'=>$travel,'tenths_mile'=>$miles];
  }
  public static function recommend(array $context,array $input):array{
-  self::exact($input,['state','work_start','work_end','lunch_start','lunch_end','buffer_minutes','cost_cents_per_mile','legs']);
-  $state=$input['state'];if(!is_string($state)||!in_array($state,['NH','MA'],true))throw new InvalidArgumentException('State outside scope');
+  $policy=$context['coverage_policy']??null;
+  $extra=[];$allowed=['state','work_start','work_end','lunch_start','lunch_end','buffer_minutes','cost_cents_per_mile','legs'];
+  if($policy!==null){foreach(['locality_key','destination_lat','destination_lon'] as $k){if(array_key_exists($k,$input)){$extra[$k]=$input[$k];$allowed[]=$k;}}}
+  self::exact($input,$allowed);
+  $state=$input['state'];if(!is_string($state)||!preg_match('/^[A-Z]{2}$/D',$state)||($policy===null&&!in_array($state,['NH','MA'],true)))throw new InvalidArgumentException('State outside scope');
   $start=self::integer($input['work_start'],0,1439);$end=self::integer($input['work_end'],1,1440);
   $ls=self::integer($input['lunch_start'],0,1439);$le=self::integer($input['lunch_end'],1,1440);
   if(!($start<$ls&&$ls<$le&&$le<$end)||$end-$start>720)throw new InvalidArgumentException('Invalid work window');
@@ -80,8 +83,14 @@ final class RoutePlanner {
   $out=['mode'=>'manual_travel_inputs','state_declared'=>$state,'service_area'=>'unverified','recommendations'=>[],'excluded_days'=>[],'schedule_modified'=>false];
   $outbound=$matrix['HQ>'.$c]??null;$inbound=$matrix[$c.'>HQ']??null;
   if(!$outbound||!$inbound){$out['service_area']='missing_hq_travel';return $out;}
-  if($outbound['minutes']>60||$inbound['minutes']>60){$out['service_area']='manual_review_over_60_minutes';return $out;}
-  $out['service_area']='within_60_minutes_on_supplied_inputs';
+  if($policy!==null){
+   $lat=$extra['destination_lat']??null;$lon=$extra['destination_lon']??null;$air=null;$key=$extra['locality_key']??null;
+   if(($lat===null)!==($lon===null)||($key!==null&&!is_string($key)))throw new InvalidArgumentException('Invalid coverage evidence');
+   if($lat!==null){if((!is_int($lat)&&!is_float($lat))||(!is_int($lon)&&!is_float($lon))||!is_finite((float)$lat)||!is_finite((float)$lon)||abs($lat)>90||abs($lon)>180)throw new InvalidArgumentException('Invalid coordinates');$air=LiveTracking::meters($policy['base_lat'],$policy['base_lon'],(float)$lat,(float)$lon)/1609.344;}
+   $decision=ServiceAreas::assess($policy,$state,$key,$air,$outbound['tenths_mile']/10,$inbound['tenths_mile']/10,$outbound['minutes'],$inbound['minutes']);
+   $out['service_area']=$decision;if($decision!=='within_supplied_inputs_only')return $out;
+  }elseif($outbound['minutes']>60||$inbound['minutes']>60){$out['service_area']='manual_review_over_60_minutes';return $out;}
+  if($policy===null)$out['service_area']='within_60_minutes_on_supplied_inputs';
   $options=[];
   foreach($context['days'] as $day){
    $date=$day['date'];$visits=$day['visits'];
