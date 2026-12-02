@@ -31,7 +31,9 @@ if(preg_match('~^/tracking-map/(1[0-8])/([0-9]{1,6})/([0-9]{1,6})\.png$~D',$path
  $info=@getimagesize($file);if(!$info||$info[0]!==256||$info[1]!==256||$info[2]!==IMAGETYPE_PNG)reply(404,['error'=>'Tile unavailable']);
  header('Content-Type: image/png');header('X-Map-Attribution: '.$attribution);readfile($file);exit;
 }
+$tenantMode=getenv('SYNMERON_MODE')==='tenant';
 $files=['/'=>'index.html','/app.js'=>'app.js','/style.css'=>'style.css','/tracking'=>'tracking.html','/tracking.js'=>'tracking.js','/tracking.css'=>'tracking.css','/service-areas'=>'service-areas.html','/service-areas.js'=>'service-areas.js','/home-dna'=>'home-dna.html','/home-dna.js'=>'home-dna.js','/smart-quote'=>'smart-quote.html','/smart-quote.js'=>'smart-quote.js','/smart-booking'=>'smart-booking.html','/smart-booking.js'=>'smart-booking.js','/customer-portal'=>'customer-portal.html','/customer-portal.js'=>'customer-portal.js','/professional-portal'=>'professional-portal.html','/professional-portal.js'=>'professional-portal.js','/professional-offline.js'=>'professional-offline.js','/professional-sw.js'=>'professional-sw.js','/professional.webmanifest'=>'professional.webmanifest','/quality'=>'quality.html','/quality.js'=>'quality.js','/finance'=>'finance.html','/finance.js'=>'finance.js','/inventory'=>'inventory.html','/inventory.js'=>'inventory.js','/academy'=>'academy.html','/academy.js'=>'academy.js','/automation'=>'automation.html','/automation.js'=>'automation.js','/airbnb'=>'airbnb.html','/airbnb.js'=>'airbnb.js','/enterprise'=>'enterprise.html','/enterprise.js'=>'enterprise.js','/smart-ai'=>'smart-ai.html','/smart-ai.js'=>'smart-ai.js'];
+if($tenantMode&&in_array($path,['/tenant-brand.js','/tenant-brand.css'],true)){if($method!=='GET')reply(405,['error'=>'Method not allowed']);header('Content-Type: '.($path==='/tenant-brand.js'?'text/javascript':'text/css').'; charset=utf-8');readfile(__DIR__.$path);exit;}
 if($path==='/professional-icon.svg'){
  if($method!=='GET'||parse_url($uri,PHP_URL_QUERY)!==null)reply(405,['error'=>'Method not allowed']);
  header('Content-Type: image/svg+xml; charset=utf-8');
@@ -49,7 +51,7 @@ if(isset($files[$path])){
       if($path==='/professional-sw.js')header('Service-Worker-Allowed: /professional-portal');
     }
     if($path==='/quality')header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
-    header('Content-Type: '.$mime[$files[$path]]);readfile(__DIR__.'/'.$files[$path]);exit;
+    header('Content-Type: '.$mime[$files[$path]]);if($tenantMode&&str_ends_with($files[$path],'.html')){echo str_replace('</head>','<link rel="stylesheet" href="/tenant-brand.css"><script defer src="/tenant-brand.js"></script></head>',file_get_contents(__DIR__.'/'.$files[$path]));}else readfile(__DIR__.'/'.$files[$path]);exit;
 }
 $routes=['/v1/auth/login'=>['POST'],'/v1/auth/logout'=>['POST'],'/v1/me'=>['GET'],'/v1/leads'=>['GET','POST'],'/v1/estimates/calculate'=>['POST']];
 $target=str_starts_with($path,'/api/')?substr($path,4):'';
@@ -77,13 +79,15 @@ if(preg_match('~^/v1/admin/enterprise/(account-create|account-list|site-create|s
 if(preg_match('~^/v1/admin/airbnb/(profile-create|profile-revise|profile-get|profile-list|stay-create|stay-revise|stay-cancel|stay-get|stay-list|turnover-preview|turnover-prepare|turnover-list|turnover-get|turnover-event|linen-check|dashboard)$~D',$target))$allowed=['POST'];
 if(preg_match('~^/v1/admin/automation/(catalog|rule-create|rule-version|rule-state|rule-list|preview|prepare|evaluate|approve|execute|cancel|resolve|run-get|run-list)$~D',$target))$allowed=['POST'];
 if(preg_match('~^/v1/admin/academy/(seed|course|version|path|enroll|enroll-path|curriculum|practical|certify|revoke|report|verify|get)$~D',$target)||preg_match('~^/v1/professional-portal/academy/(list|get|lesson|review|attempt)$~D',$target))$allowed=['POST'];
+if($tenantMode&&$target==='/v1/tenant/context')$allowed=['GET'];
+if($tenantMode&&preg_match('~^/v1/tenant/members/(list|invite|redeem|revoke-invite|deactivate)$~D',$target))$allowed=['POST'];
 if($allowed===null)reply(404,['error'=>'Not found']);
 if(!in_array($method,$allowed,true))reply(405,['error'=>'Method not allowed']);
 if(isset($_SERVER['HTTP_ORIGIN'])&&$_SERVER['HTTP_ORIGIN']!=='http://'.$host)reply(403,['error'=>'Origin denied']);
 if(($_SERVER['HTTP_SEC_FETCH_SITE']??'same-origin')==='cross-site')reply(403,['error'=>'Origin denied']);
 if($method==='POST'&&($_SERVER['HTTP_ORIGIN']??'')!=='http://'.$host)reply(403,['error'=>'Origin required']);
 $auth=$_SERVER['HTTP_AUTHORIZATION']??'';
-$anonymous=in_array($target,['/v1/auth/login','/v1/customer-portal/login','/v1/professional-portal/login'],true);
+$anonymous=in_array($target,['/v1/auth/login','/v1/customer-portal/login','/v1/professional-portal/login'],true)||($tenantMode&&in_array($target,['/v1/tenant/context','/v1/tenant/members/redeem'],true));
 if(!$anonymous&&!preg_match('/^Bearer [a-f0-9]{64}$/D',$auth))reply(401,['error'=>'Authentication required']);
 $query=parse_url($uri,PHP_URL_QUERY);
 if($query!==null&&(!in_array($target,['/v1/leads','/v1/admin/clients','/v1/admin/estimates','/v1/admin/jobs','/v1/admin/schedules','/v1/admin/audit','/v1/admin/governance/billing','/v1/admin/governance/team','/v1/admin/governance/assignments','/v1/admin/governance/content','/v1/admin/governance/consents','/v1/admin/governance/notifications'],true)||$method!=='GET'||!preg_match('/^(?:limit=[0-9]{1,2}|offset=[0-9]{1,5})(?:&(?:limit=[0-9]{1,2}|offset=[0-9]{1,5}))?$/D',$query)))reply(400,['error'=>'Invalid query']);

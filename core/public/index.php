@@ -5,11 +5,16 @@ use LiRocha\Core\Api;
 require __DIR__.'/../src/Database.php';
 require __DIR__.'/../src/Auth.php';
 require __DIR__.'/../src/Api.php';
+require __DIR__.'/../src/TenantMembership.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 try{
  $body=file_get_contents('php://input',false,null,0,16385);
- [$code,$data]=(new Api(Database::connect()))->handle($_SERVER['REQUEST_METHOD']??'',parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)??'/',$_GET,$_SERVER['HTTP_AUTHORIZATION']??'',$_SERVER['CONTENT_TYPE']??'',$body===false?'':$body);
-}catch(Throwable){$code=503;$data=['error'=>'Temporarily unavailable'];}
+ $p=Database::connect();$method=$_SERVER['REQUEST_METHOD']??'';$path=parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)??'/';$auth=$_SERVER['HTTP_AUTHORIZATION']??'';$type=$_SERVER['CONTENT_TYPE']??'';$raw=$body===false?'':$body;
+ $guard=new \LiRocha\Core\TenantGuard($p);$tenant=$guard->configured();
+ if($tenant){if(strlen($raw)>16384)throw new \LiRocha\Core\PlatformFault(413);$ctx=$guard->authorize($path,$method);}
+ if($tenant&&str_starts_with($path,'/v1/tenant/'))[$code,$data]=(new \LiRocha\Core\TenantMembership($p))->handle($path,$method,$_GET,$auth,$type,$raw,$ctx);
+ else [$code,$data]=(new Api($p))->handle($method,$path,$_GET,$auth,$type,$raw);
+}catch(\LiRocha\Core\PlatformFault $e){$code=$e->status;$data=['error'=>'Tenant request rejected'];}catch(Throwable){$code=503;$data=['error'=>'Temporarily unavailable'];}
 http_response_code($code);echo json_encode($data,JSON_THROW_ON_ERROR);

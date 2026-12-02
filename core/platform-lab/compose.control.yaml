@@ -1,0 +1,64 @@
+services:
+  control-db:
+    image: ${PG_IMAGE:?reviewed PostgreSQL image required}
+    environment:
+      POSTGRES_USER: platform_admin
+      POSTGRES_DB: platform_lab
+      POSTGRES_PASSWORD_FILE: /run/secrets/platform_admin
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [platform_admin]
+    volumes: [platform_data:/var/lib/postgresql]
+    networks: [control_private, guard_a, guard_b]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U platform_admin -d platform_lab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  platform-api:
+    image: ${CORE_IMAGE:?reviewed Core image required}
+    environment: {CORE_LAB: '1', SYNMERON_MODE: platform}
+    secrets: [platform_runtime]
+    networks: [control_private]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["sh","-c","exec php -d display_errors=0 -d log_errors=0 -S 0.0.0.0:8080 -t public public/platform.php 2>/dev/null"]
+  platform-gateway:
+    image: ${CORE_IMAGE}
+    environment: {CORE_LAB: '1', SYNMERON_MODE: platform}
+    networks: [control_private, control_edge]
+    ports: ["127.0.0.1:0:8080"]
+    volumes: [../../admin-lab/public:/admin:ro]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["sh","-c","exec php -d display_errors=0 -d log_errors=0 -S 0.0.0.0:8080 -t /admin /admin/platform-router.php 2>/dev/null"]
+  platform-cli:
+    image: ${CORE_IMAGE}
+    environment: {CORE_LAB: '1', SYNMERON_MODE: platform}
+    secrets: [platform_admin, platform_runtime, platform_backup]
+    networks: [control_private]
+    volumes: [platform_backups:/lab-backups]
+    command: ["sleep","infinity"]
+secrets:
+  platform_admin:
+    file: ${PLATFORM_SECRET_DIR:?ephemeral secrets required}/platform_admin
+  platform_runtime:
+    file: ${PLATFORM_SECRET_DIR}/platform_runtime
+  platform_backup:
+    file: ${PLATFORM_SECRET_DIR}/platform_backup
+volumes:
+  platform_data:
+  platform_backups:
+networks:
+  control_private:
+    internal: true
+  control_edge: {}
+  guard_a:
+    internal: true
+    name: ${CONTROL_PROJECT:?isolated project required}_guard_a
+  guard_b:
+    internal: true
+    name: ${CONTROL_PROJECT}_guard_b

@@ -1,0 +1,89 @@
+services:
+  db:
+    image: ${PG_IMAGE:?reviewed PostgreSQL image required}
+    environment:
+      POSTGRES_USER: core_admin
+      POSTGRES_DB: core_lab
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [admin]
+    volumes: [tenant_data:/var/lib/postgresql]
+    networks: [tenant_private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U core_admin -d core_lab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  api:
+    image: ${CORE_IMAGE:?reviewed Core image required}
+    environment: &tenant
+      CORE_LAB: '1'
+      SYNMERON_MODE: tenant
+      SYNMERON_ORGANIZATION_ID: ${TENANT_ID:?immutable organization required}
+      SYNMERON_GUARD_ROLE: ${TENANT_GUARD_ROLE:?scoped guard required}
+      LR_ROAD_ROUTING: '1'
+    secrets: [runtime, tenant_guard]
+    networks: [tenant_private, guard, routing_private]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["sh","-c","exec php -d display_errors=0 -d log_errors=0 -S 0.0.0.0:8080 -t public public/index.php 2>/dev/null"]
+  admin:
+    image: ${CORE_IMAGE}
+    environment:
+      CORE_LAB: '1'
+      SYNMERON_MODE: tenant
+      LR_LOCAL_MAP: '1'
+      LR_MAP_ATTRIBUTION: US Census Bureau TIGER/Line 2026 - All Roads
+    networks: [tenant_private, tenant_edge]
+    ports: ["127.0.0.1:0:8080"]
+    volumes:
+      - ../../admin-lab/public:/admin:ro
+      - ${LR_MAP_DIR:?reviewed tiles required}:/maps:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["sh","-c","exec php -d display_errors=0 -d log_errors=0 -S 0.0.0.0:8080 -t /admin /admin/router.php 2>/dev/null"]
+  routing:
+    image: ${LR_OSRM_IMAGE:?reviewed routing image required}
+    user: '10001:10001'
+    networks: [routing_private]
+    volumes: ["${LR_ROUTING_DIR:?reviewed graph required}:/data:ro"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["sh","-c"]
+    command: ["exec osrm-routed --algorithm mld --threads 2 --max-table-size 42 /data/region.osrm >/dev/null 2>&1"]
+  tenant-cli:
+    image: ${CORE_IMAGE}
+    environment: *tenant
+    secrets: [admin, migrator, runtime, backup, tenant_guard]
+    networks: [tenant_private, guard, routing_private]
+    volumes: [tenant_backups:/lab-backups]
+    command: ["sleep","infinity"]
+secrets:
+  admin:
+    file: ${TENANT_SECRET_DIR:?ephemeral secrets required}/admin
+  migrator:
+    file: ${TENANT_SECRET_DIR}/migrator
+  runtime:
+    file: ${TENANT_SECRET_DIR}/runtime
+  backup:
+    file: ${TENANT_SECRET_DIR}/backup
+  tenant_guard:
+    file: ${TENANT_SECRET_DIR}/tenant_guard
+volumes:
+  tenant_data:
+  tenant_backups:
+networks:
+  tenant_private:
+    internal: true
+  tenant_edge: {}
+  routing_private:
+    internal: true
+  guard:
+    external: true
+    name: ${TENANT_GUARD_NETWORK:?specific guard network required}

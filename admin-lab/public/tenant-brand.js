@@ -1,0 +1,30 @@
+'use strict';
+(()=>{let token='',epoch=0,context=null;const create=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
+ const moduleLinks={'/home-dna':'home-dna','/smart-quote':'quote','/smart-booking':'booking','/service-areas':'coverage','/tracking':'tracking','/customer-portal':'customer-portal','/professional-portal':'professional-portal','/quality':'quality','/finance':'finance','/inventory':'inventory','/academy':'academy','/automation':'automation','/airbnb':'airbnb','/enterprise':'enterprise','/smart-ai':'smart-ai'};
+ const safeColor=v=>typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v);
+ const brand=create('div');brand.id='synmeron-brand';const license=create('small');license.className='synmeron-license';
+ const header=document.querySelector('header');if(header){header.prepend(brand);header.append(license);}
+ let panel,result,forms,login,memberWorkspace;
+ function reset(){epoch++;token='';if(result)result.replaceChildren();if(memberWorkspace)memberWorkspace.hidden=true;if(login)login.hidden=false;for(const x of forms||[])x.reset();}
+ async function call(path,body,auth=token){const e=epoch;const r=await fetch('/api/v1/'+path,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),...(auth?{Authorization:'Bearer '+auth}:{})},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error'});const v=await r.json();if(e!==epoch)throw Error('Session changed.');if(!r.ok)throw Error('Request rejected ('+r.status+').');return v;}
+ function render(){const b=context.branding;if(!safeColor(b.primary)||!safeColor(b.accent)||!/^[A-Z0-9]{1,4}$/.test(b.monogram))throw Error('Invalid brand');document.body.classList.add('synmeron-tenant');document.documentElement.style.setProperty('--synmeron-primary',b.primary);document.documentElement.style.setProperty('--synmeron-accent',b.accent);brand.replaceChildren();const icon=create('span',b.monogram);icon.className='synmeron-monogram';const text=create('strong',b.name);brand.append(icon,text);license.textContent=context.active?'Licensed · '+context.plan_id:'Organization unavailable';document.title=b.name+' | SYNMERON';for(const a of document.querySelectorAll('a[href]')){const m=moduleLinks[a.getAttribute('href')];if(m)a.classList.toggle('synmeron-disabled',!context.effective_modules.includes(m));}if(panel)panel.hidden=!context.active;}
+ async function load(){try{context=await call('tenant/context',undefined,'');render();}catch(e){reset();brand.textContent='SYNMERON';license.textContent='Organization unavailable';if(panel)panel.hidden=true;}}
+ if(location.pathname==='/'){
+  panel=create('section');panel.className='panel synmeron-members';panel.hidden=true;panel.append(create('h2','Company membership'),create('p','Separate owner sign-in. Invitations are single use and displayed only at creation.'));
+  result=create('pre');result.id='synmeron-members-result';result.setAttribute('aria-live','polite');forms=[];
+  const field=(form,name,type='text')=>{const l=create('label',name);const x=create('input');x.type=type;x.name=name;x.required=true;x.autocomplete='off';l.append(x);form.append(l);return x;};
+  const button=(form,label)=>{const b=create('button',label);b.type='submit';form.append(b);};
+  const form=(parent,handler)=>{const f=create('form');forms.push(f);f.addEventListener('submit',e=>{e.preventDefault();Promise.resolve().then(()=>handler(f)).catch(e=>{result.textContent=e.message;});});parent.append(f);return f;};
+  const show=v=>{result.textContent=JSON.stringify(v,null,2);};
+  login=form(panel,async f=>{const data=new FormData(f);const v=await call('auth/login',{email:data.get('Owner email'),password:data.get('Owner password')},'');token=v.token;f.reset();try{const users=await call('tenant/members/list',{});show(users);login.hidden=true;memberWorkspace.hidden=false;}catch(e){reset();throw e;}});
+  field(login,'Owner email','email');field(login,'Owner password','password');button(login,'Sign in to membership');
+  memberWorkspace=create('div');memberWorkspace.hidden=true;panel.append(memberWorkspace);
+  const refresh=create('button','Refresh members');refresh.type='button';refresh.addEventListener('click',()=>call('tenant/members/list',{}).then(show).catch(e=>{result.textContent=e.message;}));memberWorkspace.append(refresh);
+  const invite=form(memberWorkspace,async f=>{const d=new FormData(f);const v=await call('tenant/members/invite',{email:d.get('Invite email'),role:d.get('Invite role'),confirmed:true,request_key:crypto.randomUUID()});f.reset();show(v);});field(invite,'Invite email','email');const l=create('label','Invite role');const sel=create('select');sel.name='Invite role';for(const role of ['staff','viewer'])sel.append(new Option(role,role));l.append(sel);invite.append(l);button(invite,'Issue invitation');
+  for(const [op,label] of [['revoke-invite','Revoke invitation'],['deactivate','Deactivate member']]){const f=form(memberWorkspace,async f=>{const d=new FormData(f);if(!window.confirm(label+'?'))return;show(await call('tenant/members/'+op,{id:Number(d.get(label+' ID')),confirmed:true,request_key:crypto.randomUUID()}));f.reset();});field(f,label+' ID','number');button(f,label);}
+  const logout=create('button','Sign out of membership');logout.type='button';logout.addEventListener('click',async()=>{try{await call('auth/logout',{});}finally{reset();}});memberWorkspace.append(logout);
+  const redeem=form(panel,async f=>{const d=new FormData(f);show(await call('tenant/members/redeem',{invitation:d.get('Invitation code'),password:d.get('New password'),confirmed:true,request_key:crypto.randomUUID()},''));f.reset();});field(redeem,'Invitation code');field(redeem,'New password','password');button(redeem,'Redeem invitation');
+  panel.append(result);document.querySelector('main')?.append(panel);
+ }
+ window.addEventListener('offline',()=>{reset();license.textContent='Offline';if(panel)panel.hidden=true;});window.addEventListener('pagehide',reset);window.addEventListener('online',load);load();
+})();

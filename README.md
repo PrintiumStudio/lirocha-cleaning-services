@@ -128,3 +128,7 @@ Owner authorized isolated development only. Scope, consent, privacy, status, pen
 
 ## Stage 10K — Smart Automation & Skills Engine (lab candidate)
 See [stage 10K design and boundaries](docs/admin/STAGE-10K-AUTOMATION-SKILLS.md). The private `/automation` panel provides 20 versioned skills (ten documentation-only, ten allowlisted read/preview handlers), manual numeric-rule evaluation and immutable owner approvals/internal review tasks. Six append-only tables in migration 015, source freshness checks and idempotency preserve existing commercial modules. No scheduled worker, autonomous agents, production or VPS changes; Worktrunk remains an isolated development-only pilot. Exact GitHub Quality Gate success is required before homologation; no automatic merge or deployment.
+
+
+## SYNMERON 10O — Multi-Tenant & Licensing (isolated candidate)
+The owner authorized a separate control plane and PostgreSQL-instance-per-tenant architecture in feature/saas-10o-multi-tenant-licensing. Existing single-company Core and all 18 accepted migrations remain intact. See [tenant isolation ADR](docs/admin/ADR-TENANT-ISOLATION.md) and [10O implementation and validation](docs/admin/STAGE-10O-MULTI-TENANT-LICENSING.md). Candidate lab only; no change to production site, quote pipeline, deployment, AGENTS.md, or operating infrastructure. Commercial launch requires separate review and authorization.
