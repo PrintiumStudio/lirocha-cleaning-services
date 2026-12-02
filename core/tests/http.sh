@@ -80,6 +80,7 @@ node --check ../admin-lab/public/academy.js
 node --check ../admin-lab/public/automation.js
 node --check ../admin-lab/public/airbnb.js
 node --check ../admin-lab/public/enterprise.js
+node --check ../admin-lab/public/smart-ai.js
 # Registry is immutable in the lab image; verify exact source documents before building it.
 python3 - <<'PY'
 import hashlib,json,pathlib,re
@@ -124,6 +125,7 @@ dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/academy-in
 dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/automation-skills.php
 dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/airbnb-intelligence.php
 dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/enterprise-intelligence.php
+dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/smart-ai-orchestration.php
 docker rm -f "$project-home-dna" >/dev/null
 # Confirm neither service publishes a host port.
 for service in db api; do

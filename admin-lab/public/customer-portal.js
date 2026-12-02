@@ -4,7 +4,7 @@ const sections=['properties','quotes','services','requests'];
 let token='',generation=0,busy=false,pending=null;
 const cursors={};
 const status=(s,error=false)=>{$('status').textContent=s;$('status').classList.toggle('error',error);};
-function clear(){clearQuality();generation++;token='';pending=null;$('workspace').hidden=true;$('login').hidden=false;$('credential').value='';$('label').value='';$('quote-id').value='';$('date').value='';for(const x of sections){$(x).replaceChildren();cursors[x]=0;document.querySelector('[data-more="'+x+'"]').hidden=true;}}
+function clear(){clearSmartAI();clearQuality();generation++;token='';pending=null;$('workspace').hidden=true;$('login').hidden=false;$('credential').value='';$('label').value='';$('quote-id').value='';$('date').value='';for(const x of sections){$(x).replaceChildren();cursors[x]=0;document.querySelector('[data-more="'+x+'"]').hidden=true;}}
 async function api(action,data={},credential=token){
  const epoch=generation;
  const response=await fetch('/api/v1/customer-portal/'+action,{method:'POST',headers:{'Content-Type':'application/json',...(credential?{Authorization:'Bearer '+credential}:{})},body:JSON.stringify(data),cache:'no-store',credentials:'omit',redirect:'error'});
@@ -64,3 +64,12 @@ async function qualityDetail(id){const i=await api('quality/get',{inspection_id:
  if(i.feedback!==null)qLine(el,'Your rating: '+i.feedback+'/5');
  else if(i.published){const label=document.createElement('label');label.textContent='Service rating';const select=document.createElement('select');select.setAttribute('aria-label','Service rating');for(let n=1;n<=5;n++){const o=document.createElement('option');o.value=String(n);o.textContent=n+' / 5';select.append(o);}select.value='5';label.append(select);el.append(label);qButton(el,'Submit service rating',()=>qualityEvent('feedback',null,null,Number(select.value)));}
 }
+
+let smartAIEpoch=0,smartAIIntents=[];
+function clearSmartAI(){smartAIEpoch++;smartAIIntents=[];$('smart-ai-form').hidden=true;$('smart-ai-intent').replaceChildren();$('smart-ai-fields').replaceChildren();$('smart-ai-result').replaceChildren();}
+async function smartAICall(action,params){if(!token||!navigator.onLine)throw Error('Online session required.');const e=smartAIEpoch;try{const v=await api('smart-ai/'+action,params);if(e!==smartAIEpoch||!navigator.onLine||!token)throw Error('Session changed.');return v;}catch(err){clearSmartAI();throw err;}}
+function smartAIFields(){const item=smartAIIntents.find(v=>v.intent===$('smart-ai-intent').value);$('smart-ai-fields').replaceChildren();$('smart-ai-result').replaceChildren();if(!item)return;for(const k of item.fields){const l=document.createElement('label');l.textContent=k.replaceAll('_',' ');const input=document.createElement('input');input.id='smart-ai-param-'+k;input.dataset.key=k;input.required=true;input.autocomplete='off';input.value=k==='after_id'?'0':k==='limit'?'25':'';input.inputMode=k==='assignment_version'?'text':'numeric';l.append(input);$('smart-ai-fields').append(l);}}
+function smartAIParams(){const p={};for(const x of $('smart-ai-fields').querySelectorAll('input'))p[x.dataset.key]=x.dataset.key==='assignment_version'?x.value:Number(x.value);return p;}
+async function smartAILoad(){clearSmartAI();const v=await smartAICall('catalog',{});smartAIIntents=v.intents;for(const i of v.intents){const opt=document.createElement('option');opt.value=i.intent;opt.textContent=i.label;$('smart-ai-intent').append(opt);}$('smart-ai-form').hidden=false;smartAIFields();status('AI assistant loaded.');}
+$('smart-ai-load').addEventListener('click',()=>work(smartAILoad));$('smart-ai-intent').addEventListener('change',smartAIFields);$('smart-ai-form').addEventListener('submit',e=>{e.preventDefault();work(async()=>{const v=await smartAICall('preview',{intent:$('smart-ai-intent').value,params:smartAIParams()});const result=$('smart-ai-result');result.replaceChildren();const h=document.createElement('h3');h.textContent=v.recommendation.code.replaceAll('_',' ');result.append(h);const detail=document.createElement('pre');detail.textContent=JSON.stringify(v.sources.map(s=>s.evidence),null,2);result.append(detail);status('AI guidance loaded. No action executed.');});});
+window.addEventListener('offline',clearSmartAI);
