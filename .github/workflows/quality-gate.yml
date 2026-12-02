@@ -250,13 +250,49 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      # Only public, publisher-verified regional PBF bytes and their
+      # manifest are cached. No credentials, DBs, graph binaries or results.
+      # Separate entries let a verified region survive failure of its peer.
+      - name: Restore verified New Hampshire source cache
+        if: github.event_name == 'push'
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/lirocha-routing-pbf-v1/new-hampshire
+          key: lirocha-routing-pbf-v1-nh-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            lirocha-routing-pbf-v1-nh-${{ runner.os }}-
+      - name: Restore verified Massachusetts source cache
+        if: github.event_name == 'push'
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/lirocha-routing-pbf-v1/massachusetts
+          key: lirocha-routing-pbf-v1-ma-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            lirocha-routing-pbf-v1-ma-${{ runner.os }}-
       - name: Isolated private admin workspace browser integration
+        env:
+          LR_ROUTING_CACHE_DIR: ${{ github.event_name == 'push' && format('{0}/lirocha-routing-pbf-v1', runner.temp) || '' }}
         run: |
           npm ci --prefix frontend-v3 --no-audit --no-fund
           cd frontend-v3
           npx playwright install --with-deps chromium
           cd ..
           bash admin-lab/run.sh
+      # A failed browser or peer-region download does not erase a completely
+      # verified fresh source. The script sets these flags only after both
+      # publisher checks, all byte/range checks and local digest validation.
+      - name: Save newly verified New Hampshire source
+        if: ${{ !cancelled() && github.event_name == 'push' && env.LR_ROUTING_CACHE_NH_READY == '1' }}
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/lirocha-routing-pbf-v1/new-hampshire
+          key: lirocha-routing-pbf-v1-nh-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save newly verified Massachusetts source
+        if: ${{ !cancelled() && github.event_name == 'push' && env.LR_ROUTING_CACHE_MA_READY == '1' }}
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/lirocha-routing-pbf-v1/massachusetts
+          key: lirocha-routing-pbf-v1-ma-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
   quality-gate:
     if: always()
     needs: [frontend, infrastructure, secrets, backend, three-runtime, core]

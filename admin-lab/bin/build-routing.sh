@@ -17,6 +17,8 @@ import datetime
 import hashlib
 import html.parser
 import http.server
+import json
+import os
 import pathlib
 import re
 import shutil
@@ -394,6 +396,150 @@ def download_state(state,url,expected):
     print(f"OSM source {url} sha256 {digest(output,'sha256')}",flush=True)
     print(f"Verified {state}: {count} segments, publisher MD5 {expected}, {output.stat().st_size} bytes",flush=True)
 
+# The cache contains public, fully verified PBFs only, never customer data,
+# credentials, application builds, routing graph binaries or test results.
+CACHE_SCHEMA=1
+CACHE_DIR_NAME="lirocha-routing-pbf-v1"
+
+def configured_cache():
+    raw=os.environ.get("LR_ROUTING_CACHE_DIR","")
+    if not raw:
+        return None
+    runner=os.environ.get("RUNNER_TEMP","")
+    if os.environ.get("GITHUB_EVENT_NAME")!="push" or not runner:
+        raise RuntimeError("routing cache is restricted to trusted push CI")
+    root=pathlib.Path(runner).resolve()/CACHE_DIR_NAME
+    configured=pathlib.Path(raw)
+    if configured!=root or root.is_symlink():
+        raise ValueError("invalid routing cache root")
+    root.mkdir(mode=0o700,exist_ok=True)
+    if not root.is_dir() or root.resolve()!=root:
+        raise ValueError("unsafe routing cache root")
+    return root
+
+def valid_version(version,today):
+    if type(version) is not str or not re.fullmatch(r"\d{6}",version):
+        return False
+    try:
+        date=datetime.date(2000+int(version[:2]),int(version[2:4]),int(version[4:]))
+    except ValueError:
+        return False
+    return 1<=(today-date).days<=MAX_SNAPSHOT_AGE_DAYS
+
+def validate_cache(folder,state,today):
+    if state not in STATES:
+        raise ValueError("unknown cached region")
+    if folder.is_symlink() or not folder.is_dir():
+        raise ValueError("invalid cached directory")
+    payload=folder/(state+".osm.pbf")
+    manifest=folder/"manifest.json"
+    if {x.name for x in folder.iterdir()}!={payload.name,manifest.name}:
+        raise ValueError("unexpected cached files")
+    for f in (payload,manifest):
+        if f.is_symlink() or not f.is_file():
+            raise ValueError("cache must contain regular files")
+    if not 0<manifest.stat().st_size<=4096:
+        raise ValueError("invalid cached manifest size")
+    data=json.loads(manifest.read_text(encoding="utf-8"))
+    if type(data) is not dict or set(data)!={"schema","state","version","url","bytes","md5","sha256"}:
+        raise ValueError("invalid cached manifest fields")
+    if type(data["schema"]) is not int or data["schema"]!=CACHE_SCHEMA or data["state"]!=state:
+        raise ValueError("cached schema/region mismatch")
+    if not valid_version(data["version"],today):
+        raise ValueError("cached map date expired or invalid")
+    if type(data["url"]) is not str or data["url"] not in dated_urls(state,data["version"]):
+        raise ValueError("cached map source mismatch")
+    if type(data["bytes"]) is not int or not 0<data["bytes"]<=MAX_BYTES or payload.stat().st_size!=data["bytes"]:
+        raise ValueError("cached map length mismatch")
+    for alg,n in (("md5",32),("sha256",64)):
+        expected=data[alg]
+        if type(expected) is not str or not re.fullmatch(r"[a-f0-9]{"+str(n)+r"}",expected):
+            raise ValueError("invalid cached digest")
+        if digest(payload,alg)!=expected:
+            raise ValueError("cached "+alg+" mismatch")
+    return data
+
+def load_cache(root,today):
+    found={}
+    if root is None:
+        return found
+    for state in STATES:
+        folder=root/state
+        if not folder.exists() and not folder.is_symlink():
+            continue
+        try:
+            found[state]=validate_cache(folder,state,today)
+            print(f"Verified GitHub cache {state} snapshot {found[state]['version']}",flush=True)
+        except (ValueError,OSError,UnicodeError,RecursionError):
+            print(f"Rejected invalid or expired GitHub cache for {state}; fresh source required",flush=True)
+    return found
+
+def cached_or_direct(today,deadline,cached,discover=discover_direct):
+    # Prefer the newest usable cached date. If only one state is cached, the
+    # other must have a fresh official sidecar for exactly the same date.
+    for version in sorted({m["version"] for m in cached.values()},reverse=True):
+        sources={}
+        for state in STATES:
+            m=cached.get(state)
+            if m is not None and m["version"]==version:
+                sources[state]=(m["url"],m["md5"],True)
+            else:
+                remote=discover(state,version,deadline)
+                if remote is None:
+                    break
+                sources[state]=(*remote,False)
+        if len(sources)==len(STATES):
+            return version,sources
+    version,pair=common_direct_snapshot(today,deadline,discover)
+    return version,{state:(url,expected,False) for state,(url,expected) in pair.items()}
+
+def materialize_cache(root,state,today,expected,output):
+    folder=root/state
+    data=validate_cache(folder,state,today)
+    if data!=expected:
+        raise ValueError("cache changed after validation")
+    try:
+        shutil.copyfile(folder/(state+".osm.pbf"),output)
+        if output.stat().st_size!=data["bytes"] or digest(output,"md5")!=data["md5"] or digest(output,"sha256")!=data["sha256"]:
+            raise ValueError("copied cache failed verification")
+    except BaseException:
+        output.unlink(missing_ok=True)
+        raise
+    print(f"OSM source {data['url']} sha256 {data['sha256']}",flush=True)
+    print(f"Verified {state}: cached snapshot {data['version']}, publisher MD5 {data['md5']}, {data['bytes']} bytes",flush=True)
+
+def publish_cache(root,state,version,url,expected,output,today):
+    if root is None:
+        return False
+    # Called only after fresh transfer AND final publisher checksum verification.
+    # Publish atomically from an isolated sibling directory.
+    with tempfile.TemporaryDirectory(prefix="verified-",dir=root) as tmp:
+        stage=pathlib.Path(tmp)/"entry"
+        stage.mkdir(mode=0o700)
+        payload=stage/(state+".osm.pbf")
+        shutil.copyfile(output,payload)
+        data={"schema":CACHE_SCHEMA,"state":state,"version":version,"url":url,
+              "bytes":output.stat().st_size,"md5":expected,"sha256":digest(output,"sha256")}
+        (stage/"manifest.json").write_text(json.dumps(data,sort_keys=True)+"\n",encoding="utf-8")
+        validate_cache(stage,state,today)
+        target=root/state
+        if target.is_symlink() or (target.exists() and not target.is_dir()):
+            target.unlink()
+        elif target.exists():
+            shutil.rmtree(target)
+        stage.replace(target)
+    print(f"Published verified GitHub cache candidate for {state}",flush=True)
+    return True
+
+def prepare_state(state,source,version,root,cached,today):
+    url,expected,reuse=source
+    output=ROOT/(state+".osm.pbf")
+    if reuse:
+        materialize_cache(root,state,today,cached[state],output)
+        return False
+    download_state(state,url,expected)
+    return publish_cache(root,state,version,url,expected,output,today)
+
 def self_test():
     # Deterministic local HTTP fixture exercises a real interrupted transfer,
     # exact resume offset, corrupt checksum and invalid range rejection.
@@ -557,6 +703,42 @@ def self_test():
             raise AssertionError("invalid publisher checksum accepted")
         with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
             root=pathlib.Path(tmp)
+            cache=root/"cache";cache.mkdir()
+            local_map=root/"cached-source.pbf";local_map.write_bytes(payload)
+            expected=hashlib.md5(payload,usedforsecurity=False).hexdigest()
+            for state in STATES:
+                assert publish_cache(cache,state,"261130",dated_urls(state,"261130")[0],expected,local_map,day)
+            found=load_cache(cache,day)
+            def no_network(*args):
+                raise AssertionError("complete valid cached pair called publisher")
+            cached_version,cached_pair=cached_or_direct(day,time.monotonic()+10,found,no_network)
+            assert cached_version=="261130" and all(v[2] for v in cached_pair.values())
+            copied=root/"copied.pbf"
+            materialize_cache(cache,"new-hampshire",day,found["new-hampshire"],copied)
+            assert copied.read_bytes()==payload
+            print("Verified complete cached pair reused offline with both digests: PASS",flush=True)
+            # A corrupt state cannot be reused, but the other verified state
+            # can survive the failed run and pair with the same remote date.
+            badmap=cache/"massachusetts"/"massachusetts.osm.pbf"
+            badmap.write_bytes(bytes([payload[0]^1])+payload[1:])
+            found=load_cache(cache,day)
+            assert set(found)=={"new-hampshire"}
+            calls=[]
+            def matching_remote(state,version,deadline):
+                calls.append((state,version))
+                return dated_urls(state,version)[0],expected
+            same_version,partial_pair=cached_or_direct(day,time.monotonic()+10,found,matching_remote)
+            assert same_version=="261130" and partial_pair["new-hampshire"][2] and not partial_pair["massachusetts"][2]
+            assert calls==[("massachusetts","261130")]
+            print("Corrupt cache rejected and independently verified state retained: PASS",flush=True)
+            assert not load_cache(cache,day+datetime.timedelta(days=15))
+            extra=cache/"new-hampshire"/"unexpected";extra.write_text("x")
+            assert not load_cache(cache,day)
+            extra.unlink()
+            local=cache/"new-hampshire"/"new-hampshire.osm.pbf"
+            local.unlink();local.symlink_to(local_map)
+            assert not load_cache(cache,day)
+            print("Expired, extra-file and symlink caches rejected: PASS",flush=True)
             output=root/"fixture.pbf"
             parts=root/"parts";parts.mkdir()
             count=assemble(url+"/good",output,parts,hashlib.md5(payload,usedforsecurity=False).hexdigest(),time.monotonic()+60,32768,True)
@@ -617,18 +799,31 @@ def self_test():
         worker.join()
 
 self_test()
-# Discover a common immutable version via its exact, small dated sidecars.
-# Bound discovery separately so the unchanged global budget remains available
-# for both complete maps and final checksum verification.
+# Cache is enabled only for trusted GitHub push events. Every reused file
+# must match its originally verified publisher MD5 and stored SHA256.
 today=datetime.datetime.now(datetime.timezone.utc).date()
-version,sources=common_direct_snapshot(today,min(DEADLINE,time.monotonic()+6*60))
+cache_root=configured_cache()
+cached=load_cache(cache_root,today)
+version,sources=cached_or_direct(today,min(DEADLINE,time.monotonic()+6*60),cached)
 print(f"Common dated Geofabrik snapshot: {version}",flush=True)
-# Both states must fully verify before graph generation. At most eight
-# bounded HTTP transfers at once; no partial graph accepted.
+# Both states must fully verify before graph generation. Independent cache
+# candidates may be saved even when the other state or a later test fails.
+failures=[]
 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-    pending=[pool.submit(download_state,state,*sources[state]) for state in STATES]
-    for future in pending:
-        future.result()
+    pending={pool.submit(prepare_state,state,sources[state],version,cache_root,cached,today):state for state in STATES}
+    for future in concurrent.futures.as_completed(pending):
+        state=pending[future]
+        try:
+            fresh=future.result()
+            if fresh:
+                flag="LR_ROUTING_CACHE_NH_READY" if state=="new-hampshire" else "LR_ROUTING_CACHE_MA_READY"
+                with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8") as f:
+                    f.write(flag+"=1\n")
+        except Exception as exc:
+            failures.append(exc)
+            print(f"Regional preparation failed for {state}: {type(exc).__name__}",flush=True)
+if failures:
+    raise failures[0]
 PY
 for state in new-hampshire massachusetts; do
   osmium fileinfo "$dir/$state.osm.pbf"
