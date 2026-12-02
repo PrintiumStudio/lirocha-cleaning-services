@@ -18,8 +18,12 @@ function quietK(array $cmd,array $env):int{$p=proc_open($cmd,[0=>['file','/dev/n
 function digestK(PDO $p,string $table,string $sort='id'):string{return $p->query("SELECT md5(coalesce(string_agg(to_jsonb(x)::text,',' ORDER BY $sort),'')) FROM core.$table x")->fetchColumn();}
 function deniedK(callable $fn,string $label,array $states=['23514','23503','23505','42501']):void{try{$fn();throw new RuntimeException('Forbidden write accepted: '.$label);}catch(PDOException $e){ckK(in_array($e->getCode(),$states,true),$label);}}
 if(($argv[1]??'')==='--race'){
- $a=json_decode(stream_get_contents(STDIN),true,16,JSON_THROW_ON_ERROR);$api=new Api(Database::connect());echo "ready\n";flush();
- [$s,$v]=$api->handle('POST','/v1/admin/automation/execute',[],'Bearer '.$a['token'],'application/json',json_encode($a['body'],JSON_THROW_ON_ERROR));echo json_encode(['status'=>$s,'task'=>$v['task_id']??null],JSON_THROW_ON_ERROR)."\n";exit(0);
+ // Preserve JSON object identity, especially empty params {}, across the process boundary.
+ $a=json_decode((string)fgets(STDIN),false,16,JSON_THROW_ON_ERROR);
+ if(!$a instanceof stdClass||!$a->body instanceof stdClass||!$a->body->params instanceof stdClass||!is_string($a->token))exit(2);
+ $api=new Api(Database::connect());echo "ready\n";flush();
+ if(trim((string)fgets(STDIN))!=='go')exit(3);
+ [$s,$v]=$api->handle('POST','/v1/admin/automation/execute',[],'Bearer '.$a->token,'application/json',json_encode($a->body,JSON_THROW_ON_ERROR|JSON_PRESERVE_ZERO_FRACTION));echo json_encode(['status'=>$s,'task'=>$v['task_id']??null],JSON_THROW_ON_ERROR)."\n";exit(0);
 }
 try{
  $m=Database::connect('migrator');$r=Database::connect();$api=new Api($r);$l=new AutomationLedger($r);$backup=Database::connect('backup');$registry=new SkillRegistry();
@@ -108,8 +112,29 @@ try{
  ckK(AutomationPolicy::matches(['metric'=>'low_stock_count','operator'=>'gte','threshold'=>0],['metrics'=>['low_stock_count'=>100],'partial'=>true])===null,'partial report cannot trigger');
  // Concurrent real API execution: exactly one task despite two independent connections.
  $race=$call('prepare',['request_key'=>uuidK(),'skill'=>'inventory-manager','params'=>(object)[]],201);$call('approve',$transition($race),201);$children=[];
- for($i=0;$i<2;$i++){$body=$transition($race)+['params'=>(object)[]];$proc=proc_open(['php',__FILE__,'--race'],[0=>['pipe','r'],1=>['pipe','w'],2=>['file','/dev/null','w']],$pipes);if(!is_resource($proc))throw new RuntimeException('race child');fwrite($pipes[0],json_encode(['token'=>$o,'body'=>$body],JSON_THROW_ON_ERROR));fclose($pipes[0]);$children[]=[$proc,$pipes[1]];}
- $statuses=[];foreach($children as [$proc,$out]){ckK(trim((string)fgets($out))==='ready','parallel contender ready');$v=json_decode(trim((string)fgets($out)),true,16,JSON_THROW_ON_ERROR);$statuses[]=$v['status'];fclose($out);ckK(proc_close($proc)===0,'parallel child finished');}sort($statuses);ckK($statuses===[201,409]&&(int)$m->query('SELECT count(*) FROM core.automation_tasks WHERE run_id='.(int)$race['id'])->fetchColumn()===1,'concurrent execution exactly one task');
+ for($i=0;$i<2;$i++){
+  $body=$transition($race)+['params'=>(object)[]];$proc=proc_open(['php',__FILE__,'--race'],[0=>['pipe','r'],1=>['pipe','w'],2=>['file','/dev/null','w']],$pipes);
+  if(!is_resource($proc))throw new RuntimeException('race child');
+  stream_set_timeout($pipes[1],20);
+  fwrite($pipes[0],json_encode(['token'=>$o,'body'=>$body],JSON_THROW_ON_ERROR|JSON_PRESERVE_ZERO_FRACTION)."\n");fflush($pipes[0]);
+  $children[]=[$proc,$pipes[0],$pipes[1]];
+ }
+ $statuses=[];$tasks=[];
+ try{
+  foreach($children as [$proc,$in,$out])ckK(trim((string)fgets($out))==='ready','parallel contender ready with intact object');
+  // Release both independent connections only after both have reached the barrier.
+  foreach($children as [$proc,$in,$out]){fwrite($in,"go\n");fflush($in);fclose($in);}
+  foreach($children as [$proc,$in,$out]){
+   $v=json_decode(trim((string)fgets($out)),true,16,JSON_THROW_ON_ERROR);
+   $statuses[]=$v['status'];if($v['status']===201)$tasks[]=$v['task'];
+  }
+ }finally{
+  foreach($children as [$proc,$in,$out]){if(is_resource($in))fclose($in);if(is_resource($out))fclose($out);ckK(proc_close($proc)===0,'parallel child finished');}
+ }
+ sort($statuses);$count=(int)$m->query('SELECT count(*) FROM core.automation_tasks WHERE run_id='.(int)$race['id'])->fetchColumn();
+ echo 'Concurrent API results: '.json_encode(['statuses'=>$statuses,'task_count'=>$count],JSON_THROW_ON_ERROR)."\n";
+ ckK($statuses===[201,409]&&$count===1&&count($tasks)===1&&is_int($tasks[0])&&$tasks[0]>0,'concurrent execution exactly one task');
+ ckK($call('run-get',['run_id'=>$race['id']])['task_id']===$tasks[0],'winning response equals persisted internal task');
  // All automation actions so far left earlier business tables byte-for-byte unchanged.
  foreach($legacy as $table=>[$sort,$hash])ckK(digestK($m,$table,$sort)===$hash,'prior '.$table.' unchanged');
  // Real source change (explicit fixture write by existing HomeDNA API, not automation).
