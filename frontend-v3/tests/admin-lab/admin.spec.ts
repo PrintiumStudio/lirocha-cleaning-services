@@ -858,6 +858,7 @@ test('enterprise contracts, real private gateway and site-scoped supervisor life
   if(code===409){await expect(page.locator('#status')).toHaveText('Conflict: review current enterprise evidence.');return null;}
   await expect(page.locator('#status')).toHaveText('Enterprise operation completed.');return r.json();
  }
+ await expect(page.getByRole('combobox',{name:'Operation',exact:true})).toHaveCount(1);
  const account=await operation('account-create',{client_id:client});
  const site=await operation('site-create',{account_id:account.id,property_id:home.id,config:{home_revision:1,label:'Commercial North',site_type:'office'}});
  const site2=await operation('site-create',{account_id:account.id,property_id:otherHome.id,config:{home_revision:1,label:'Commercial South',site_type:'clinic'}});
@@ -875,7 +876,7 @@ test('enterprise contracts, real private gateway and site-scoped supervisor life
  const contexts=[await browser.newContext(),await browser.newContext()];
  try{
   const supervisor=await contexts[0].newPage(),second=await contexts[1].newPage();
-  for(const [p,credential] of [[supervisor,pa.credential],[second,pb.credential]] as const){await p.goto(origin+'/professional-portal');await p.getByLabel('Professional access credential').fill(credential);await p.getByRole('button',{name:'Sign in',exact:true}).click();await expect(p.locator('#workspace')).toBeVisible();await p.getByRole('button',{name:'Load authorized sites',exact:true}).click();await expect(p.locator('#status')).toHaveText('Commercial sites loaded.');}
+  for(const [p,credential] of [[supervisor,pa.credential],[second,pb.credential]] as const){await p.goto(origin+'/professional-portal');await p.getByLabel('Professional access credential').fill(credential);await p.getByRole('button',{name:'Sign in',exact:true}).click();await expect(p.locator('#workspace')).toBeVisible();await expect(p.locator('#status')).toHaveText('Schedule updated.');await p.getByRole('button',{name:'Load authorized sites',exact:true}).click();await expect(p.locator('#status')).toHaveText('Commercial sites loaded.');}
   await expect(supervisor.locator('#enterprise-sites')).toContainText('Commercial North');await expect(supervisor.locator('#enterprise-sites')).not.toContainText('Commercial South');
   await expect(second.locator('#enterprise-sites')).toContainText('Commercial South');await expect(second.locator('#enterprise-sites')).not.toContainText('Commercial North');
   await supervisor.getByRole('button',{name:'Open commercial site #'+site.id,exact:true}).click();await expect(supervisor.locator('#status')).toHaveText('Site tickets loaded.');
