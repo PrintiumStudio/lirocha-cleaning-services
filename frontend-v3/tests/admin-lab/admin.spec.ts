@@ -592,3 +592,64 @@ test('finance intelligence: synthetic invoice, receipt, bill, reversal, reconcil
  await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.locator('#login')).toBeVisible();await expect(page.locator('#summary')).toBeEmpty();
  await page.getByLabel('Owner email').fill('staff@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.staff!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Owner access required.');await expect(page.locator('#workspace')).toBeHidden();expect(errors).toEqual([]);expect(external).toEqual([]);
 });
+
+test('inventory intelligence: synthetic purchases, professional review, stock conservation and CSV',async({page,context,request,baseURL})=>{
+ page.setDefaultTimeout(10000);page.setDefaultNavigationTimeout(15000);
+ const origin=baseURL!,ad='/api/v1/admin/inventory/';const {randomUUID}=await import('node:crypto');
+ const post=async(path:string,data:object,token:string,code=200)=>{const r=await request.post(path,{headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})},data});expect(r.status(),'POST '+path).toBe(code);return r.json();};
+ const owner=(await post('/api/v1/auth/login',{email:'owner@example.invalid',password:passwords.owner},'')).token;
+ const staff=(await post('/api/v1/auth/login',{email:'staff@example.invalid',password:passwords.staff},'')).token;
+ const checkpoint=(s:string)=>console.log('[inventory browser] '+s);
+ const lead=await post('/api/v1/leads',{name:'Synthetic inventory browser',email:'inventory-browser@example.invalid',phone:'5550100',city:'Manchester',service:'Residential Cleaning'},owner,201);
+ await post('/api/v1/admin/leads/'+lead.id+'/transition',{expected_status:'new',status:'contacted'},owner);await post('/api/v1/admin/leads/'+lead.id+'/convert',{expected_status:'contacted'},owner,201);
+ const e=await post('/api/v1/admin/estimates',{lead_id:lead.id,version:1,rooms:[{id:1,type:'bedroom',size:'M',heavy:false,position:0}],service:'residential',frequency:'weekly',city:'Manchester',estimated_price:120},owner,201);
+ await post('/api/v1/admin/estimates/'+e.id+'/transition',{expected_status:'draft',status:'requested'},owner);await post('/api/v1/admin/estimates/'+e.id+'/transition',{expected_status:'requested',status:'accepted'},owner);
+ const j=await post('/api/v1/admin/jobs',{estimate_id:e.id},owner,201);
+ const t=await post('/api/v1/admin/governance/team',{display_name:'Synthetic inventory browser professional',work_role:'Contractor'},owner,201);
+ await post('/api/v1/admin/governance/assignments',{job_id:j.id,team_id:t.id,expected_team_id:null},owner,201);
+ const zoned=(time:number)=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'longOffset'}).formatToParts(new Date(time)).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':'+p.second+p.timeZoneName.replace('GMT','');};
+ const occupied:{start:number,end:number}[]=[];let complete=false;
+ for(let offset=0;offset<=5000;offset+=50){const res=await request.get('/api/v1/admin/schedules?limit=50&offset='+offset,{headers:{Authorization:'Bearer '+owner}});expect(res.status()).toBe(200);const rows=(await res.json()).items;for(const row of rows)occupied.push({start:Date.parse(row.starts_at),end:Date.parse(row.ends_at)});if(rows.length<50){complete=true;break;}}
+ expect(complete).toBe(true);const now=Date.now(),minute=60000;let slot:number|null=null;
+ for(let i=-40;i<=40;i+=5){const start=Math.floor(now/minute)*minute+i*minute;if(!occupied.some(x=>x.start<start+5*minute&&x.end>start)){slot=start;break;}}
+ expect(slot,'non-overlapping currently authorized service').not.toBeNull();
+ await post('/api/v1/admin/jobs/'+j.id+'/schedule',{expected_status:'pending',starts_at:zoned(slot!),ends_at:zoned(slot!+5*minute),timezone:'America/New_York'},owner);
+ const acct=await post('/api/v1/admin/professional-portal/issue',{team_id:t.id},owner,201);
+ const errors:string[]=[],external:string[]=[];const watch=(p:typeof page)=>{p.on('pageerror',x=>errors.push(x.message));p.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(origin+'/'))external.push(r.url());});};watch(page);
+ const save=async(action:string,button:string)=>{const response=page.waitForResponse(r=>r.url().endsWith('/admin/inventory/'+action)&&r.request().method()==='POST',{timeout:10000});await page.getByRole('button',{name:button,exact:true}).click();const result=await response;expect(result.status(),'inventory '+action).toBe(201);const v=await result.json();await expect(page.locator('#status')).toHaveText('Synthetic inventory record #'+v.id+' saved.');await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');return v.id;};
+ const field=(form:string,name:string)=>page.locator('#'+form+' [name='+name+']');
+ const fill=async(form:string,values:Record<string,string|number>)=>{for(const [name,value] of Object.entries(values))await field(form,name).fill(String(value));};
+ checkpoint('owner dashboard');
+ await page.goto('/inventory');await page.getByLabel('Owner email').fill('owner@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.owner!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Inventory dashboard loaded.');
+ const before=await post(ad+'report',{},owner);await post(ad+'report',{},staff,403);
+ const day=await field('order-form','expected_on').inputValue();const period={from:day,through:day};const financeBefore=await post('/api/v1/admin/finance/report',period,owner);
+ checkpoint('product and locations');
+ await fill('product-form',{sku:'SYN-BROWSER-CLOTH',label:'Synthetic browser cloth',min_qty:10,max_qty:100});await field('product-form','category').selectOption('cloth');const product=await save('product','Create product');
+ await fill('location-form',{label:'Synthetic browser central'});const central=await save('location','Create location');
+ await fill('location-form',{label:'Synthetic browser vehicle',team_id:t.id});await field('location-form','kind').selectOption('vehicle');const truck=await save('location','Create location');
+ await fill('supplier-form',{code:'SYN-BROWSER-SUP',label:'Synthetic browser supplier'});const supplier=await save('supplier','Create supplier');
+ checkpoint('purchase approval and receiving');
+ await fill('order-form',{supplier_id:supplier,product_id:product,location_id:central,quantity:10,total_cents:'10.01'});const order=await save('order','Create purchase request');
+ await fill('order-event-form',{order_id:order});await field('order-event-form','confirmed').check();await save('order-event','Record purchase decision');
+ await fill('receive-form',{order_id:order,code:'SYN-BROWSER-LOT',quantity:10});await save('receive','Receive synthetic purchase');
+ const stock=(await post(ad+'report',{},owner)).stock.find((x:any)=>x.product_id===product);expect(stock.quantity).toBe(10);
+ await fill('move-form',{lot_id:stock.lot_id,from_id:central,to_id:truck,quantity:6});await field('move-form','confirmed').check();await save('move','Record stock movement');
+ const pp=await context.newPage();watch(pp);
+ try{
+  checkpoint('professional proposed consumption');
+  await pp.goto('/professional-portal');await pp.getByLabel('Professional access credential').fill(acct.credential);await pp.getByRole('button',{name:'Sign in',exact:true}).click();await expect(pp.locator('#status')).toHaveText('Schedule updated.');
+  await pp.getByRole('button',{name:'Open service #'+j.id,exact:true}).click();await pp.getByRole('button',{name:'Load assigned supplies',exact:true}).click();await expect(pp.locator('#status')).toHaveText('Assigned supplies loaded.');await expect(pp.locator('#inventory-stock')).toContainText('6 each');
+  await pp.getByLabel('Supply request type').selectOption('consume');await pp.getByLabel('Supply product',{exact:true}).selectOption(String(product));await pp.getByLabel('Team stock location').selectOption(String(truck));await pp.getByLabel('Supply lot',{exact:true}).selectOption(String(stock.lot_id));await pp.getByLabel('Supply quantity (base units)').fill('2');
+  const requested=pp.waitForResponse(r=>r.url().endsWith('/professional-portal/inventory/request')&&r.request().method()==='POST',{timeout:10000});await pp.getByRole('button',{name:'Submit supply request'}).click();const rr=await requested;expect(rr.status()).toBe(201);const rq=await rr.json();await expect(pp.locator('#status')).toHaveText('Supply request recorded for review.');
+  const pending=await post(ad+'report',{},owner);expect(pending.inventory_value_cents-before.inventory_value_cents).toBe(1001);
+  checkpoint('owner approves and compares finance');
+  await fill('review-form',{request_id:rq.id});await field('review-form','confirmed').check();await save('review','Review supply request');
+  const after=await post(ad+'report',{},owner);expect(after.inventory_value_cents-before.inventory_value_cents).toBe(801);expect(after.consumption_30d_cents-before.consumption_30d_cents).toBe(200);expect(after.stock.find((x:any)=>x.location_id===truck&&x.product_id===product).quantity).toBe(4);
+  const financeAfter=await post('/api/v1/admin/finance/report',period,owner);expect(financeAfter.pnl).toEqual(financeBefore.pnl);expect(financeAfter.balance).toEqual(financeBefore.balance);
+  await post('/api/v1/admin/professional-portal/revoke',{account_id:acct.account_id},owner);await pp.getByRole('button',{name:'Load assigned supplies',exact:true}).click();await expect(pp.locator('#login')).toBeVisible();await expect(pp.locator('#inventory-stock')).toBeEmpty();
+ }finally{await pp.close();}
+ checkpoint('CSV and responsive access');
+ const dl=page.waitForEvent('download',{timeout:10000});await page.getByRole('button',{name:'Export inventory CSV'}).click();const download=await dl;expect(download.suggestedFilename()).toBe('synthetic-inventory-ledger.csv');const file=await download.path();expect(file).toBeTruthy();const fs=await import('node:fs/promises');const csv=await fs.readFile(file!,'utf8');expect(csv).toContain('consume');expect(csv).toContain('USD');await expect(page.locator('#status')).toHaveText('Synthetic inventory CSV exported.');await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');
+ for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.locator('#summary')).toBeEmpty();await page.getByLabel('Owner email').fill('staff@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.staff!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Owner access required.');await expect(page.locator('#workspace')).toBeHidden();expect(errors).toEqual([]);expect(external).toEqual([]);
+});
