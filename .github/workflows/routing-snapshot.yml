@@ -1,0 +1,76 @@
+name: Export homologated routing snapshot
+on:
+  pull_request:
+    branches: [feature/saas-10h-finance-intelligence]
+    types: [opened, reopened, synchronize]
+permissions:
+  contents: read
+jobs:
+  export-reviewed-pbf:
+    if: github.repository == 'PrintiumStudio/lirocha-cleaning-services' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feature/saas-10i-inventory-supply' && github.event.pull_request.base.sha == '3872ec81538125e86e147cefd73835cbac2c70e0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # No checkout, no execution of PR source, no secrets, no cache writes.
+      - name: Restore exact approved NH cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/lirocha-routing-pbf-v1/new-hampshire
+          key: lirocha-routing-pbf-v1-nh-Linux-46794229488-1
+          fail-on-cache-miss: true
+      - name: Restore exact approved MA cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/lirocha-routing-pbf-v1/massachusetts
+          key: lirocha-routing-pbf-v1-ma-Linux-46794229488-1
+          fail-on-cache-miss: true
+      - name: Verify approved publisher evidence before export
+        run: |
+          python3 - <<'PY'
+          import datetime, hashlib, json, os, pathlib, stat
+          root = pathlib.Path(os.environ['RUNNER_TEMP']) / 'lirocha-routing-pbf-v1'
+          version = '261129'
+          evidence = {
+              'new-hampshire': (72920865, 'b9f17a539d2ed55f4002c64b1498098e', 'eb464a4d4ff00ea7e1c4090e323933280869eb8cae11fc4ca04b988f2ab24300'),
+              'massachusetts': (312263808, 'b417aa50aa13ef8c9d8a4e8ee540b656', '5f02ca8d3e61a1bf206adba3b051f974fed5331ff44781d3aedfd7e62015b2e9'),
+          }
+          now = datetime.datetime.now(datetime.timezone.utc).date()
+          age = (now - datetime.date(2026,11,29)).days
+          if not 1 <= age <= 14:
+              raise SystemExit('Approved snapshot expired')
+          if root.is_symlink() or not root.is_dir() or {p.name for p in root.iterdir()} != set(evidence):
+              raise SystemExit('Unexpected snapshot root')
+          for state, (size, md5, sha) in evidence.items():
+              folder = root / state
+              name = state + '.osm.pbf'
+              if folder.is_symlink() or not folder.is_dir() or {p.name for p in folder.iterdir()} != {name, 'manifest.json'}:
+                  raise SystemExit('Unexpected cached region files')
+              payload, manifest = folder / name, folder / 'manifest.json'
+              for p in (payload, manifest):
+                  if not stat.S_ISREG(p.lstat().st_mode):
+                      raise SystemExit('Nonregular snapshot file')
+              if payload.stat().st_size != size or not 0 < manifest.stat().st_size <= 4096:
+                  raise SystemExit('Unexpected snapshot size')
+              data = json.loads(manifest.read_text(encoding='utf-8'))
+              expected = dict(schema=1, state=state, version=version,
+                              url=f'https://download.geofabrik.de/north-america/us/{state}/{state}-{version}.osm.pbf',
+                              bytes=size, md5=md5, sha256=sha)
+              if type(data) is not dict or data != expected or type(data['schema']) is not int or type(data['bytes']) is not int:
+                  raise SystemExit('Snapshot manifest differs from approved evidence')
+              with payload.open('rb') as f:
+                  actual_md5 = hashlib.file_digest(f, lambda: hashlib.md5(usedforsecurity=False)).hexdigest()
+              with payload.open('rb') as f:
+                  actual_sha = hashlib.file_digest(f, 'sha256').hexdigest()
+              if (actual_md5, actual_sha) != (md5, sha):
+                  raise SystemExit('Snapshot byte integrity failure')
+              print(f'Approved public snapshot {state}: {size} bytes MD5 {md5} SHA256 {sha}')
+          print('Approved pair verified against 10H run 46794229488')
+          PY
+      - name: Publish verified public snapshot pair
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lirocha-routing-reviewed-261129-46794229488
+          path: ${{ runner.temp }}/lirocha-routing-pbf-v1/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
