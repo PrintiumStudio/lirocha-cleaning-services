@@ -833,3 +833,62 @@ test('airbnb intelligence: manual stays, turnover window, verified linens and gu
  await page.getByLabel('Owner email').fill('staff@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.staff!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Owner access required.');await expect(page.locator('#workspace')).toBeHidden();
  expect(errors).toEqual([]);expect(external).toEqual([]);
 });
+
+test('enterprise contracts, real private gateway and site-scoped supervisor lifecycle',async({page,request,baseURL,browser})=>{
+ const {randomUUID}=await import('node:crypto');const origin=baseURL!;
+ const post=async(path:string,data:unknown,token='',code=200)=>{const r=await request.post(path,{headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})},data});expect(r.status(),path).toBe(code);return r.json();};
+ const owner=(await post('/api/v1/auth/login',{email:'owner@example.invalid',password:passwords.owner!})).token;
+ const ad='/api/v1/admin/enterprise/',pr='/api/v1/professional-portal/enterprise/';
+ const lead=await post('/api/v1/leads',{name:'Synthetic commercial browser client',email:'enterprise-browser@example.invalid',phone:'5550100',city:'Manchester',service:'Commercial Cleaning',message:'Synthetic only'},owner,201);
+ await post('/api/v1/admin/leads/'+lead.id+'/transition',{expected_status:'new',status:'contacted'},owner);
+ const converted=await post('/api/v1/admin/leads/'+lead.id+'/convert',{expected_status:'contacted'},owner,201);
+ const client=converted.client_id;
+ const profile={label:'Commercial fixture',sqft:1200,rooms:[{key:1,type:'bedroom',size:'M',sqft:160,floor:'hardwood',surfaces:['wood'],delicate:false,heavy:false}],pets:[],restrictions:['no_bleach'],preferences:[]};
+ const home=await post('/api/v1/admin/home-dna/create',{client_id:client,request_key:randomUUID(),profile},owner,201);
+ const otherHome=await post('/api/v1/admin/home-dna/create',{client_id:client,request_key:randomUUID(),profile:{...profile,label:'Second commercial fixture'}},owner,201);
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ const write=(x:Record<string,unknown>)=>({...x,request_key:randomUUID(),confirmed:true});
+ await page.goto('/enterprise');await page.getByLabel('Owner email').fill('owner@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.owner!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Enterprise dashboard loaded.');
+ async function operation(action:string,fields:Record<string,unknown>,confirm=true,code=201){
+  await page.getByLabel('Operation',{exact:true}).selectOption(action);
+  for(const [key,value] of Object.entries(fields))await page.locator('#field-'+key).fill(value===null?'':typeof value==='object'?JSON.stringify(value):String(value));
+  if(confirm)await page.getByLabel('Confirm internal action').check();
+  const p=page.waitForResponse(r=>r.url().endsWith('/admin/enterprise/'+action)&&r.request().method()==='POST',{timeout:15000});
+  await page.getByRole('button',{name:'Run operation',exact:true}).click();const r=await p;expect(r.status()).toBe(code);await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');
+  if(code===409){await expect(page.locator('#status')).toHaveText('Conflict: review current enterprise evidence.');return null;}
+  await expect(page.locator('#status')).toHaveText('Enterprise operation completed.');return r.json();
+ }
+ const account=await operation('account-create',{client_id:client});
+ const site=await operation('site-create',{account_id:account.id,property_id:home.id,config:{home_revision:1,label:'Commercial North',site_type:'office'}});
+ const site2=await operation('site-create',{account_id:account.id,property_id:otherHome.id,config:{home_revision:1,label:'Commercial South',site_type:'clinic'}});
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const config={status:'active',starts_on:today,ends_on:today,frequency:'weekly',service:'commercial',billing_basis:'monthly',reference_cents:250000,renewal_days:30,sla:Object.fromEntries(['low','normal','high','urgent'].map(p=>[p,{response_minutes:60,resolution_minutes:120}])),site_ids:[site.id,site2.id]};
+ const contract=await operation('contract-create',{account_id:account.id,config});expect(contract.site_ids).toEqual([site.id,site2.id]);
+ await operation('contract-create',{account_id:account.id,config},true,409);
+ const persisted=await post(ad+'contract-list',{account_id:account.id,after_id:0,limit:50},owner);expect(persisted.items).toHaveLength(1);
+ const team=await post('/api/v1/admin/governance/team',{display_name:'Synthetic commercial supervisor A',work_role:'Contractor'},owner,201);
+ const team2=await post('/api/v1/admin/governance/team',{display_name:'Synthetic commercial supervisor B',work_role:'Contractor'},owner,201);
+ const pa=await post('/api/v1/admin/professional-portal/issue',{team_id:team.id},owner,201),pb=await post('/api/v1/admin/professional-portal/issue',{team_id:team2.id},owner,201);
+ const expiry=Math.floor(Date.now()/1000)+3600;
+ await operation('access-event',{site_id:site.id,professional_account_id:pa.account_id,kind:'grant',expires_at:expiry});
+ await operation('access-event',{site_id:site2.id,professional_account_id:pb.account_id,kind:'grant',expires_at:expiry});
+ const contexts=[await browser.newContext(),await browser.newContext()];
+ try{
+  const supervisor=await contexts[0].newPage(),second=await contexts[1].newPage();
+  for(const [p,credential] of [[supervisor,pa.credential],[second,pb.credential]] as const){await p.goto(origin+'/professional-portal');await p.getByLabel('Professional access credential').fill(credential);await p.getByRole('button',{name:'Sign in',exact:true}).click();await expect(p.locator('#workspace')).toBeVisible();await p.getByRole('button',{name:'Load authorized sites',exact:true}).click();await expect(p.locator('#status')).toHaveText('Commercial sites loaded.');}
+  await expect(supervisor.locator('#enterprise-sites')).toContainText('Commercial North');await expect(supervisor.locator('#enterprise-sites')).not.toContainText('Commercial South');
+  await expect(second.locator('#enterprise-sites')).toContainText('Commercial South');await expect(second.locator('#enterprise-sites')).not.toContainText('Commercial North');
+  await supervisor.getByRole('button',{name:'Open commercial site #'+site.id,exact:true}).click();await expect(supervisor.locator('#status')).toHaveText('Site tickets loaded.');
+  await supervisor.getByLabel('Operational note').fill('Synthetic inspection request');const tResponse=supervisor.waitForResponse(r=>r.url().endsWith('/professional-portal/enterprise/ticket-create')&&r.request().method()==='POST');
+  await supervisor.getByRole('button',{name:'Open site ticket',exact:true}).click();const t=await tResponse;expect(t.status()).toBe(201);const ticket=await t.json();await expect(supervisor.locator('#status')).toHaveText('Site ticket created.');
+  const ackResponse=supervisor.waitForResponse(r=>r.url().endsWith('/professional-portal/enterprise/ticket-event')&&r.request().method()==='POST');await supervisor.getByRole('button',{name:'Acknowledge ticket #'+ticket.id,exact:true}).click();expect((await ackResponse).status()).toBe(201);await expect(supervisor.locator('#status')).toHaveText('Ticket event saved.');
+  const current=await post(ad+'ticket-get',{id:ticket.id},owner);expect(current.state).toBe('acknowledge');
+  const resolved=await operation('ticket-event',{ticket_id:ticket.id,kind:'resolve',expected_event_id:current.last_event_id,note:''});expect(resolved.state).toBe('resolve');
+  await operation('access-event',{site_id:site.id,professional_account_id:pa.account_id,kind:'revoke',expires_at:null});
+  await supervisor.getByRole('button',{name:'Load authorized sites',exact:true}).click();await expect(supervisor.locator('#status')).toHaveText('Commercial sites loaded.');await expect(supervisor.locator('#enterprise-sites')).toBeEmpty();
+  await second.getByRole('button',{name:'Sign out',exact:true}).click();await expect(second.locator('#enterprise-sites')).toBeEmpty();
+ }finally{for(const c of contexts)await c.close();}
+ for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ expect(await page.evaluate(()=>({local:Object.keys(localStorage),session:Object.keys(sessionStorage)}))).toEqual({local:[],session:[]});
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.locator('#workspace')).toBeHidden();await expect(page.locator('#result')).toBeEmpty();expect(errors).toEqual([]);
+});
