@@ -17,7 +17,7 @@ test('Super Admin metadata only, auditor and immutable plan visibility',async({p
 });
 test('White Label isolation and no shared tokens in one browser context',async({context,request})=>{
  const a=await context.newPage(),b=await context.newPage();const errors:string[]=[];a.on('pageerror',e=>errors.push(e.message));b.on('pageerror',e=>errors.push(e.message));
- await Promise.all([a.goto(A),b.goto(B)]);await expect(a.locator('#synmeron-brand')).toContainText('Synthetic Li Rocha');await expect(b.locator('#synmeron-brand')).toContainText('Synthetic Evergreen');
+ await Promise.all([a.goto(A),b.goto(B)]);await expect(a.locator('#synmeron-brand')).toContainText('Synthetic Li Rocha');await expect(b.locator('#synmeron-brand')).toContainText('Synthetic Evergreen');await expect(b.locator('header').getByText('LI ROCHA',{exact:true})).toBeHidden();
  expect(await a.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--synmeron-primary').trim())).toBe('#081d70');expect(await b.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--synmeron-primary').trim())).toBe('#174b37');
  const t=await login(request,A,pwA);expect((await request.get(B+'/api/v1/me',{headers:{Authorization:'Bearer '+t}})).status()).toBe(401);
  await a.locator('#email').fill('owner@example.invalid');await a.locator('#password').fill(pwA);await a.locator('#login button').click();await expect(a.locator('#workspace')).toBeVisible();await expect(b.locator('#workspace')).toBeHidden();

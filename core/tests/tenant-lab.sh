@@ -15,12 +15,15 @@ mkdir -m 0700 "$PLATFORM_SECRET_DIR" "$work/a" "$work/b"
 for role in platform_admin platform_runtime platform_backup; do openssl rand -hex 32 > "$PLATFORM_SECRET_DIR/$role"; chmod 0444 "$PLATFORM_SECRET_DIR/$role"; done
 for t in a b; do for role in admin migrator runtime backup tenant_guard; do openssl rand -hex 32 > "$work/$t/$role"; chmod 0444 "$work/$t/$role"; done; done
 export LR_PLATFORM_PW="$(openssl rand -hex 24)" LR_PLATFORM_AUDITOR_PW="$(openssl rand -hex 24)" LR_TENANT_B_PW="$(openssl rand -hex 24)"
-pc(){ docker compose -p "$CONTROL_PROJECT" -f platform-lab/compose.control.yaml "$@"; }
-ta(){ TENANT_ID="$a_id" TENANT_GUARD_ROLE="$a_role" TENANT_SECRET_DIR="$work/a" TENANT_GUARD_NETWORK="${CONTROL_PROJECT}_guard_a" docker compose -p "$a_project" -f platform-lab/compose.tenant.yaml "$@"; }
-tb(){ TENANT_ID="$b_id" TENANT_GUARD_ROLE="$b_role" TENANT_SECRET_DIR="$work/b" TENANT_GUARD_NETWORK="${CONTROL_PROJECT}_guard_b" docker compose -p "$b_project" -f platform-lab/compose.tenant.yaml "$@"; }
-src(){ docker compose -p "$baseline" -f compose.yaml -f ../admin-lab/compose.yaml "$@"; }
+pc(){ docker compose -p "$CONTROL_PROJECT" -f "$root/core/platform-lab/compose.control.yaml" "$@"; }
+ta(){ TENANT_ID="$a_id" TENANT_GUARD_ROLE="$a_role" TENANT_SECRET_DIR="$work/a" TENANT_GUARD_NETWORK="${CONTROL_PROJECT}_guard_a" docker compose -p "$a_project" -f "$root/core/platform-lab/compose.tenant.yaml" "$@"; }
+tb(){ TENANT_ID="$b_id" TENANT_GUARD_ROLE="$b_role" TENANT_SECRET_DIR="$work/b" TENANT_GUARD_NETWORK="${CONTROL_PROJECT}_guard_b" docker compose -p "$b_project" -f "$root/core/platform-lab/compose.tenant.yaml" "$@"; }
+src(){ docker compose -p "$baseline" -f "$root/core/compose.yaml" -f "$root/admin-lab/compose.yaml" "$@"; }
 cleanup(){ if [[ -n "$a_id" && -n "$a_role" ]]; then ta down -v --remove-orphans >/dev/null 2>&1 || true; fi; if [[ -n "$b_id" && -n "$b_role" ]]; then tb down -v --remove-orphans >/dev/null 2>&1 || true; fi; pc down -v --remove-orphans >/dev/null 2>&1 || true; rm -rf "$work"; }
 trap cleanup EXIT
+node --check "$root/admin-lab/public/platform.js"
+node --check "$root/admin-lab/public/tenant-brand.js"
+node --check "$root/core/tests/tenant-isolation.mjs"
 wait_url(){ local url="$1"; for i in {1..40}; do if curl -fsS --max-time 2 "$url/" >/dev/null; then break; fi; sleep 1; done; curl -fsS "$url/" >/dev/null; }
 port_url(){ local binding; binding="$("$1" port "$2" 8080)"; [[ "$binding" =~ ^127\.0\.0\.1:[0-9]{1,5}$ ]]; printf 'http://%s' "$binding"; }
 # Preserve the original browser lab database as a read-only migration source.

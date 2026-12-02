@@ -17,7 +17,7 @@ final class PlatformLedger{
   return PlatformDatabase::tx($this->p,function()use($actor,$action,$key,$h,$fn){
    $this->lock();$current=$this->q('SELECT u.id FROM platform.platform_users u JOIN platform.platform_sessions s ON s.user_id=u.id WHERE u.id=? AND u.role=\'admin\' AND u.active AND s.id=? AND s.expires_at>now() AND s.revoked_at IS NULL',[$actor['id'],$actor['session_id']])->fetchColumn();if(!$current)throw new PlatformFault(401);
    $old=$this->q('SELECT actor_id,payload_hash,result FROM platform.platform_audit_events WHERE request_key=?',[$key])->fetch();if($old){if((int)$old['actor_id']!==$actor['id']||!hash_equals(trim($old['payload_hash']),$h))throw new PlatformFault(409);return [200,json_decode($old['result'],true,16,JSON_THROW_ON_ERROR)];}
-   $v=$fn();$this->q('INSERT INTO platform.platform_audit_events(actor_id,action,entity,request_key,payload_hash,result) VALUES (?,?,?,?,?,CAST(? AS jsonb))',[$actor['id'],$action,'platform',$key,$h,json_encode($v,JSON_THROW_ON_ERROR)]);return [201,$v];
+   $v=$fn();$entity=(string)($v['organization_id']??$v['plan_id']??$v['license_id']??$v['id']??'platform');$this->q('INSERT INTO platform.platform_audit_events(actor_id,action,entity,request_key,payload_hash,result) VALUES (?,?,?,?,?,CAST(? AS jsonb))',[$actor['id'],$action,$entity,$key,$h,json_encode($v,JSON_THROW_ON_ERROR)]);return [201,$v];
   });
  }
  function addVersion(string $plan,int $expected,int $seats,?int $price,array $mods):array{

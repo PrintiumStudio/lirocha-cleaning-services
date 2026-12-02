@@ -99,4 +99,5 @@ npx playwright test --config=tests/admin-lab/playwright.config.ts --reporter=lin
 echo 'Private admin lab: PASS (Core remains unexposed)'
 
 # Mandatory multi-tenant gate after all original browser scenarios; no production services.
+cd "$root/core"
 bash "$root/core/tests/tenant-lab.sh" "$project"
