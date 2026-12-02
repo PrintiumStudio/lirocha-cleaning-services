@@ -22,6 +22,7 @@ final class SmartAISources{
  private static function rows(array $r,array $ints,array $enums=[],array $bools=[]):array{
   $v=[];foreach($r['items'] as $x){$row=self::ints($x,$ints);foreach($enums as $k=>$allowed)$row[$k]=self::enum($x[$k]??null,$allowed);foreach($bools as $k){$b=$x[$k]??null;if($b!==null&&!is_bool($b))throw new SmartAIFault(503);$row[$k]=$b;}$v[]=$row;}return $v;
  }
+ private static function scheduleRows(array $r,array $rows):array{foreach($rows as $i=>&$row){foreach(['starts_at','ends_at'] as $k){$raw=$r['items'][$i][$k]??null;if($raw===null){$row[$k]=null;continue;}if(!is_string($raw)||!preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}(?::?\d{2})?)$/D',$raw)||strtotime($raw)===false)throw new SmartAIFault(503);$row[$k]=gmdate('c',strtotime($raw));}}unset($row);return $rows;}
  private static function page(array $r,array $a,array $rows):array{return ['metrics'=>['page_count'=>count($rows)],'rows'=>$rows,'partial'=>($r['has_more']??false)||count($rows)===$a['limit']||$a['after_id']>0,'next_after_id'=>($r['next_after_id']??(count($rows)===$a['limit']?end($rows)['id']:null)),'scope'=>'page_only'];}
  private function business(string $id,array $a,array $actor,string $t):array{
   $this->identity->check($actor,$t);$this->calls+=($id==='business-intelligence'?4:1);if($this->calls>5||$this->p->inTransaction())throw new SmartAIFault(503);
@@ -50,15 +51,16 @@ final class SmartAISources{
    case 'enterprise-review':$r=$this->call(EnterpriseIntelligence::class,$p.'enterprise/dashboard',$a,$actor,$t);$tickets=$r['tickets'];$v=['metrics'=>['tickets'=>count($tickets),'response_breaches'=>count(array_filter($tickets,fn($x)=>$x['response_breached']===true)),'resolution_breaches'=>count(array_filter($tickets,fn($x)=>$x['resolution_breached']===true)),'renewal_review'=>count($r['renewal_review']),'linked_sites'=>count($r['service_performance']['sites'])],'partial'=>false,'from'=>$a['from'],'through'=>$a['through']];break;
    case 'governance-status':$r=$this->call(AdminGovernance::class,$p.'governance/billing-summary',[],$actor,$t,'GET');$v=['metrics'=>['billing_drafts'=>self::numericTree($r['statuses'])],'currency'=>'USD','partial'=>false];break;
    case 'my-quotes':$r=$this->call(CustomerPortal::class,$c.'quotes',$a,$actor,$t);$v=self::page($r,$a,self::rows($r,['id','total_cents'],[],['current','approval_requested']));$v['currency']='USD';break;
-   case 'my-services':$r=$this->call(CustomerPortal::class,$c.'services',$a,$actor,$t);$v=self::page($r,$a,self::rows($r,['id'],['status'=>['pending','scheduled','active','completed','cancelled']]));break;
+   case 'my-services':$r=$this->call(CustomerPortal::class,$c.'services',$a,$actor,$t);$v=self::page($r,$a,self::scheduleRows($r,self::rows($r,['id'],['status'=>['pending','scheduled','active','completed','cancelled']])));break;
    case 'my-requests':$r=$this->call(CustomerPortal::class,$c.'requests',$a,$actor,$t);$v=self::page($r,$a,self::rows($r,['id'],['kind'=>['property','quote_approval','booking','cancellation']]));break;
-   case 'my-workday':$r=$this->call(ProfessionalPortal::class,$pro.'schedule',$a,$actor,$t);$v=self::page($r,$a,self::rows($r,['id'],['status'=>['scheduled','active'],'state'=>['not_started','check_in','pause','resume','check_out']]));break;
+   case 'my-workday':$r=$this->call(ProfessionalPortal::class,$pro.'schedule',$a,$actor,$t);$v=self::page($r,$a,self::scheduleRows($r,self::rows($r,['id'],['status'=>['scheduled','active'],'state'=>['not_started','check_in','pause','resume','check_out']])));break;
    case 'my-quality':$r=$this->call(QualityIntelligence::class,$pro.'quality/list',$a,$actor,$t);$v=self::page($r,$a,self::rows($r,['id','job_id'],['phase'=>['open','finalized','reopened','published','pending']],['current_assignment','published']));break;
-   case 'my-training':$r=$this->call(AcademyIntelligence::class,$pro.'academy/list',$a,$actor,$t);$v=self::page($r,$a,self::rows($r,['id'],['status'=>['learning','assessment_ready','practical_pending','certified','superseded','locked','ready_to_certify','attempts_exhausted','review_required']]));break;
+   case 'my-training':$r=$this->call(AcademyIntelligence::class,$pro.'academy/list',$a,$actor,$t);$v=self::page($r,$a,self::rows($r,['id','progress_percent','lesson_count'],['status'=>['learning','assessment_ready','practical_pending','certified','superseded','locked','ready_to_certify','attempts_exhausted','review_required']]));break;
    case 'my-supplies':$r=$this->call(InventoryIntelligence::class,$pro.'inventory/list',$a,$actor,$t);$v=['metrics'=>['stock_lots'=>count($r['stock']),'products'=>count($r['products']),'requests'=>count($r['requests'])],'partial'=>false];break;
    case 'my-site-tickets':$r=$this->call(EnterpriseIntelligence::class,$pro.'enterprise/ticket-list',$a,$actor,$t);$v=self::page($r,$a,self::rows($r,['id','site_id'],['state'=>['open','acknowledge','propose-resolution','resolve','reopen','cancel'],'priority'=>['low','normal','high','urgent']],['response_breached','resolution_breached']));break;
    default:throw new SmartAIFault(400);
   }
+  if(in_array($id,SmartAIRegistry::SAVABLE,true))$v['scope_params']=(object)$a;
   if(strlen(AutomationPolicy::json($v))>16384)throw new SmartAIFault(503);
   return ['source'=>$source,'version'=>1,'source_calls'=>$this->calls,'evidence'=>$v,'digest'=>AutomationPolicy::hash([$source,1,$v])];
  }

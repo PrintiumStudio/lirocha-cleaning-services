@@ -38,6 +38,7 @@ try{
  $team=(int)$m->query("INSERT INTO core.team_members(display_name,work_role) VALUES ('Synthetic smartai crew','Contractor') RETURNING id")->fetchColumn();
  $profile=['label'=>'Synthetic smartai property','sqft'=>1200,'rooms'=>[['key'=>1,'type'=>'bedroom','size'=>'M','sqft'=>160,'floor'=>'hardwood','surfaces'=>['wood'],'delicate'=>false,'heavy'=>false]],'pets'=>[],'restrictions'=>['no_bleach'],'preferences'=>[]];
  $pid=reqN($api,'/v1/admin/home-dna/create',['client_id'=>$client,'request_key'=>uuidN(),'profile'=>$profile],$o,201)['id'];
+ $peerProperty=reqN($api,'/v1/admin/home-dna/create',['client_id'=>$client,'request_key'=>uuidN(),'profile'=>array_replace($profile,['label'=>'Synthetic peer property'])],$o,201)['id'];
  $pa=reqN($api,'/v1/admin/professional-portal/issue',['team_id'=>$team],$o,201);$pro=reqN($api,'/v1/professional-portal/login',['credential'=>$pa['credential']],'')['token'];reqN($api,$ad.'catalog',[],$pro,401);
  $ca=reqN($api,'/v1/admin/customer-portal/issue',['client_id'=>$client],$o,201);$customer=reqN($api,'/v1/customer-portal/login',['credential'=>$ca['credential']],'')['token'];reqN($api,$ad.'catalog',[],$customer,401);
  reqN($api,'/v1/customer-portal/submit',['kind'=>'property','target_id'=>null,'label'=>'SYNTHETIC PRIVATE SENTINEL LABEL','desired_date'=>null,'request_key'=>uuidN()],$customer,201);
@@ -96,13 +97,14 @@ try{
  $rv=$review($run);$result=$call('review',$rv,201);ckN($result['state']==='approved'&&!$result['commercial_action_authorized'],'approval is acknowledgment only');ckN($call('review',$rv)['state']==='approved','review replay');
  $fb=$write(['run_id'=>$run['id'],'useful'=>true]);$feedback=$call('feedback',$fb,201);ckN(!$feedback['learning_enabled']&&$call('feedback',$fb)['id']===$feedback['id'],'immutable feedback no learning');
  $call('feedback',$write(['run_id'=>$run['id'],'useful'=>false]),409);
- $ep=$preview('home-dna',['id'=>$pid]);$homeRun=$call('prepare',$prepare($ep,['id'=>$pid]),201);
+ $ep=$preview('home-dna',['id'=>$pid]);$peer=$preview('home-dna',['id'=>$peerProperty]);ckN($peer['evidence_hash']!==$ep['evidence_hash'],'same room count and revision cannot substitute another property');$call('prepare',array_replace($prepare($ep,['id'=>$pid]),['params'=>(object)['id'=>$peerProperty]]),409);$homeRun=$call('prepare',$prepare($ep,['id'=>$pid]),201);
  reqN($api,'/v1/admin/home-dna/revise',['id'=>$pid,'expected_revision'=>1,'profile'=>array_replace($profile,['label'=>'SYNTHETIC PRIVATE UPDATED LABEL'])],$o,200);
  ckN($call('run-get',['run_id'=>$homeRun['id']])['freshness']==='stale','source revision invalidation');$call('review',$review($homeRun),409);ckN($call('run-get',['run_id'=>$homeRun['id']])['state']==='stale','staleness recorded');
  $e=$preview('inventory-manager');$race=$call('prepare',$prepare($e,[]),201);$children=[];
  for($i=0;$i<2;$i++){$proc=proc_open(['php',__FILE__,'--race'],[0=>['pipe','r'],1=>['pipe','w'],2=>['file','/dev/null','w']],$pipes);if(!is_resource($proc))throw new RuntimeException('race child');stream_set_timeout($pipes[1],20);fwrite($pipes[0],json_encode(['token'=>$o,'body'=>$review($race)],JSON_THROW_ON_ERROR)."\n");fflush($pipes[0]);$children[]=[$proc,$pipes[0],$pipes[1]];}
  $statuses=[];try{foreach($children as [$proc,$in,$out])ckN(trim((string)fgets($out))==='ready','review contender ready');foreach($children as [$proc,$in,$out]){fwrite($in,"go\n");fflush($in);fclose($in);}foreach($children as [$proc,$in,$out])$statuses[]=json_decode(trim((string)fgets($out)),true,16,JSON_THROW_ON_ERROR)['status'];}finally{foreach($children as [$proc,$in,$out]){if(is_resource($in))fclose($in);if(is_resource($out))fclose($out);ckN(proc_close($proc)===0,'review contender exit');}}
  sort($statuses);ckN($statuses===[201,409],'concurrent review exactly one');
+ $neg=$preview('inventory-manager');$negative=$call('prepare',$prepare($neg,[]),201);$call('review',$review($negative,'rejected'),201);$call('feedback',$write(['run_id'=>$negative['id'],'useful'=>false]),201);ckN($call('run-get',['run_id'=>$negative['id']])['feedback']===false,'negative feedback distinct from absent feedback');
  $e=$preview('inventory-manager');$paused=$call('prepare',$prepare($e,[]),201);$call('policy-event',$policyWrite(1,false),201);$preview('inventory-manager',[],409);reqN($api,$cu.'catalog',[],$customer,409);$call('review',$review($paused),409);$call('policy-event',$policyWrite(2,true),201);
  reqN($api,$enterprise.'access-event',$write(['site_id'=>$site,'professional_account_id'=>$pa['account_id'],'kind'=>'revoke','expires_at'=>null]),$o,201);$pv($pr,'my-site-tickets',$page+['site_id'=>$site],$pro,404);
  reqN($api,'/v1/admin/customer-portal/revoke',['account_id'=>$ca['account_id']],$o);reqN($api,$cu.'catalog',[],$customer,401);

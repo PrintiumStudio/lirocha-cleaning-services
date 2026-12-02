@@ -19,7 +19,7 @@ final class SmartAIIntelligence{
  private function audit(int $o,string $action,int $id):void{$this->auth->audit($o,'smart-ai-'.$action,'smart_ai',$id,'success');}
  private function preview(string $id,array $params,array $actor,string $t):array{
   $pol=$this->enabled($actor['owner']);$s=$this->sources->collect($id,$params,$actor,$t);$this->identity->check($actor,$t);if($this->enabled($actor['owner'])!==$pol)throw new SmartAIFault(409);
-  $decision=SmartAIPlanner::decide($id,$s);$hash=AutomationPolicy::hash([$id,$pol['version'],$this->registry->manifest,$s['digest'],$decision]);
+  $decision=SmartAIPlanner::decide($id,$s);$scope=in_array($id,SmartAIRegistry::SAVABLE,true)?(object)$params:null;$hash=AutomationPolicy::hash([$id,$pol['version'],$this->registry->manifest,$scope,$s['digest'],$decision]);
   return ['intent'=>$id,'policy_version'=>$pol['version'],'manifest_hash'=>$this->registry->manifest,'skills_manifest_hash'=>$this->registry->skillsHash,'sources'=>[$s],'recommendation'=>$decision,'evidence_hash'=>$hash,'as_of'=>gmdate('c'),'dry_run'=>true,'non_atomic_sources'=>true,'commercial_action_authorized'=>false];
  }
  private function prepare(array $a,array $actor,string $t):array{
