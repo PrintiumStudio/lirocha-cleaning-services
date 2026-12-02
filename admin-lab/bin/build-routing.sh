@@ -34,6 +34,12 @@ DEADLINE = time.monotonic() + 32 * 60
 class BadRange(Exception):
     pass
 
+# A redirect can be the last received header when the next hop times out.
+# Such headers never prove a byte range. Retry only recognized transport
+# failures, not terminal redirects, protocol/TLS policy errors or bad ranges.
+TRANSIENT_CURL = frozenset((5,6,7,16,18,28,35,52,55,56,92))
+REDIRECT_STATUS = frozenset(('301','302','303','307','308'))
+
 def fetch_range(url, start, end, dest, deadline, testing=False):
     remain = deadline - time.monotonic()
     if remain < 1:
@@ -44,26 +50,49 @@ def fetch_range(url, start, end, dest, deadline, testing=False):
     proto = "=http" if testing else "=https"
     args = ["curl", "--silent", "--show-error", "--fail", "--location",
             "--max-redirs", "3", "--proto", proto, "--proto-redir", proto,
-            "--connect-timeout", "20", "--max-time", str(min(180, int(remain))),
+            "--connect-timeout", "20", "--max-time", str(min(2 if testing else 180, max(1,int(remain)))),
             "--max-filesize", str(max(65536, end-start+1)), "--header", "Accept-Encoding: identity",
             "--range", f"{start}-{end}", "--dump-header", str(hdr), "--output", str(dest), url]
     if testing:
         args[1:1] = ["--noproxy", "*"]
-    result = subprocess.run(args, capture_output=True, text=True, timeout=min(185, max(2, remain+2)))
+    try:
+        result = subprocess.run(args, capture_output=True, text=True, timeout=min(185, max(2, remain+2)))
+    except subprocess.TimeoutExpired:
+        # A process killed before curl returns cannot attest to its body.
+        dest.unlink(missing_ok=True)
+        hdr.unlink(missing_ok=True)
+        return None, 0
     headers = hdr.read_text(encoding="iso-8859-1") if hdr.exists() else ""
     hdr.unlink(missing_ok=True)
     blocks = [block for block in re.split(r"\n\s*\n", headers) if block.startswith("HTTP/")]
     size = dest.stat().st_size if dest.exists() else 0
     if not blocks:
         dest.unlink(missing_ok=True)
-        return None, 0
+        if result.returncode in TRANSIENT_CURL:
+            return None, 0
+        raise BadRange(f"missing range response headers (curl {result.returncode})")
     lines = blocks[-1].splitlines()
     status = lines[0].split()
-    if len(status)<2 or status[1] != "206":
+    code = status[1] if len(status)>1 else ""
+    if code != "206":
         dest.unlink(missing_ok=True)
-        if len(status)>1 and status[1] in ("408","429","500","502","503","504"):
+        if code in ("408","429","500","502","503","504"):
+            return None, 0
+        if code in REDIRECT_STATUS and result.returncode in TRANSIENT_CURL:
+            locations = [line.split(":",1)[1].strip() for line in lines[1:]
+                         if ":" in line and line.split(":",1)[0].strip().lower()=="location"]
+            if len(locations)==1 and locations[0] and not any(ord(c)<32 or ord(c)==127 for c in locations[0]):
+                print(f"Interrupted redirect ({code}, curl {result.returncode}); retry without body",flush=True)
+                return None, 0
+        # Proxy CONNECT may succeed before the TLS/HTTP request is interrupted.
+        if code=="200" and lines[0].lower().endswith("connection established") and result.returncode in TRANSIENT_CURL:
             return None, 0
         raise BadRange("source did not honor byte range: " + lines[0])
+    if not headers.endswith("\n\n"):
+        dest.unlink(missing_ok=True)
+        if result.returncode in TRANSIENT_CURL:
+            return None, 0
+        raise BadRange("incomplete range response headers")
     fields = {}
     for line in lines[1:]:
         if ":" in line:
@@ -86,7 +115,9 @@ def fetch_range(url, start, end, dest, deadline, testing=False):
     # from an independently verified range; never append an HTTP error body.
     if result.returncode not in (0,18,28,56):
         dest.unlink(missing_ok=True)
-        return None,0
+        if result.returncode in TRANSIENT_CURL:
+            return None,0
+        raise BadRange(f"non-retryable range transfer failure (curl {result.returncode})")
     if result.returncode==0 and size!=length:
         raise BadRange("successful range has incorrect byte count")
     return total,size
@@ -214,6 +245,7 @@ def self_test():
     interrupted=set()
     resumed=set()
     checksum_attempts=[]
+    redirect_attempts=[]
     lock=threading.Lock()
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self,*args):
@@ -238,13 +270,34 @@ def self_test():
                 self.end_headers()
                 self.wfile.write(value)
                 return
-            if self.path=="/redirect":
+            if self.path in ("/redirect","/redirect-interrupted","/redirect-loop","/redirect-terminal"):
                 body=b"x"*2048
+                target="/good"
+                if self.path=="/redirect-interrupted":
+                    with lock:
+                        redirect_attempts.append(1)
+                        if len(redirect_attempts)==1:
+                            target="/redirect-stall"
+                elif self.path=="/redirect-loop":
+                    target="/redirect-loop"
                 self.send_response(301)
-                self.send_header("Location","/good")
+                if self.path!="/redirect-terminal":
+                    self.send_header("Location",target)
                 self.send_header("Content-Length",str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+                return
+            if self.path=="/redirect-stall":
+                # The redirected connection stalls before any final headers.
+                # Local-only curl timeout is two seconds; no external network.
+                time.sleep(3)
+                self.close_connection=True
+                return
+            if self.path=="/range-ignored":
+                self.send_response(200)
+                self.send_header("Content-Length","1")
+                self.end_headers()
+                self.wfile.write(b"x")
                 return
             match=re.fullmatch(r"bytes=(\d+)-(\d+)",self.headers.get("Range",""))
             if not match:
@@ -292,6 +345,23 @@ def self_test():
             redirect=root/"redirect";redirect.mkdir()
             assert probe(url+"/redirect",redirect,time.monotonic()+10,True)==len(payload)
             print("Segmented downloader redirect with nonempty body: PASS",flush=True)
+            recovery=root/"redirect-recovery";recovery.mkdir()
+            abandoned=recovery/"abandoned.part"
+            assert fetch_range(url+"/redirect-interrupted",0,0,abandoned,time.monotonic()+10,True)==(None,0)
+            assert not abandoned.exists() and len(redirect_attempts)==1
+            assert probe(url+"/redirect-interrupted",recovery,time.monotonic()+10,True)==len(payload)
+            assert len(redirect_attempts)==2 and (recovery/"probe.part").read_bytes()==payload[:1]
+            print("Interrupted redirect recovery discards unverified body: PASS",flush=True)
+            for fixture in ("redirect-terminal","redirect-loop","range-ignored"):
+                rejected=root/fixture;rejected.mkdir()
+                target=rejected/"rejected.part"
+                try:
+                    fetch_range(url+"/"+fixture,0,0,target,time.monotonic()+10,True)
+                except BadRange:
+                    assert not target.exists()
+                    print(f"Segmented downloader {fixture} rejection: PASS",flush=True)
+                else:
+                    raise AssertionError(f"invalid response accepted: {fixture}")
             bad=root/"bad";bad.mkdir()
             try:
                 probe(url+"/bad",bad,time.monotonic()+10,True)
