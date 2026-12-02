@@ -12,7 +12,7 @@ function httpK(string $url,string $path,array $body,string $token,string $origin
  $headers=['Host: 127.0.0.1:8080','Origin: '.$origin,'Content-Type: application/json','Connection: close','Authorization: Bearer '.$token];
  $ctx=stream_context_create(['http'=>['method'=>'POST','header'=>implode("\r\n",$headers),'content'=>json_encode((object)$body,JSON_THROW_ON_ERROR),'ignore_errors'=>true,'follow_location'=>0,'timeout'=>20]]);
  $f=@fopen($url.$path,'rb',false,$ctx);if(!$f)throw new RuntimeException('Gateway unavailable');$meta=stream_get_meta_data($f);$raw=stream_get_contents($f);fclose($f);
- if(!preg_match('~^HTTP/\S+ ([1-5][0-9]{2})~',$meta['wrapper_data'][0]??'',$v))throw new RuntimeException('Invalid gateway');return [(int)$v[1],json_decode($raw,true,32,JSON_THROW_ON_ERROR),$meta['wrapper_data']];
+ if(!preg_match('~^HTTP/\S+ ([1-5][0-9]{2})~',$meta['wrapper_data'][0]??'',$v))throw new RuntimeException('Invalid gateway');return [(int)$v[1],json_decode($raw,true,32,JSON_THROW_ON_ERROR),$meta['wrapper_data'],$raw];
 }
 function quietK(array $cmd,array $env):int{$p=proc_open($cmd,[0=>['file','/dev/null','r'],1=>['file','/dev/null','w'],2=>['file','/dev/null','w']],$pipes,null,$env);return is_resource($p)?proc_close($p):1;}
 function digestK(PDO $p,string $table,string $sort='id'):string{return $p->query("SELECT md5(coalesce(string_agg(to_jsonb(x)::text,',' ORDER BY $sort),'')) FROM core.$table x")->fetchColumn();}
@@ -150,6 +150,7 @@ try{
  foreach(AutomationLedger::TABLES as $t){deniedK(fn()=>$r->exec("DELETE FROM core.automation_$t"),'runtime delete denied '.$t,['42501']);deniedK(fn()=>$r->exec("UPDATE core.automation_$t SET owner_id=owner_id"),'runtime update denied '.$t,['42501']);}
  $page=$call('run-list',['after_id'=>0,'limit'=>1]);ckK(count($page['items'])===1&&is_int($page['next_after_id']),'bounded run pagination');
  $gw=getenv('HOME_DNA_GATEWAY');ckK(is_string($gw)&&$gw!=='','private gateway configured');$url='http://'.$gw.':8080';ckK(httpK($url,'/api'.$ad.'catalog',[],$o,'https://external.invalid')[0]===403,'gateway CSRF');$h=httpK($url,'/api'.$ad.'catalog',[],$o);ckK($h[0]===200&&in_array('Cache-Control: no-store',$h[2],true),'gateway no-store');ckK(httpK($url,'/api'.$ad.'preview',['skill'=>'inventory-manager','params'=>(object)[]],$tokens['staff'])[0]===403,'gateway staff denied');
+ $typed=httpK($url,'/api'.$ad.'rule-list',['after_id'=>0,'limit'=>50],$o);ckK($typed[0]===200,'gateway rule list');$typedData=json_decode($typed[3],false,32,JSON_THROW_ON_ERROR);$typedRules=array_column($typedData->items,null,'id');ckK(isset($typedRules[$rule])&&$typedRules[$rule]->params instanceof stdClass&&json_encode($typedRules[$rule]->params,JSON_THROW_ON_ERROR)==='{}','gateway preserves empty rule params object');
  // Revocation is checked again at every transition.
  reqK($api,'/v1/auth/logout',[],$o);reqK($api,$ad.'catalog',[],$o,401);
  $hashes=[];foreach(AutomationLedger::TABLES as $t){$table='automation_'.$t;$hashes[$table]=digestK($m,$table);ckK((int)$backup->query("SELECT count(*) FROM core.$table")->fetchColumn()>0,'backup reads populated '.$table);}

@@ -99,6 +99,13 @@ if($stream===false)reply(503,['error'=>'Private Core unavailable']);
 $meta=stream_get_meta_data($stream);$response=stream_get_contents($stream,1048577);fclose($stream);
 $status=$meta['wrapper_data'][0]??'';
 if(!preg_match('~^HTTP/\S+ ([1-5][0-9]{2})\b~',$status,$match)||!is_string($response)||strlen($response)>1048576)reply(502,['error'=>'Invalid Core response']);
+// Automation carries typed JSON objects, including empty rule params. Preserve
+// nested object identity on this new route family; retain legacy response behavior.
+if(str_starts_with($target,'/v1/admin/automation/')){
+    try{$typed=json_decode($response,false,32,JSON_THROW_ON_ERROR);}catch(Throwable){reply(502,['error'=>'Invalid Core response']);}
+    if(!$typed instanceof stdClass)reply(502,['error'=>'Invalid Core response']);
+    reply((int)$match[1],(array)$typed);
+}
 try{$data=json_decode($response,true,32,JSON_THROW_ON_ERROR);}catch(Throwable){reply(502,['error'=>'Invalid Core response']);}
 if(!is_array($data))reply(502,['error'=>'Invalid Core response']);
 reply((int)$match[1],$data);
