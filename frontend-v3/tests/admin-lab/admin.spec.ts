@@ -639,7 +639,18 @@ test('inventory intelligence: synthetic purchases, professional review, stock co
   checkpoint('professional proposed consumption');
   await pp.goto('/professional-portal');await pp.getByLabel('Professional access credential').fill(acct.credential);await pp.getByRole('button',{name:'Sign in',exact:true}).click();await expect(pp.locator('#status')).toHaveText('Schedule updated.');
   await pp.getByRole('button',{name:'Open service #'+j.id,exact:true}).click();await pp.getByRole('button',{name:'Load assigned supplies',exact:true}).click();await expect(pp.locator('#status')).toHaveText('Assigned supplies loaded.');await expect(pp.locator('#inventory-stock')).toContainText('6 each');
-  await pp.getByLabel('Supply request type').selectOption('consume');await pp.getByLabel('Supply product',{exact:true}).selectOption(String(product));await pp.getByLabel('Team stock location').selectOption(String(truck));await pp.getByLabel('Supply lot',{exact:true}).selectOption(String(stock.lot_id));await pp.getByLabel('Supply quantity (base units)').fill('2');
+  // Stable accessible names must not depend on dynamically populated option text.
+  pp.setDefaultTimeout(10000);
+  const kindControl=pp.getByRole('combobox',{name:'Supply request type',exact:true});
+  const productControl=pp.getByRole('combobox',{name:'Supply product',exact:true});
+  const locationControl=pp.getByRole('combobox',{name:'Team stock location',exact:true});
+  const lotControl=pp.getByRole('combobox',{name:'Supply lot',exact:true});
+  await expect(productControl).toBeVisible();await expect(locationControl).toBeVisible();
+  await expect(productControl.locator('option[value="'+product+'"]')).toHaveCount(1);
+  await expect(locationControl.locator('option[value="'+truck+'"]')).toHaveCount(1);
+  await kindControl.selectOption('consume');await productControl.selectOption(String(product));await locationControl.selectOption(String(truck));
+  await expect(lotControl).toBeEnabled();await expect(lotControl.locator('option[value="'+stock.lot_id+'"]')).toHaveCount(1);
+  await lotControl.selectOption(String(stock.lot_id));await expect(lotControl).toHaveValue(String(stock.lot_id));await pp.getByRole('spinbutton',{name:'Supply quantity (base units)',exact:true}).fill('2');
   const requested=pp.waitForResponse(r=>r.url().endsWith('/professional-portal/inventory/request')&&r.request().method()==='POST',{timeout:10000});await pp.getByRole('button',{name:'Submit supply request'}).click();const rr=await requested;expect(rr.status()).toBe(201);const rq=await rr.json();await expect(pp.locator('#status')).toHaveText('Supply request recorded for review.');
   const pending=await post(ad+'report',{},owner);expect(pending.inventory_value_cents-before.inventory_value_cents).toBe(1001);
   checkpoint('owner approves and compares finance');
