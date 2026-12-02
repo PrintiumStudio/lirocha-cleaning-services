@@ -44,7 +44,8 @@ env -i PATH="$root/bin:/usr/bin:/bin" HOME="$root/home" XDG_CONFIG_HOME="$root/c
 set -euo pipefail
 umask 077
 wt --version | tee "$LAB_ROOT/version.txt"
-grep -Eq "^wt $EXPECTED_WT_VERSION([[:space:]]|$)|^worktrunk $EXPECTED_WT_VERSION([[:space:]]|$)" "$LAB_ROOT/version.txt"
+[[ "$(cat "$LAB_ROOT/version.txt")" == "wt v$EXPECTED_WT_VERSION" ]]
+echo "PASS: exact pinned Worktrunk version $EXPECTED_WT_VERSION"
 mkdir "$LAB_ROOT/repo"
 cd "$LAB_ROOT/repo"
 git init --initial-branch=main
@@ -78,11 +79,19 @@ done
 [[ "$(git -C "$LAB_ROOT/security" rev-parse --absolute-git-dir)" != "$(git -C "$LAB_ROOT/testing" rev-parse --absolute-git-dir)" ]]
 check_base
 wt list --format json > "$LAB_ROOT/list.json"
-python3 - "$LAB_ROOT/list.json" <<'PY'
-import json,sys
-rows=json.load(open(sys.argv[1]))
-assert isinstance(rows,list), 'expected JSON worktree rows'
-assert {'main','lab-security','lab-testing'} <= {r.get('branch') for r in rows}
+python3 - "$LAB_ROOT/list.json" "$LAB_ROOT" "$base" <<'PY'
+import json,pathlib,sys
+data=json.load(open(sys.argv[1],encoding='utf-8'))
+assert isinstance(data,dict) and data.get('schema')==2, 'expected pinned Worktrunk schema 2'
+assert data.get('repo',{}).get('default_branch')=='main'
+rows=data.get('items')
+assert isinstance(rows,list) and len(rows)==3
+root=pathlib.Path(sys.argv[2])
+expected={'main':root/'repo','lab-security':root/'security','lab-testing':root/'testing'}
+assert {r.get('branch') for r in rows}==set(expected)
+for row in rows:
+    assert pathlib.Path(row['worktree']['path']).resolve()==expected[row['branch']].resolve()
+    assert row['head']['sha']==sys.argv[3]
 PY
 echo 'PASS: two independent worktrees and JSON inventory'
 # Overlapping read-only simulated tasks, explicit rendezvous; no autonomous agents.
