@@ -223,3 +223,6 @@ Owner confirmed target service policy MA/NH within 60 minutes of the Manchester 
 
 ## Stage 09D — isolated live tracking foundation
 Owner authorized isolated development only. Scope, consent, privacy, status, pending UI/Android/map work, and requested Stage09E configurable service areas: docs/admin/STAGE-09D-LIVE-TRACKING.md. No production changes, merge or deployment; all release blockers retained.
+
+## Stage 10K — Smart Automation & Skills Engine (isolated candidate)
+The owner-approved exact 40-path development scope is documented in docs/admin/STAGE-10K-AUTOMATION-SKILLS.md. All existing canonical authorization and protected-system rules remain authoritative. The 20 versioned skill documents are guidance, not execution authority; only the ten explicit PHP read/preview handlers may run in the disposable lab. Rules are owner-scoped, manually evaluated, version-pinned, dry-run and separately approved before creating one internal review task. No underlying commercial writes, arbitrary shell, external providers, autonomous agents, cron, automatic merge or deployment. Preserve the previously homologated Worktrunk runner-only pilot and all seven Quality Gate jobs. No changes to production or VPS, Home, Android or prior approved branches; scope changes need fresh owner approval. Candidate status is not final until exact CI evidence is recorded.

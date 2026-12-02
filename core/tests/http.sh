@@ -77,6 +77,36 @@ node --check ../admin-lab/public/quality.js
 node --check ../admin-lab/public/finance.js
 node --check ../admin-lab/public/inventory.js
 node --check ../admin-lab/public/academy.js
+node --check ../admin-lab/public/automation.js
+# Registry is immutable in the lab image; verify exact source documents before building it.
+python3 - <<'PY'
+import hashlib,json,pathlib,re
+manifest=pathlib.Path('src/skills-v1.json')
+raw=manifest.read_bytes()
+assert len(raw)<=32768
+data=json.loads(raw)
+assert set(data)=={'schema','skills'} and data['schema']==1
+skills=data['skills']
+assert len(skills)==20 and len({s['id'] for s in skills})==20
+dev={'saas-architect','github-debugger','quality-gate','database-migration','security-auditor','backup-restore','routing-cache','documentation','sentinel-sync','regression-testing'}
+biz={'smart-quote','smart-logistics','smart-booking','home-dna','quality-inspector','finance-analyst','inventory-manager','academy-coach','customer-experience','business-intelligence'}
+assert {s['id'] for s in skills}==dev|biz
+root=pathlib.Path('../.github/skills')
+assert not root.is_symlink()
+assert {str(p.relative_to(root)) for p in root.rglob('*') if p.is_file()}=={s['id']+'/SKILL.md' for s in skills}
+for s in skills:
+    assert set(s)=={'id','kind','version','description','sha256','handler'}
+    path=root/s['id']/'SKILL.md'
+    assert not path.is_symlink() and not path.parent.is_symlink()
+    body=path.read_bytes()
+    assert len(body)<=8192 and hashlib.sha256(body).hexdigest()==s['sha256']
+    assert hashlib.sha256(body+b'\n').hexdigest()!=s['sha256'], 'tampered content must not match'
+    kind='development' if s['id'] in dev else 'business'
+    assert s['kind']==kind and s['version']=='1.0.0' and s['handler']==(None if kind=='development' else s['id'])
+    expected=['---','name: '+s['id'],'description: '+s['description'],'metadata:','  version: "1.0.0"','  kind: '+kind,'---']
+    assert body.decode('utf-8').splitlines()[:7]==expected
+print('PASS: exact 20 skill documents, metadata, SHA256 and tampered-content rejection')
+PY
 docker run -d --name "$project-home-dna" --network "${project}_core_private" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -e CORE_LAB=1 -v "$(cd ../admin-lab/public && pwd):/admin:ro" "$CORE_IMAGE" php -S 0.0.0.0:8080 -t /admin /admin/router.php >/dev/null
 test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$project-home-dna")" = 0
 test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/admin"}}{{.RW}}{{end}}{{end}}' "$project-home-dna")" = false
@@ -89,6 +119,7 @@ dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/quality-in
 dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/finance-intelligence.php
 dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/inventory-supply.php
 dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/academy-intelligence.php
+dc run --rm -T -e HOME_DNA_GATEWAY="$project-home-dna" test php tests/automation-skills.php
 docker rm -f "$project-home-dna" >/dev/null
 # Confirm neither service publishes a host port.
 for service in db api; do

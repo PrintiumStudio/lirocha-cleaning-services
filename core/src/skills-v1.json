@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "skills": [
+    {
+      "id": "saas-architect",
+      "kind": "development",
+      "version": "1.0.0",
+      "description": "Design additive modular architecture",
+      "sha256": "48ab9f4f44adc9cd0301b03524035fe27230f9f124250006c46f9fb05ad234d5",
+      "handler": null
+    },
+    {
+      "id": "github-debugger",
+      "kind": "development",
+      "version": "1.0.0",
+      "description": "Diagnose exact GitHub workflow failure",
+      "sha256": "6a0305b0fb2246e416b53f83c0ec00b5a1bb0a816f7f5fa0bb6cd959ca7b0415",
+      "handler": null
+    },
+    {
+      "id": "quality-gate",
+      "kind": "development",
+      "version": "1.0.0",
+      "description": "Verify mandatory Quality Gate",
+      "sha256": "713fe489b4ddee9b328bf85391645d3c2b416ab9bc890191bbf4e327ae94a09b",
+      "handler": null
+    },
+    {
+      "id": "database-migration",
+      "kind": "development",
+      "version": "1.0.0",
+      "description": "Add safe isolated migration",
+      "sha256": "9f4145d20c37ee2f8ebb9425d33a8fd6c4098bce99971101c30b6261deb4dc3a",
+      "handler": null
+    },
+    {
+      "id": "security-auditor",
+      "kind": "development",
+      "version": "1.0.0",
+      "description": "Review trust boundaries",
+      "sha256": "de3e2b17c1bee3902820e9bbb00b8e6d66c0d82f7edb2aeff4fd58ec18eb9c6c",
+      "handler": null
+    },
+    {
+      "id": "backup-restore",
+      "kind": "development",
+      "version": "1.0.0",
+      "description": "Validate recoverability",
+      "sha256": "97cf496ad3fc61614e417f8248fdebfbb139f4daee2c1b8ee8c6a69f35deff49",
+      "handler": null
+    },
+    {
+      "id": "routing-cache",
+      "kind": "development",
+      "version": "1.0.0",
+      "description": "Verify routing inputs",
+      "sha256": "44d911fee84c866128c3597c98f6e6c645b2f3c8e01ef5efad66d2e454e5ec5c",
+      "handler": null
+    },
+    {
+      "id": "documentation",
+      "kind": "development",
+      "version": "1.0.0",
+      "description": "Maintain traceable architecture records",
+      "sha256": "9c611ec606613349caa40736a9a2da5f7fceaedf1f0f0868d5a7ed24334bbc7d",
+      "handler": null
+    },
+    {
+      "id": "sentinel-sync",
+      "kind": "development",
+      "version": "1.0.0",
+      "description": "Preserve project evidence",
+      "sha256": "41a783fc2cc43d56b49cc0761b7cc46a8b61cb8942dcce15ed365852c433bd79",
+      "handler": null
+    },
+    {
+      "id": "regression-testing",
+      "kind": "development",
+      "version": "1.0.0",
+      "description": "Protect all accepted modules",
+      "sha256": "76523cb140b5859a1fddc5eee54e760c416048d3e07c10dede29803a3b56cb71",
+      "handler": null
+    },
+    {
+      "id": "smart-quote",
+      "kind": "business",
+      "version": "1.0.0",
+      "description": "Preview price and profitability",
+      "sha256": "41bf5fcb502af1d3a2a6b9e46886ec4e2982c091d3b9e979a099790f9d16114a",
+      "handler": "smart-quote"
+    },
+    {
+      "id": "smart-logistics",
+      "kind": "business",
+      "version": "1.0.0",
+      "description": "Preview route recommendations",
+      "sha256": "17b7981c494c5e53143004db436c29484a0f88c556477c094b12f744b306ca1e",
+      "handler": "smart-logistics"
+    },
+    {
+      "id": "smart-booking",
+      "kind": "business",
+      "version": "1.0.0",
+      "description": "Preview booking feasibility",
+      "sha256": "37b6a798a592da21cbf7da38790e3b9a66e4a9bc19ce1b66417f9311492d799f",
+      "handler": "smart-booking"
+    },
+    {
+      "id": "home-dna",
+      "kind": "business",
+      "version": "1.0.0",
+      "description": "Review property profile revision",
+      "sha256": "fee5f01c50ac6166b12598ae4dd61d806dc4bde88c78759e61eaf909eff69045",
+      "handler": "home-dna"
+    },
+    {
+      "id": "quality-inspector",
+      "kind": "business",
+      "version": "1.0.0",
+      "description": "Review quality indicators",
+      "sha256": "38fc2ba2ac1d78fd5e43bc230301b5aed458ec4debbe19fee9d2d1b3aef687f9",
+      "handler": "quality-inspector"
+    },
+    {
+      "id": "finance-analyst",
+      "kind": "business",
+      "version": "1.0.0",
+      "description": "Review financial indicators",
+      "sha256": "96a52c69c94f9c8e5be0cff23e56960f59780ec44ad08086ddbbc6fec50f967b",
+      "handler": "finance-analyst"
+    },
+    {
+      "id": "inventory-manager",
+      "kind": "business",
+      "version": "1.0.0",
+      "description": "Review replenishment indicators",
+      "sha256": "3ab65212f9cb9bd8514c1d5e3b4997b5ae4c5ec61096197aa51f4a066bd292bf",
+      "handler": "inventory-manager"
+    },
+    {
+      "id": "academy-coach",
+      "kind": "business",
+      "version": "1.0.0",
+      "description": "Review training and expiration indicators",
+      "sha256": "60e4322d84f81ee021a1182e011c2f8dc5e770fddc5367902054538db484defa",
+      "handler": "academy-coach"
+    },
+    {
+      "id": "customer-experience",
+      "kind": "business",
+      "version": "1.0.0",
+      "description": "Review customer request page",
+      "sha256": "2b1e835ef8d9b06d9ef22454799cbd9cecdcadbf4ddd7b92d2990925c35ea511",
+      "handler": "customer-experience"
+    },
+    {
+      "id": "business-intelligence",
+      "kind": "business",
+      "version": "1.0.0",
+      "description": "Combine aggregate indicators",
+      "sha256": "671cd78116a7d533ab398df7181b900ca76ee215c30a221e73c1ac82a8dbe494",
+      "handler": "business-intelligence"
+    }
+  ]
+}

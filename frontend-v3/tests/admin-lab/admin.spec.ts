@@ -714,3 +714,42 @@ test('academy intelligence: online learning, safety assessment, practical review
  for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
  await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.locator('#metrics')).toBeEmpty();await page.getByLabel('Owner email').fill('staff@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.staff!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Owner access required.');await expect(page.locator('#workspace')).toBeHidden();expect(errors).toEqual([]);expect(external).toEqual([]);
 });
+
+test('automation skills: owner previews, versions, rules, approval and one internal review task',async({page,request,baseURL})=>{
+ page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(15000);
+ const origin=baseURL!,ad='/api/v1/admin/automation/';const {randomUUID}=await import('node:crypto');
+ const post=async(path:string,data:object,token:string,code=200)=>{const r=await request.post(path,{headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})},data});expect(r.status(),'POST '+path).toBe(code);return r.json();};
+ const owner=(await post('/api/v1/auth/login',{email:'owner@example.invalid',password:passwords.owner},'')).token;
+ const staff=(await post('/api/v1/auth/login',{email:'staff@example.invalid',password:passwords.staff},'')).token;
+ const errors:string[]=[],external:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(origin+'/'))external.push(r.url());});
+ const checkpoint=(s:string)=>console.log('[automation browser] '+s);
+ const click=async(action:string,label:string,code=201)=>{const pending=page.waitForResponse(r=>r.url().endsWith('/admin/automation/'+action)&&r.request().method()==='POST',{timeout:15000});await page.getByRole('button',{name:label,exact:true}).click();const res=await pending;expect(res.status(),action).toBe(code);const v=await res.json();await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');return v;};
+ checkpoint('owner-only catalog and read-only preview');
+ await page.goto('/automation');await page.getByLabel('Owner email').fill('owner@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.owner!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Automation dashboard loaded.');
+ await expect(page.locator('#catalog article')).toHaveCount(20);await expect(page.locator('#skill option')).toHaveCount(10);
+ await post(ad+'catalog',{},staff,403);
+ await page.getByLabel('Business skill',{exact:true}).selectOption('inventory-manager');await page.getByLabel('Parameters (JSON object)',{exact:true}).fill('{}');
+ const preview=await click('preview','Preview skill',200);expect(preview.dry_run).toBe(true);expect(preview.summary.partial).toBe(false);await expect(page.locator('#preview-result')).toContainText('low stock count');
+ const prepared=await click('prepare','Prepare review run');expect(prepared.state).toBe('prepared');expect(prepared.task_id).toBeNull();
+ await post(ad+'execute',{request_key:randomUUID(),run_id:prepared.id,snapshot_hash:prepared.snapshot_hash,params:{},confirmed:true},owner,409);
+ checkpoint('separate approval, execution, idempotency and resolution');
+ await page.getByLabel('Confirm selected internal action').check();const approved=await click('approve','Approve run');expect(approved.state).toBe('approved');expect(approved.task_id).toBeNull();
+ await page.getByLabel('Confirm selected internal action').check();const result=await click('execute','Execute approved run');expect(result.state).toBe('executed');expect(result.task_id).toBeGreaterThan(0);await expect(page.locator('#run-detail')).toContainText('Internal review task #'+result.task_id);
+ await post(ad+'execute',{request_key:randomUUID(),run_id:prepared.id,snapshot_hash:prepared.snapshot_hash,params:{},confirmed:true},owner,409);
+ await page.getByLabel('Confirm selected internal action').check();const resolved=await click('resolve','Resolve internal task');expect(resolved.state).toBe('resolved');
+ checkpoint('rule creation, activation, evaluation and version pinning');
+ await page.getByLabel('Rule name',{exact:true}).fill('Browser stock review');await page.getByLabel('Rule skill',{exact:true}).selectOption('inventory-manager');await page.getByLabel('Metric',{exact:true}).selectOption('low_stock_count');await page.getByLabel('Comparison',{exact:true}).selectOption('gte');await page.getByLabel('Integer threshold (cents or basis points when indicated)').fill('0');await page.getByLabel('Rule report parameters (JSON object)').fill('{}');await page.getByLabel('Confirm rule configuration').check();
+ const rule=await click('rule-create','Create disabled rule');await expect(page.locator('#rules')).toContainText('Rule #'+rule.id);
+ page.once('dialog',d=>d.accept());await click('rule-state','Enable rule #'+rule.id);await expect(page.locator('#rules')).toContainText('Enabled');
+ await page.getByLabel('Enabled rule IDs (comma separated, maximum five)').fill(String(rule.id));const batch=await click('evaluate','Evaluate selected rules',200);expect(batch.items[0].status).toBe('prepared');const rid=batch.items[0].run_id;
+ await page.getByRole('button',{name:'Review run #'+rid,exact:true}).click();await expect(page.locator('#status')).toHaveText('Run loaded.');await page.getByLabel('Confirm selected internal action').check();const ar=await click('approve','Approve run');
+ await page.getByRole('button',{name:'Edit rule #'+rule.id,exact:true}).click();await expect(page.locator('#status')).toHaveText('Rule version fields loaded.');await page.getByLabel('Integer threshold (cents or basis points when indicated)').fill('-1');await page.getByLabel('Confirm new version').check();await click('rule-version','Publish rule version');
+ await page.getByLabel('Confirm selected internal action').check();await click('execute','Execute approved run',409);await expect(page.locator('#run-detail')).toContainText('State: stale');
+ const stale=await post(ad+'run-get',{run_id:rid},owner);expect(stale.state).toBe('stale');expect(stale.task_id).toBeNull();expect(ar.snapshot_hash).toBe(stale.snapshot_hash);
+ checkpoint('responsive layout, no persistence, role boundaries');
+ for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ expect(await page.evaluate(()=>({local:Object.keys(localStorage),session:Object.keys(sessionStorage)}))).toEqual({local:[],session:[]});
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.locator('#catalog')).toBeEmpty();await expect(page.locator('#run-detail')).toBeEmpty();await expect(page.locator('#workspace')).toBeHidden();
+ await page.getByLabel('Owner email').fill('staff@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.staff!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Owner access required.');await expect(page.locator('#workspace')).toBeHidden();
+ expect(errors).toEqual([]);expect(external).toEqual([]);
+});

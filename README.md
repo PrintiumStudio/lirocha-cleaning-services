@@ -125,3 +125,6 @@ Owner-defined target: MA and NH within 60 minutes by road of the Manchester base
 
 ## Stage 09D — isolated live tracking foundation
 Owner authorized isolated development only. Scope, consent, privacy, status, pending UI/Android/map work, and requested Stage09E configurable service areas: docs/admin/STAGE-09D-LIVE-TRACKING.md. No production changes, merge or deployment; all release blockers retained.
+
+## Stage 10K — Smart Automation & Skills Engine (lab candidate)
+See [stage 10K design and boundaries](docs/admin/STAGE-10K-AUTOMATION-SKILLS.md). The private `/automation` panel provides 20 versioned skills (ten documentation-only, ten allowlisted read/preview handlers), manual numeric-rule evaluation and immutable owner approvals/internal review tasks. Six append-only tables in migration 015, source freshness checks and idempotency preserve existing commercial modules. No scheduled worker, autonomous agents, production or VPS changes; Worktrunk remains an isolated development-only pilot. Exact GitHub Quality Gate success is required before homologation; no automatic merge or deployment.
