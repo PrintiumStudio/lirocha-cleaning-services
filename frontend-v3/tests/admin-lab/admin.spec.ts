@@ -517,7 +517,7 @@ test('finance intelligence: synthetic invoice, receipt, bill, reversal, reconcil
  const origin=baseURL!,ad='/api/v1/admin/finance/';
  const login=async(role:keyof typeof passwords)=>{const r=await request.post('/api/v1/auth/login',{headers:{Origin:origin},data:{email:role+'@example.invalid',password:passwords[role]}});expect(r.status()).toBe(200);return (await r.json()).token;};
  const owner=await login('owner'),staff=await login('staff');
- const post=async(path:string,data:object,token:string,code=200)=>{const r=await request.post(path,{headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})},data});expect(r.status()).toBe(code);return r.json();};
+ const post=async(path:string,data:object,token:string,code=200)=>{const r=await request.post(path,{headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})},data});expect(r.status(),'POST '+path).toBe(code);return r.json();};
  const {randomUUID}=await import('node:crypto');
  const checkpoint=(s:string)=>console.log('[finance browser] '+s);
  const l=await post('/api/v1/leads',{name:'Synthetic finance browser',email:'finance-browser@example.invalid',phone:'5550100',city:'Manchester',service:'Residential Cleaning'},owner,201);
@@ -528,7 +528,20 @@ test('finance intelligence: synthetic invoice, receipt, bill, reversal, reconcil
  const t=await post('/api/v1/admin/governance/team',{display_name:'Synthetic finance professional',work_role:'Contractor'},owner,201);
  await post('/api/v1/admin/governance/assignments',{job_id:j.id,team_id:t.id,expected_team_id:null},owner,201);
  const zoned=(time:number)=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'longOffset'}).formatToParts(new Date(time)).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':'+p.second+p.timeZoneName.replace('GMT','');};
- await post('/api/v1/admin/jobs/'+j.id+'/schedule',{expected_status:'pending',starts_at:zoned(Date.now()-4*3600000),ends_at:zoned(Date.now()-3*3600000),timezone:'America/New_York'},owner);
+ checkpoint('find unoccupied historical schedule slot');
+ const occupied:{start:number,end:number}[]=[];let complete=false;
+ for(let offset=0;offset<=5000;offset+=50){
+  const res=await request.get('/api/v1/admin/schedules?limit=50&offset='+offset,{headers:{Authorization:'Bearer '+owner}});
+  expect(res.status(),'read existing schedule page').toBe(200);const rows=(await res.json()).items;
+  for(const row of rows){const start=Date.parse(row.starts_at),end=Date.parse(row.ends_at);expect(Number.isFinite(start)&&Number.isFinite(end)&&start<end).toBe(true);occupied.push({start,end});}
+  if(rows.length<50){complete=true;break;}
+ }
+ expect(complete,'bounded complete fixture schedule scan').toBe(true);
+ const hour=3600000;let slot=Math.floor((Date.now()-7*24*hour)/hour)*hour;let found=false;
+ for(let i=0;i<720;i++,slot-=hour){if(!occupied.some(x=>x.start<slot+hour&&x.end>slot)){found=true;break;}}
+ expect(found,'isolated non-overlapping historical slot').toBe(true);
+ await post('/api/v1/admin/jobs/'+j.id+'/schedule',{expected_status:'pending',starts_at:zoned(slot),ends_at:zoned(slot+hour),timezone:'America/New_York'},owner);
+ checkpoint('completed-service fixture scheduled without overlap');
  await post('/api/v1/admin/jobs/'+j.id+'/transition',{expected_status:'scheduled',status:'active'},owner);await post('/api/v1/admin/jobs/'+j.id+'/transition',{expected_status:'active',status:'completed'},owner);
  const h=await post('/api/v1/admin/home-dna/create',{client_id:c.client_id,request_key:randomUUID(),profile:{label:'Synthetic finance property',sqft:1200,rooms:[{key:1,type:'bedroom',size:'M',sqft:160,floor:'hardwood',surfaces:['wood'],delicate:false,heavy:false}],pets:[],restrictions:['no_bleach'],preferences:[]}},owner,201);
  const errors:string[]=[],external:string[]=[];page.on('pageerror',x=>errors.push(x.message));page.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(origin+'/'))external.push(r.url());});
@@ -555,7 +568,7 @@ test('finance intelligence: synthetic invoice, receipt, bill, reversal, reconcil
  expect(after.pnl.revenue_cents-before.pnl.revenue_cents).toBe(e.total_cents);expect(after.pnl.expenses_cents-before.pnl.expenses_cents).toBe(1234);expect(after.balance.cash_cents-before.balance.cash_cents).toBe(-1234);
  expect(after.balance.receivable_cents-before.balance.receivable_cents).toBe(e.total_cents);expect(after.balance.payable_cents-before.balance.payable_cents).toBe(0);
  expect(after.profitability.job.some((x:any)=>x.id===j.id&&x.expenses_cents===1234)).toBe(true);expect(after.reconciliation.matched_count-before.reconciliation.matched_count).toBe(1);
- await page.locator('#list-kind').selectOption('entries');await page.getByRole('button',{name:'Load records',exact:true}).click();await expect(page.locator('#records')).toContainText('Entry #'+payment.entry_id);
+ await page.locator('#list-kind').selectOption('entries');await page.getByRole('button',{name:'Load records',exact:true}).click();await expect(page.locator('#records')).toContainText('Entry #'+payment.entry_id);await expect(page.locator('#status')).toHaveText('Records loaded.');await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');
  checkpoint('balanced CSV export');
  const dl=page.waitForEvent('download',{timeout:10000});await page.getByRole('button',{name:'Export ledger CSV',exact:true}).click();const download=await dl;expect(download.suggestedFilename()).toBe('synthetic-finance-ledger.csv');const file=await download.path();expect(file).toBeTruthy();const fs=await import('node:fs/promises');const csv=await fs.readFile(file!,'utf8');let debits=0,credits=0;for(const line of csv.trim().split('\n').slice(1)){const row=line.split(',');debits+=Number(row[5]);credits+=Number(row[6]);expect(row[7]).toBe('USD');}expect(debits).toBe(credits);expect(debits).toBeGreaterThan(0);await expect(page.locator('#status')).toHaveText('Synthetic CSV exported.');
  checkpoint('responsive and access control');
