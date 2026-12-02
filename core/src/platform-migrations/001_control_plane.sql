@@ -53,12 +53,12 @@ CREATE CONSTRAINT TRIGGER plan_complete AFTER INSERT ON platform.plan_versions D
 CREATE FUNCTION platform.limit_plan_members() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN IF (SELECT count(*) FROM platform.plan_modules WHERE version_id=NEW.version_id)>=(SELECT module_count FROM platform.plan_versions WHERE id=NEW.version_id) THEN RAISE EXCEPTION 'Plan membership frozen' USING ERRCODE='23514'; END IF; RETURN NEW; END $$;
 CREATE TRIGGER plan_members BEFORE INSERT ON platform.plan_modules FOR EACH ROW EXECUTE FUNCTION platform.limit_plan_members();
-CREATE FUNCTION platform.nonoverlap_license() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,platform AS $
+CREATE FUNCTION platform.nonoverlap_license() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,platform AS $nonoverlap$
 BEGIN
  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.organization_id::text,0));
  IF NOT EXISTS(SELECT 1 FROM platform.organizations WHERE id=NEW.organization_id AND segment='cleaning') OR EXISTS(SELECT 1 FROM platform.licenses WHERE organization_id=NEW.organization_id AND starts_at<NEW.ends_at AND ends_at>NEW.starts_at) THEN RAISE EXCEPTION 'Overlapping or unsupported license' USING ERRCODE='23514'; END IF;
  RETURN NEW;
-END $;
+END $nonoverlap$;
 CREATE TRIGGER license_nonoverlap BEFORE INSERT ON platform.licenses FOR EACH ROW EXECUTE FUNCTION platform.nonoverlap_license();
 CREATE FUNCTION platform.context_for(p uuid) RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,platform AS $$
  SELECT jsonb_build_object('organization_id',o.id,'slug',o.slug,'segment',o.segment,'state',e.state,'organization_version',e.version,'provision_state',pr.state,'manifest_hash',pr.manifest_hash,'license_id',l.id,'license_state',le.state,'license_kind',l.kind,'starts_at',l.starts_at,'ends_at',l.ends_at,'plan_version_id',pv.id,'seats',pv.seats,'plan_id',pv.plan_id,

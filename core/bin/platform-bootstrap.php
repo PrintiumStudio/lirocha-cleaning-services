@@ -10,4 +10,4 @@ try{
  elseif($action==='register'&&count($argv)===3){echo PlatformProvisioning::register($p,$argv[2],rtrim((string)fgets(STDIN,256),"\r\n"))."\n";}
  elseif($action==='ready'&&count($argv)===3){PlatformProvisioning::ready($p,PlatformPolicy::uuid($argv[2]),PlatformPolicy::object((string)fgets(STDIN,4096)));echo "Local attestation recorded\n";}
  else throw new RuntimeException();
-}catch(Throwable){fwrite(STDERR,"Platform bootstrap rejected\n");exit(1);}
+}catch(Throwable $e){$stage=in_array($argv[1]??'',['initialize','user','register','ready'],true)?$argv[1]:'invalid';$code=$e instanceof PDOException&&preg_match('/^[0-9A-Z]{5}$/D',(string)$e->getCode())?' SQLSTATE '.$e->getCode():' '.get_class($e);fwrite(STDERR,"Platform bootstrap rejected ($stage;$code)\n");exit(1);}
