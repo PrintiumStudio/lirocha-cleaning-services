@@ -23,6 +23,7 @@ require_once __DIR__.'/FinanceIntelligence.php';
 require_once __DIR__.'/InventoryIntelligence.php';
 require_once __DIR__.'/AcademyIntelligence.php';
 require_once __DIR__.'/AutomationIntelligence.php';
+require_once __DIR__.'/RentalIntelligence.php';
 final class Api {
  private Auth $auth;
  public function __construct(private PDO $p){$this->auth=new Auth($p);}
@@ -36,6 +37,7 @@ final class Api {
  public function handle(string $method,string $path,array $query,string $authorization,string $contentType,string $raw):array{
   try{
    if(strlen($raw)>16384)return [413,['error'=>'Request too large']];
+   if(str_starts_with($path,'/v1/admin/airbnb/'))return (new RentalIntelligence($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);
    if(str_starts_with($path,'/v1/admin/automation/'))return (new AutomationIntelligence($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);
    if(preg_match('~^/v1/(admin|professional-portal)/academy/~',$path))return (new AcademyIntelligence($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);
    if(preg_match('~^/v1/(admin|professional-portal)/inventory/~',$path))return (new InventoryIntelligence($this->p))->handle($method,$path,$query,$authorization,$contentType,$raw);

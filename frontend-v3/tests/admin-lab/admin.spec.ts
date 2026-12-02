@@ -769,3 +769,67 @@ test('automation skills: owner previews, versions, rules, approval and one inter
  await page.getByLabel('Owner email').fill('staff@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.staff!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Owner access required.');await expect(page.locator('#workspace')).toBeHidden();
  expect(errors).toEqual([]);expect(external).toEqual([]);
 });
+
+test('airbnb intelligence: manual stays, turnover window, verified linens and guest readiness',async({page,request,baseURL})=>{
+ page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(15000);
+ const origin=baseURL!,ad='/api/v1/admin/airbnb/';const {randomUUID}=await import('node:crypto');
+ const post=async(path:string,data:object,token:string,code=200)=>{const r=await request.post(path,{headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})},data});expect(r.status(),'POST '+path).toBe(code);return r.json();};
+ const owner=(await post('/api/v1/auth/login',{email:'owner@example.invalid',password:passwords.owner},'')).token;
+ const staff=(await post('/api/v1/auth/login',{email:'staff@example.invalid',password:passwords.staff},'')).token;
+ const checkpoint=(s:string)=>console.log('[rental browser] '+s);
+ const lead=await post('/api/v1/leads',{name:'Synthetic rental browser',email:'rental-browser@example.invalid',phone:'5550100',city:'Manchester',service:'Residential Cleaning'},owner,201);
+ await post('/api/v1/admin/leads/'+lead.id+'/transition',{expected_status:'new',status:'contacted'},owner);const client=await post('/api/v1/admin/leads/'+lead.id+'/convert',{expected_status:'contacted'},owner,201);
+ const home=await post('/api/v1/admin/home-dna/create',{client_id:client.client_id,request_key:randomUUID(),profile:{label:'Synthetic rental browser home',sqft:1200,rooms:[{key:1,type:'bedroom',size:'M',sqft:160,floor:'hardwood',surfaces:['wood'],delicate:false,heavy:false}],pets:[],restrictions:['no_bleach'],preferences:[]}},owner,201);
+ const estimate=await post('/api/v1/admin/estimates',{lead_id:lead.id,version:1,rooms:[{id:1,type:'bedroom',size:'M',heavy:false,position:0}],service:'residential',frequency:'weekly',city:'Manchester',estimated_price:120},owner,201);
+ await post('/api/v1/admin/estimates/'+estimate.id+'/transition',{expected_status:'draft',status:'requested'},owner);await post('/api/v1/admin/estimates/'+estimate.id+'/transition',{expected_status:'requested',status:'accepted'},owner);
+ const job=await post('/api/v1/admin/jobs',{estimate_id:estimate.id},owner,201),team=await post('/api/v1/admin/governance/team',{display_name:'Synthetic rental browser crew',work_role:'Contractor'},owner,201);
+ await post('/api/v1/admin/governance/assignments',{job_id:job.id,team_id:team.id,expected_team_id:null},owner,201);
+ // Choose an unused historical 11:00–13:00 New York slot, not an invented availability.
+ const occupied:{start:number,end:number}[]=[];let complete=false;
+ for(let offset=0;offset<=5000;offset+=50){const rr=await request.get('/api/v1/admin/schedules?limit=50&offset='+offset,{headers:{Authorization:'Bearer '+owner}});expect(rr.status()).toBe(200);const items=(await rr.json()).items;for(const row of items)occupied.push({start:Date.parse(row.starts_at),end:Date.parse(row.ends_at)});if(items.length<50){complete=true;break;}}
+ expect(complete).toBe(true);
+ const dateAt=(t:number)=>new Date(t).toISOString().slice(0,10);
+ let day='',start='',end='';
+ for(let i=1;i<=27;i++){const date='2026-02-'+String(i).padStart(2,'0'),a=date+'T11:00:00-05:00',b=date+'T13:00:00-05:00';if(Date.parse(b)<Date.now()&&!occupied.some(x=>x.start<Date.parse(b)&&x.end>Date.parse(a))){day=date;start=a;end=b;break;}}
+ expect(day,'historical fixture slot').not.toBe('');
+ const previous=dateAt(Date.parse(day+'T12:00:00Z')-86400000),next=dateAt(Date.parse(day+'T12:00:00Z')+86400000);
+ await post('/api/v1/admin/jobs/'+job.id+'/schedule',{expected_status:'pending',starts_at:start,ends_at:end,timezone:'America/New_York'},owner);
+ const quality=await post('/api/v1/admin/quality/create',{job_id:job.id,property_id:home.id,request_key:randomUUID()},owner,201);
+ const q=await post('/api/v1/admin/quality/get',{inspection_id:quality.id},owner);
+ for(const item of q.items)await post('/api/v1/admin/quality/event',{inspection_id:quality.id,request_key:randomUUID(),kind:'assess',item_key:item.key,result:'pass',reason:null,stars:null},owner,201);
+ await post('/api/v1/admin/quality/event',{inspection_id:quality.id,request_key:randomUUID(),kind:'finalize',item_key:null,result:null,reason:null,stars:null},owner,201);
+ await post('/api/v1/admin/jobs/'+job.id+'/transition',{expected_status:'scheduled',status:'active'},owner);await post('/api/v1/admin/jobs/'+job.id+'/transition',{expected_status:'active',status:'completed'},owner);
+ const errors:string[]=[],external:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(origin+'/'))external.push(r.url());});
+ const click=async(action:string,label:string,code=201)=>{const p=page.waitForResponse(r=>r.url().endsWith('/admin/airbnb/'+action)&&r.request().method()==='POST',{timeout:15000});await page.getByRole('button',{name:label,exact:true}).click();const r=await p;expect(r.status(),action).toBe(code);const v=await r.json();await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');return v;};
+ const readyGet=(id:number)=>({id,finance_from:null,finance_through:null,logistics:null});
+ checkpoint('owner profile and manual reservations');
+ await page.goto('/airbnb');await page.getByLabel('Owner email').fill('owner@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.owner!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Rental dashboard loaded.');
+ await post(ad+'profile-list',{after_id:0,limit:25},staff,403);
+ await page.getByLabel('Home DNA property ID',{exact:true}).fill(String(home.id));await page.getByLabel('Confirm rental configuration').check();const rental=await click('profile-create','Create rental property');expect(rental.home_revision).toBe(1);
+ const stay=async(a:string,b:string)=>{await page.getByLabel('Rental property ID',{exact:true}).fill(String(rental.id));await page.getByLabel('Arrival date',{exact:true}).fill(a);await page.getByLabel('Arrival time',{exact:true}).fill('15:00');await page.getByLabel('Departure date',{exact:true}).fill(b);await page.getByLabel('Departure time',{exact:true}).fill('10:00');await page.getByLabel('Confirm manual stay record').check();return click('stay-create','Create stay');};
+ const first=await stay(previous,day),second=await stay(day,next);expect(first.external_confirmation_verified).toBe(false);expect(second.rental_id).toBe(rental.id);
+ // Conflict is tested through the actual browser POST; body is validated by Core HTTP tests.
+ await page.getByLabel('Rental property ID',{exact:true}).fill(String(rental.id));await page.getByLabel('Arrival date',{exact:true}).fill(previous);await page.getByLabel('Arrival time',{exact:true}).fill('16:00');await page.getByLabel('Departure date',{exact:true}).fill(day);await page.getByLabel('Confirm manual stay record').check();
+ const conflict=page.waitForResponse(r=>r.url().endsWith('/admin/airbnb/stay-create')&&r.request().method()==='POST',{timeout:15000});await page.getByRole('button',{name:'Create stay',exact:true}).click();expect((await conflict).status()).toBe(409);await expect(page.locator('#status')).toHaveText('Conflict: review current rental evidence.');await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');
+ const list=await post(ad+'stay-list',{after_id:0,limit:50,rental_id:rental.id},owner);expect(list.items).toHaveLength(2);
+ checkpoint('same-day window and approved plan');
+ await page.getByLabel('Departing stay ID',{exact:true}).fill(String(first.id));const preview=await click('turnover-preview','Preview turnover',200);expect(preview.planning.window.same_day).toBe(true);expect(preview.planning.window.available_minutes).toBe(270);expect(preview.planning.window.remaining_minutes).toBe(150);
+ await page.getByLabel('Confirm reviewed turnover plan').check();const turn=await click('turnover-prepare','Prepare turnover');expect(turn.state).toBe('planned');expect(turn.ready).toBe(false);
+ await page.getByLabel('Existing cleaning job ID').fill(String(job.id));await page.getByLabel('Matching quality inspection ID').fill(String(quality.id));await page.getByLabel('Confirm selected internal action').check();const attached=await click('turnover-event','Link cleaning service');expect(attached.job_id).toBe(job.id);expect(attached.ready).toBe(false);await expect(page.getByRole('button',{name:'Mark ready for guest',exact:true})).toBeDisabled();
+ checkpoint('linen counts and owner readiness');
+ for(const c of ['sheets','pillowcases','bath towels','hand towels','bath mats'])await page.getByLabel(c+' clean',{exact:true}).fill(c==='bath towels'?'1':'2');
+ await page.getByLabel('Confirm linen observation').check();const short=await click('linen-check','Save linen check');expect(short.linen.complete).toBe(false);await expect(page.getByRole('button',{name:'Mark ready for guest',exact:true})).toBeDisabled();
+ await page.getByLabel('bath towels clean',{exact:true}).fill('2');await page.getByLabel('Confirm linen observation').check();const full=await click('linen-check','Save linen check');expect(full.linen.complete).toBe(true);expect(full.readiness.eligible).toBe(true);
+ await page.getByLabel('Confirm selected internal action').check();const ready=await click('turnover-event','Mark ready for guest');expect(ready.ready).toBe(true);expect(ready.late).toBe(true);await expect(page.locator('#turnover-detail')).toContainText('Ready for guest');
+ const persisted=await post(ad+'turnover-get',readyGet(turn.id),owner);expect(persisted.ready).toBe(true);expect(persisted.guest_notified).toBe(false);
+ checkpoint('neighbor revision invalidates effective readiness');
+ await page.getByRole('button',{name:'Edit stay #'+second.id,exact:true}).click();await expect(page.locator('#status')).toHaveText('Stay revision loaded.');await page.getByLabel('Arrival time',{exact:true}).fill('16:00');await page.getByLabel('Confirm manual stay record').check();const revised=await click('stay-revise','Save stay revision');expect(revised.version).toBe(2);
+ const stale=await post(ad+'turnover-get',readyGet(turn.id),owner);expect(stale.current_plan).toBe(false);expect(stale.ready).toBe(false);await expect(page.locator('#turnover-detail')).toContainText('State: stale');
+ await page.getByLabel('Calendar from',{exact:true}).fill(previous);await page.getByLabel('Calendar through',{exact:true}).fill(next);const cal=await click('dashboard','Load calendar',200);expect(cal.items.some((v:{id:number})=>v.id===first.id)).toBe(true);
+ checkpoint('responsive and owner-only session');
+ for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ expect(await page.evaluate(()=>({local:Object.keys(localStorage),session:Object.keys(sessionStorage)}))).toEqual({local:[],session:[]});
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.locator('#turnover-detail')).toBeEmpty();await expect(page.locator('#workspace')).toBeHidden();
+ await page.getByLabel('Owner email').fill('staff@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.staff!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Owner access required.');await expect(page.locator('#workspace')).toBeHidden();
+ expect(errors).toEqual([]);expect(external).toEqual([]);
+});
