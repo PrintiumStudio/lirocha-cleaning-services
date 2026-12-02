@@ -1,1 +1,24 @@
-<resources><string name="app_name">Li Rocha Cleaning Services</string></resources>
+<resources>
+    <string name="app_name">Li Rocha Cleaning Services</string>
+    <string name="catalog_title">Choose your cleaning service</string>
+    <string name="catalog_intro">Pick a service and city, then save your choices to this device.</string>
+    <string name="catalog_error">The catalog could not be refreshed. Your saved information is unchanged.</string>
+    <string name="catalog_empty">The catalog isn’t available yet.</string>
+    <string name="catalog_refresh">Refresh catalog</string>
+    <string name="choose_city">2. Choose your city</string>
+    <string name="choose_service">1. Choose your service</string>
+    <string name="review_selection">3. Review your choices</string>
+    <string name="save_draft">Save on this device</string>
+    <string name="saved_draft">Saved on this device</string>
+    <string name="draft_detail">%1$s · %2$s</string>
+    <string name="draft_local_only">This is a local draft. Nothing was sent to Li Rocha Cleaning Services.</string>
+    <string name="draft_error">Your draft could not be updated. Please try again.</string>
+    <string name="draft_notify">Show local reminder</string>
+    <string name="draft_delete">Delete draft</string>
+    <string name="chosen_service">Service: %1$s</string>
+    <string name="chosen_city">City: %1$s</string>
+    <string name="not_selected">Not selected</string>
+    <string name="powered_by">POWERED BY SYNMERON</string>
+    <string name="laboratory_label">TEST BUILD · NO ONLINE SUBMISSION</string>
+    <string name="select_service_label">Select %1$s</string>
+</resources>

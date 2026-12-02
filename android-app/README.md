@@ -1,9 +1,7 @@
-# Li Rocha Cleaning Services — Android native
+# Li Rocha Cleaning Services | Native Android client app
 
-Status: INITIALIZATION ONLY — implementation and all 10 technical acceptance gates remain pending. No build has been executed.
+A laboratory build for customers of Li Rocha Cleaning Services. It uses native Kotlin and Jetpack Compose, the SYNMERON visual palette, and a local Room catalog. Li Rocha remains the customer-facing brand. No WebView, external navigation, sign-in, or live submissions.
 
-Authoritative requirements and acceptance criteria: [Issue #12](https://github.com/PrintiumStudio/lirocha-cleaning-services/issues/12).
+Select a service and a city, review the choices, and save a local draft. Selections survive rotation; an explicitly saved draft is stored on the device. The app states that nothing was sent. Existing optional notifications are local only.
 
-This directory is reserved for the complete Kotlin/Compose offline-first project, including Room persistence, native Android notifications, synchronization, tests, Gradle wrapper, and documentation. No WebView or external browser navigation. The CI workflow belongs at repository root `.github/workflows/android-build.yml`.
-
-Starting reference: `main`; inspect actual API contracts and isolated feature branches before defining mappings. Do not merge or deploy, modify production or VPS, or send real communications/payments. Record evidence and actual blockers in `docs/HOMOLOGATION-REPORT.md`. Do not claim an implementation or test passed until verified.
+See [Issue #12](https://github.com/PrintiumStudio/lirocha-cleaning-services/issues/12), [build instructions](docs/BUILD.md) and [verified evidence](docs/HOMOLOGATION-REPORT.md). GitHub Actions runs lint, unit and API 35 emulator tests and gates test artifacts. No merge, deploy or Play Store release is part of this block.
