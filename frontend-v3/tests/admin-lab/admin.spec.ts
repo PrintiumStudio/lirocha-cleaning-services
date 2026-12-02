@@ -448,7 +448,7 @@ test('quality intelligence: supervisor checklist, professional correction, custo
  const checkpoint=(name:string)=>console.log('[quality browser] '+name);
  const origin=baseURL!,ad='/api/v1/admin/quality/',pr='/api/v1/professional-portal/quality/',cu='/api/v1/customer-portal/quality/';
  const lr=await request.post('/api/v1/auth/login',{headers:{Origin:origin},data:{email:'owner@example.invalid',password:passwords.owner}});expect(lr.status()).toBe(200);const owner=(await lr.json()).token;
- const post=async(path:string,data:object,token:string,code=200)=>{const r=await request.post(path,{headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})},data});expect(r.status()).toBe(code);return r.json();};
+ const post=async(path:string,data:object,token:string,code=200)=>{const r=await request.post(path,{headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})},data});expect(r.status(),'POST '+path).toBe(code);return r.json();};
  const {randomUUID}=await import('node:crypto');
  const l=await post('/api/v1/leads',{name:'Synthetic quality browser',email:'quality-browser@example.invalid',phone:'5550100',city:'Manchester',service:'Residential Cleaning'},owner,201);
  await post('/api/v1/admin/leads/'+l.id+'/transition',{expected_status:'new',status:'contacted'},owner);const c=await post('/api/v1/admin/leads/'+l.id+'/convert',{expected_status:'contacted'},owner,201);
@@ -470,14 +470,30 @@ test('quality intelligence: supervisor checklist, professional correction, custo
  const inspection=(await post(ad+'list',{after_id:0,limit:25},owner)).items.find((i:any)=>i.job_id===j.id);expect(inspection).toBeTruthy();const id=inspection.id;
  checkpoint('owner inspection created');
  const cp=await context.newPage(),pp=await context.newPage();for(const p of [cp,pp]){p.setDefaultTimeout(10000);p.setDefaultNavigationTimeout(15000);watch(p);}
+ // The portals rebuild the list only after the authenticated response is parsed.
+ // A previous button can remain visible during refresh. Wait for its replacement.
+ const openQuality=async(p:typeof page,role:'customer'|'professional')=>{
+  const button=p.getByRole('button',{name:'Open quality inspection #'+id,exact:true});
+  const old=await button.count()?await button.elementHandle():null;
+  const listResponse=p.waitForResponse(r=>r.url().endsWith('/'+role+'-portal/quality/list')&&r.request().method()==='POST',{timeout:10000});
+  await p.getByRole('button',{name:'Load quality inspections',exact:true}).click();
+  const response=await listResponse;expect(response.status(),'quality '+role+' list').toBe(200);
+  expect((await response.json()).items.some((item:any)=>item.id===id),'inspection returned by authenticated list').toBe(true);
+  if(old){try{await p.waitForFunction(el=>!el.isConnected,old,{timeout:10000});}finally{await old.dispose();}}
+  await expect(button).toBeVisible();await expect(p.locator('#quality-detail')).toBeEmpty();
+  const getResponse=p.waitForResponse(r=>r.url().endsWith('/'+role+'-portal/quality/get')&&r.request().method()==='POST',{timeout:10000});
+  await button.click();const detailResponse=await getResponse;expect(detailResponse.status(),'quality '+role+' detail').toBe(200);
+  await expect(p.locator('#quality-detail')).not.toBeEmpty();
+  return detailResponse.json();
+ };
  try{
   checkpoint('customer login and consent');
   await cp.goto('/customer-portal');await cp.getByLabel('Private access credential').fill(b.credential);await cp.getByRole('button',{name:'Sign in',exact:true}).click();await expect(cp.locator('#status')).toHaveText('Dashboard updated.');
-  await cp.getByRole('button',{name:'Load quality inspections'}).click();await cp.getByRole('button',{name:'Open quality inspection #'+id,exact:true}).click();await expect(cp.locator('#quality-detail')).toContainText('Results have not been published.');
+  await openQuality(cp,'customer');await expect(cp.locator('#quality-detail')).toContainText('Results have not been published.');
   await cp.getByRole('button',{name:'Allow synthetic evidence'}).click();await expect(cp.locator('#quality-detail')).toContainText('Synthetic evidence consent active.');
   checkpoint('professional login and self-check');
   await pp.goto('/professional-portal');await pp.getByLabel('Professional access credential').fill(a.credential);await pp.getByRole('button',{name:'Sign in',exact:true}).click();await expect(pp.locator('#status')).toHaveText('Schedule updated.');
-  await pp.getByRole('button',{name:'Load quality inspections'}).click();await pp.getByRole('button',{name:'Open quality inspection #'+id,exact:true}).click();
+  await openQuality(pp,'professional');
   await pp.getByRole('button',{name:'Complete safety',exact:true}).click();await expect(pp.locator('#quality-detail')).toContainText('done');
   checkpoint('professional evidence submission');
   const evidenceResponse=pp.waitForResponse(r=>r.url().endsWith('/professional-portal/quality/event')&&r.request().method()==='POST',{timeout:10000});await pp.getByRole('button',{name:'Record synthetic evidence safety',exact:true}).click();expect((await evidenceResponse).status()).toBe(201);await expect(pp.locator('#status')).toHaveText('Quality record saved.');
@@ -487,21 +503,21 @@ test('quality intelligence: supervisor checklist, professional correction, custo
   checkpoint('owner failed assessment');
   await page.getByLabel('Reason for safety',{exact:true}).selectOption('safety');await page.getByRole('button',{name:'Fail safety',exact:true}).click();await expect(page.locator('#tasks')).toContainText('Correction: open');
   checkpoint('professional correction');
-  await pp.getByRole('button',{name:'Load quality inspections'}).click();await pp.getByRole('button',{name:'Open quality inspection #'+id,exact:true}).click();await pp.getByRole('button',{name:'Claim correction safety',exact:true}).click();await expect(pp.locator('#quality-detail')).toContainText('Correction: claimed');
+  await openQuality(pp,'professional');await pp.getByRole('button',{name:'Claim correction safety',exact:true}).click();await expect(pp.locator('#quality-detail')).toContainText('Correction: claimed');
   checkpoint('owner verification');
   await page.getByRole('button',{name:'Refresh inspections'}).click();await expect(page.locator('#status')).toHaveText('Inspections loaded.');await page.getByRole('button',{name:'Verify corrected safety',exact:true}).click();await expect(page.locator('#tasks')).toContainText('Correction: resolved');
   const details=await post(ad+'get',{inspection_id:id},owner);
   checkpoint('owner remaining checklist assessments');
   for(const task of details.items)if(task.key!=='safety'){const button=page.getByRole('button',{name:'Pass '+task.key,exact:true});const response=page.waitForResponse(r=>r.url().endsWith('/admin/quality/event')&&r.request().method()==='POST',{timeout:10000});await button.click();expect((await response).status()).toBe(201);await expect(button).toHaveCount(0);await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');await expect(page.locator('#status')).toHaveText('Quality record saved.');}
   checkpoint('finalization and publication');
-  await expect(page.getByRole('button',{name:'Finalize inspection'})).toBeEnabled();await page.getByRole('button',{name:'Finalize inspection'}).click();await expect(page.locator('#summary')).toContainText('Score 100');
+  await expect(page.getByRole('button',{name:'Finalize inspection'})).toBeEnabled();const finalResponse=page.waitForResponse(r=>r.url().endsWith('/admin/quality/event')&&r.request().method()==='POST',{timeout:10000});await page.getByRole('button',{name:'Finalize inspection'}).click();expect((await finalResponse).status(),'finalization POST').toBe(201);await expect(page.locator('#summary')).toContainText('Score 100');await expect(page.locator('#status')).toHaveText('Quality record saved.');await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');
   await post('/api/v1/admin/jobs/'+j.id+'/transition',{expected_status:'scheduled',status:'active'},owner);await post('/api/v1/admin/jobs/'+j.id+'/transition',{expected_status:'active',status:'completed'},owner);
-  await page.getByRole('button',{name:'Publish customer result'}).click();await expect(page.locator('#status')).toHaveText('Quality record saved.');
+  const publishResponse=page.waitForResponse(r=>r.url().endsWith('/admin/quality/event')&&r.request().method()==='POST',{timeout:10000});await page.getByRole('button',{name:'Publish customer result'}).click();expect((await publishResponse).status(),'publication POST').toBe(201);await expect(page.locator('#status')).toHaveText('Quality record saved.');await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');
   checkpoint('customer feedback and consent withdrawal');
-  await cp.getByRole('button',{name:'Load quality inspections'}).click();await cp.getByRole('button',{name:'Open quality inspection #'+id,exact:true}).click();await expect(cp.locator('#quality-detail')).toContainText('Quality score: 100/100');
+  await openQuality(cp,'customer');await expect(cp.locator('#quality-detail')).toContainText('Quality score: 100/100');
   await cp.getByLabel('Service rating',{exact:true}).selectOption('5');await cp.getByRole('button',{name:'Submit service rating'}).click();await expect(cp.locator('#quality-detail')).toContainText('Your rating: 5/5');
   await cp.getByRole('button',{name:'Withdraw synthetic evidence consent'}).click();await expect(cp.locator('#quality-detail')).toContainText('No evidence consent.');
-  await page.getByRole('button',{name:'Refresh inspections'}).click();await expect(page.locator('#preview')).toBeEmpty();await expect(page.locator('#evidence')).toBeEmpty();
+  await page.getByRole('button',{name:'Refresh inspections'}).click();await expect(page.locator('#status')).toHaveText('Inspections loaded.');await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');await expect(page.locator('#preview')).toBeEmpty();await expect(page.locator('#evidence')).toBeEmpty();
   checkpoint('dashboard and responsive validation');
   await page.getByRole('button',{name:'Load quality indicators'}).click();await expect(page.locator('#indicators')).toContainText('Customer satisfaction: 5');
   for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
