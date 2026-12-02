@@ -151,6 +151,9 @@ try{
  $page=$call('run-list',['after_id'=>0,'limit'=>1]);ckK(count($page['items'])===1&&is_int($page['next_after_id']),'bounded run pagination');
  $gw=getenv('HOME_DNA_GATEWAY');ckK(is_string($gw)&&$gw!=='','private gateway configured');$url='http://'.$gw.':8080';ckK(httpK($url,'/api'.$ad.'catalog',[],$o,'https://external.invalid')[0]===403,'gateway CSRF');$h=httpK($url,'/api'.$ad.'catalog',[],$o);ckK($h[0]===200&&in_array('Cache-Control: no-store',$h[2],true),'gateway no-store');ckK(httpK($url,'/api'.$ad.'preview',['skill'=>'inventory-manager','params'=>(object)[]],$tokens['staff'])[0]===403,'gateway staff denied');
  $typed=httpK($url,'/api'.$ad.'rule-list',['after_id'=>0,'limit'=>50],$o);ckK($typed[0]===200,'gateway rule list');$typedData=json_decode($typed[3],false,32,JSON_THROW_ON_ERROR);$typedRules=array_column($typedData->items,null,'id');ckK(isset($typedRules[$rule])&&$typedRules[$rule]->params instanceof stdClass&&json_encode($typedRules[$rule]->params,JSON_THROW_ON_ERROR)==='{}','gateway preserves empty rule params object');
+ // Assert the actual rejected response body over the private HTTP gateway as well.
+ $staleHttp=httpK($url,'/api'.$ad.'execute',$stale,$o);ckK($staleHttp[0]===409&&$staleHttp[1]===['error'=>'Review current evidence again']&&in_array('Cache-Control: no-store',$staleHttp[2],true),'gateway stale execute returns complete conflict JSON and no-store');
+ $staleView=httpK($url,'/api'.$ad.'run-get',['run_id'=>$stale['run_id']],$o);ckK($staleView[0]===200&&$staleView[1]['state']==='stale'&&$staleView[1]['task_id']===null,'gateway confirms stale run has no task');
  // Revocation is checked again at every transition.
  reqK($api,'/v1/auth/logout',[],$o);reqK($api,$ad.'catalog',[],$o,401);
  $hashes=[];foreach(AutomationLedger::TABLES as $t){$table='automation_'.$t;$hashes[$table]=digestK($m,$table);ckK((int)$backup->query("SELECT count(*) FROM core.$table")->fetchColumn()>0,'backup reads populated '.$table);}

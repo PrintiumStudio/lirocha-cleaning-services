@@ -748,7 +748,19 @@ test('automation skills: owner previews, versions, rules, approval and one inter
  await expect(page.getByLabel('Rule ID',{exact:true})).toHaveValue(String(rule.id));await expect(page.getByLabel('Expected current version')).toHaveValue('1');await expect(page.getByLabel('Rule report parameters (JSON object)')).toHaveValue('{}');
  await page.getByLabel('Integer threshold (cents or basis points when indicated)').fill('-1');await page.getByLabel('Confirm new version').check();expect(await page.locator('#version-form').evaluate((f:HTMLFormElement)=>f.checkValidity())).toBe(true);const version=await click('rule-version','Publish rule version');expect(version.id).toBe(rule.id);await expect(page.locator('#status')).toHaveText('Rule #'+rule.id+' version saved.');
  const revisedRules=await post(ad+'rule-list',{after_id:0,limit:50},owner);const revised=revisedRules.items.find((v:{id:number})=>v.id===rule.id);expect(revised.version).toBe(2);expect(revised.threshold).toBe(-1);expect(revised.params).toEqual({});
- await page.getByLabel('Confirm selected internal action').check();await click('execute','Execute approved run',409);await expect(page.locator('#run-detail')).toContainText('State: stale');
+ checkpoint('stale approved execution must be rejected');
+ await page.getByLabel('Confirm selected internal action').check();
+ // The UI handles non-OK fetches by status, without reading their bodies.
+ // Observe the actual rejected POST and status, then verify the rendered state
+ // and independent persisted record; do not ask Chromium for an unconsumed body.
+ const rejectedResponse=page.waitForResponse(r=>r.url().endsWith('/admin/automation/execute')&&r.request().method()==='POST',{timeout:15000});
+ await page.getByRole('button',{name:'Execute approved run',exact:true}).click();
+ const rejected=await rejectedResponse;expect(rejected.status()).toBe(409);
+ expect(rejected.request().postDataJSON()).toMatchObject({run_id:rid,snapshot_hash:ar.snapshot_hash,params:null,confirmed:true});
+ await expect(page.locator('#status')).toHaveText('Conflict: reload current evidence and review again.');
+ await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');
+ await expect(page.locator('#run-detail')).toContainText('State: stale');
+ await expect(page.locator('#execute')).toBeDisabled();await expect(page.locator('#approve')).toBeDisabled();
  const stale=await post(ad+'run-get',{run_id:rid},owner);expect(stale.state).toBe('stale');expect(stale.task_id).toBeNull();expect(ar.snapshot_hash).toBe(stale.snapshot_hash);
  checkpoint('responsive layout, no persistence, role boundaries');
  for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
