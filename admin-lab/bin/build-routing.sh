@@ -13,7 +13,9 @@ osmium --version
 # Each range is bounded, independently retried and joined only after validation.
 python3 - "$dir" <<'PY'
 import concurrent.futures
+import datetime
 import hashlib
+import html.parser
 import http.server
 import pathlib
 import re
@@ -24,6 +26,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 
 ROOT = pathlib.Path(sys.argv[1])
 BASE = "https://download.geofabrik.de/north-america/us/"
@@ -32,6 +35,9 @@ CHUNK = 16 * 1024 * 1024
 DEADLINE = time.monotonic() + 32 * 60
 
 class BadRange(Exception):
+    pass
+
+class SnapshotMismatch(ValueError):
     pass
 
 # A redirect can be the last received header when the next hop times out.
@@ -186,7 +192,7 @@ def assemble(url, output, folder, expected, deadline, chunk=CHUNK, testing=False
             with part.open("rb") as src:
                 shutil.copyfileobj(src,out,262144)
     if assembled.stat().st_size!=total or digest(assembled,"md5")!=expected:
-        raise ValueError("assembled source length or publisher checksum mismatch")
+        raise SnapshotMismatch("assembled source length or publisher checksum mismatch")
     assembled.replace(output)
     return len(ranges)
 
@@ -226,15 +232,121 @@ def checksum(url, deadline, testing=False):
         return values[0].lower()
     raise RuntimeError("publisher checksum unavailable")
 
-def download_state(state):
-    url=BASE+state+"-latest.osm.pbf"
+STATES=("new-hampshire","massachusetts")
+MAX_SNAPSHOT_AGE_DAYS=14
+
+class SnapshotLinks(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links=[]
+    def handle_starttag(self,tag,attrs):
+        if tag=="a":
+            self.links.extend(value for key,value in attrs if key=="href" and value)
+
+def official_url(url):
+    p=urllib.parse.urlsplit(url)
+    return (p.scheme=="https" and p.hostname in ("download.geofabrik.de","download-ssl.geofabrik.de")
+            and p.netloc==p.hostname and not p.query and not p.fragment
+            and p.path.startswith("/north-america/us/") and "%" not in p.path
+            and not any(x in (".","..") for x in p.path.split("/")))
+
+def snapshot_candidates(state,document,index_url,today):
+    if state not in STATES or not official_url(index_url):
+        raise ValueError("invalid regional publisher index")
+    parser=SnapshotLinks()
+    parser.feed(document)
+    files={}
+    pattern=re.compile(r"^"+re.escape(state)+r"-(\d{6})\.osm\.pbf(\.md5)?$")
+    for href in parser.links:
+        candidate=urllib.parse.urljoin(index_url,href)
+        if not official_url(candidate):
+            continue
+        p=urllib.parse.urlsplit(candidate)
+        name=p.path.rsplit("/",1)[-1]
+        m=pattern.fullmatch(name)
+        if not m:
+            continue
+        if p.path not in ("/north-america/us/"+name,"/north-america/us/"+state+"/"+name):
+            continue
+        try:
+            day=datetime.date(2000+int(m[1][:2]),int(m[1][2:4]),int(m[1][4:6]))
+        except ValueError:
+            continue
+        if not 1<=(today-day).days<=MAX_SNAPSHOT_AGE_DAYS:
+            continue
+        files.setdefault(m[1],set()).add(candidate)
+    result={}
+    for date,links in files.items():
+        # Both dated PBF and its exact sidecar must be present in the index.
+        matching=sorted(u for u in links if u.endswith(".osm.pbf") and u+".md5" in links)
+        if matching:
+            # Prefer the direct regional subdirectory when advertised.
+            result[date]=max(matching,key=lambda u:(("/"+state+"/") in urllib.parse.urlsplit(u).path,u))
+    return result
+
+def publisher_index(state,deadline):
+    # Read only the same public publisher; support the old and nested index.
+    for path in (state+".html",state+"/index.html"):
+        for attempt in range(3):
+            remain=deadline-time.monotonic()
+            if remain<1:
+                raise TimeoutError("publisher index deadline reached")
+            try:
+                result=subprocess.run(["curl","--fail","--silent","--show-error","--location",
+                    "--max-redirs","3","--proto","=https","--proto-redir","=https",
+                    "--connect-timeout","20","--max-time",str(min(45,max(1,int(remain)))),
+                    "--max-filesize","2097152","--write-out","\n%{url_effective}",BASE+path],
+                    capture_output=True,text=True,timeout=min(50,max(2,remain+2)))
+            except subprocess.TimeoutExpired:
+                result=None
+            if result is not None and result.returncode==0:
+                document,sep,effective=result.stdout.rpartition("\n")
+                if not sep or not official_url(effective) or len(document)>2097152:
+                    raise ValueError("invalid publisher index response")
+                return document,effective
+            if result is not None and result.returncode not in TRANSIENT_CURL|{22}:
+                raise RuntimeError("publisher index rejected by transport policy")
+            if attempt<2:
+                backoff(attempt,deadline)
+    raise RuntimeError("dated publisher index unavailable")
+
+def choose_snapshot(candidates):
+    common=set.intersection(*(set(candidates[s]) for s in STATES))
+    if not common:
+        raise RuntimeError("no recent common dated snapshot with both publisher checksums")
+    version=max(common)
+    return version,{s:candidates[s][version] for s in STATES}
+
+def download_snapshot(url,output,expected,deadline,testing=False):
+    # A mismatch is never accepted. One complete clean retry is allowed.
+    # Never mix bytes from a failed assembly, or silently update its hash.
+    for attempt in range(2):
+        try:
+            with tempfile.TemporaryDirectory(prefix=output.stem+"-",dir=output.parent) as tmp:
+                count=assemble(url,output,pathlib.Path(tmp),expected,deadline,testing=testing)
+        except SnapshotMismatch:
+            output.unlink(missing_ok=True)
+            if attempt==1:
+                raise
+            if checksum(url,deadline,testing)!=expected:
+                raise ValueError("frozen publisher checksum changed; refusing snapshot")
+            print("Snapshot checksum mismatch; retry entire frozen version from empty files",flush=True)
+            backoff(attempt,deadline,testing)
+            continue
+        try:
+            if checksum(url,deadline,testing)!=expected:
+                raise ValueError("publisher checksum changed during transfer")
+        except BaseException:
+            output.unlink(missing_ok=True)
+            raise
+        return count
+    raise RuntimeError("snapshot recovery exhausted")
+
+def download_state(state,url):
     expected=checksum(url,DEADLINE)
     output=ROOT/(state+".osm.pbf")
-    with tempfile.TemporaryDirectory(prefix=state+"-",dir=ROOT) as tmp:
-        count=assemble(url,output,pathlib.Path(tmp),expected,DEADLINE)
-    if checksum(url,DEADLINE)!=expected:
-        output.unlink(missing_ok=True)
-        raise ValueError("publisher checksum changed during transfer")
+    print(f"Frozen source {state}: {url}, publisher MD5 {expected}",flush=True)
+    count=download_snapshot(url,output,expected,DEADLINE)
     print(f"OSM source {url} sha256 {digest(output,'sha256')}",flush=True)
     print(f"Verified {state}: {count} segments, publisher MD5 {expected}, {output.stat().st_size} bytes",flush=True)
 
@@ -246,6 +358,7 @@ def self_test():
     resumed=set()
     checksum_attempts=[]
     redirect_attempts=[]
+    recovery_attempts=[]
     lock=threading.Lock()
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self,*args):
@@ -258,6 +371,14 @@ def self_test():
                 if count<=2:
                     self.send_error(503);return
                 value=(hashlib.md5(payload,usedforsecurity=False).hexdigest()+"  fixture.pbf\n").encode()
+                self.send_response(200)
+                self.send_header("Content-Length",str(len(value)))
+                self.end_headers()
+                self.wfile.write(value)
+                return
+            if self.path in ("/snapshot.md5","/snapshot-changed.md5"):
+                # Stable sidecar; the changed fixture reports an incompatible hash.
+                value=((hashlib.md5(payload,usedforsecurity=False).hexdigest() if self.path=="/snapshot.md5" else "0"*32)+"  fixture.pbf\n").encode()
                 self.send_response(200)
                 self.send_header("Content-Length",str(len(value)))
                 self.end_headers()
@@ -320,7 +441,14 @@ def self_test():
                 self.wfile.flush()
                 self.connection.shutdown(socket.SHUT_WR)
             else:
-                self.wfile.write(payload[start:end+1])
+                data=payload[start:end+1]
+                if self.path in ("/snapshot","/snapshot-changed") and start==0 and end>0:
+                    with lock:
+                        recovery_attempts.append(self.path)
+                        corrupt=recovery_attempts.count(self.path)==1
+                    if corrupt:
+                        data=bytes([data[0]^1])+data[1:]
+                self.wfile.write(data)
     server=http.server.ThreadingHTTPServer(("127.0.0.1",0),Handler)
     worker=threading.Thread(target=server.serve_forever,daemon=True)
     worker.start()
@@ -329,6 +457,27 @@ def self_test():
         assert checksum(url+"/checksum",time.monotonic()+20,True)==hashlib.md5(payload,usedforsecurity=False).hexdigest()
         assert len(checksum_attempts)==3
         print("Publisher checksum transient HTTP failure/recovery: PASS",flush=True)
+        day=datetime.date(2026,12,2)
+        def index_fixture(state):
+            return "".join('<a href="'+state+"-"+d+'.osm.pbf'+suffix+'">x</a>'
+                           for d in ("261129","261130","261201","261202","260101") for suffix in ("",".md5"))
+        candidates={}
+        for state in STATES:
+            html=index_fixture(state)
+            if state=="massachusetts":
+                html=html.replace(state+"-261201.osm.pbf.md5","absent")
+            html+='<a href="https://untrusted.invalid/north-america/us/'+state+'-261201.osm.pbf.md5">x</a>'
+            candidates[state]=snapshot_candidates(state,html,BASE+state+"/index.html",day)
+            assert "261202" not in candidates[state] and "260101" not in candidates[state]
+        version,urls=choose_snapshot(candidates)
+        assert version=="261130" and all(u.endswith("-261130.osm.pbf") for u in urls.values())
+        try:
+            choose_snapshot({"new-hampshire":{"261130":"a"},"massachusetts":{"261129":"b"}})
+        except RuntimeError:
+            print("Common dated snapshot selection and missing pair rejection: PASS",flush=True)
+        else:
+            raise AssertionError("unpaired snapshots accepted")
+
         try:
             checksum(url+"/invalid",time.monotonic()+10,True)
         except ValueError:
@@ -345,6 +494,20 @@ def self_test():
             redirect=root/"redirect";redirect.mkdir()
             assert probe(url+"/redirect",redirect,time.monotonic()+10,True)==len(payload)
             print("Segmented downloader redirect with nonempty body: PASS",flush=True)
+            frozen=root/"frozen.pbf"
+            expected=hashlib.md5(payload,usedforsecurity=False).hexdigest()
+            assert download_snapshot(url+"/snapshot",frozen,expected,time.monotonic()+30,True)==1
+            assert frozen.read_bytes()==payload and recovery_attempts.count("/snapshot")==2
+            print("Frozen snapshot mismatch clean retry and exact checksum: PASS",flush=True)
+            changed=root/"changed.pbf"
+            try:
+                download_snapshot(url+"/snapshot-changed",changed,expected,time.monotonic()+30,True)
+            except ValueError:
+                assert not changed.exists() and recovery_attempts.count("/snapshot-changed")==1
+                print("Frozen snapshot changed sidecar rejection: PASS",flush=True)
+            else:
+                raise AssertionError("changed publisher checksum accepted")
+
             recovery=root/"redirect-recovery";recovery.mkdir()
             abandoned=recovery/"abandoned.part"
             assert fetch_range(url+"/redirect-interrupted",0,0,abandoned,time.monotonic()+10,True)==(None,0)
@@ -383,10 +546,18 @@ def self_test():
         worker.join()
 
 self_test()
+# Pin a single recent dated version common to both official region indexes.
+# Do not download mutable "-latest" aliases or combine snapshots across dates.
+today=datetime.datetime.now(datetime.timezone.utc).date()
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+    indexes={state:pool.submit(publisher_index,state,DEADLINE) for state in STATES}
+    candidates={state:snapshot_candidates(state,*future.result(),today) for state,future in indexes.items()}
+version,urls=choose_snapshot(candidates)
+print(f"Common dated Geofabrik snapshot: {version}",flush=True)
 # Both states must fully verify before graph generation. At most eight
 # bounded HTTP transfers at once; no partial graph accepted.
 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-    pending=[pool.submit(download_state,state) for state in ("new-hampshire","massachusetts")]
+    pending=[pool.submit(download_state,state,urls[state]) for state in STATES]
     for future in pending:
         future.result()
 PY
