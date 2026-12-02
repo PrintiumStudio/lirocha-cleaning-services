@@ -20,8 +20,8 @@ try{
  $start=microtime(true);$admin=Database::connect('admin');$m=Database::connect('migrator');$r=Database::connect();$backup=Database::connect('backup');
  check((int)$admin->query("SHOW server_version_num")->fetchColumn()>=180000&&(int)$admin->query("SHOW server_version_num")->fetchColumn()<190000,'PostgreSQL 18');
  $dir=__DIR__.'/../migrations';Database::migrate($m,$dir);Database::migrate($m,$dir);
- check((int)$m->query("SELECT count(*) FROM core.schema_migrations")->fetchColumn()===13,'migration idempotent');
- check($m->query("SELECT id FROM core.schema_migrations ORDER BY id DESC LIMIT 1")->fetchColumn()==='013_inventory_supply.sql','exact thirteenth migration');
+ check((int)$m->query("SELECT count(*) FROM core.schema_migrations")->fetchColumn()===14,'migration idempotent');
+ check($m->query("SELECT id FROM core.schema_migrations ORDER BY id DESC LIMIT 1")->fetchColumn()==='014_academy_intelligence.sql','exact fourteenth migration');
  $temp=sys_get_temp_dir().'/core-test-'.bin2hex(random_bytes(8));mkdir($temp,0700);
  foreach(glob($dir.'/*.sql') as $file)copy($file,$temp.'/'.basename($file));
  file_put_contents($temp.'/001_initial.sql',"\n-- altered",FILE_APPEND);

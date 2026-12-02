@@ -664,3 +664,53 @@ test('inventory intelligence: synthetic purchases, professional review, stock co
  for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
  await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.locator('#summary')).toBeEmpty();await page.getByLabel('Owner email').fill('staff@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.staff!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Owner access required.');await expect(page.locator('#workspace')).toBeHidden();expect(errors).toEqual([]);expect(external).toEqual([]);
 });
+
+test('academy intelligence: online learning, safety assessment, practical review and internal certification',async({page,context,request,baseURL})=>{
+ page.setDefaultTimeout(10000);page.setDefaultNavigationTimeout(15000);
+ const origin=baseURL!,ad='/api/v1/admin/academy/';const {randomUUID}=await import('node:crypto');
+ const post=async(path:string,data:object,token:string,code=200)=>{const r=await request.post(path,{headers:{Origin:origin,...(token?{Authorization:'Bearer '+token}:{})},data});expect(r.status(),'POST '+path).toBe(code);return r.json();};
+ const owner=(await post('/api/v1/auth/login',{email:'owner@example.invalid',password:passwords.owner},'')).token;
+ const staff=(await post('/api/v1/auth/login',{email:'staff@example.invalid',password:passwords.staff},'')).token;
+ const learner=await post('/api/v1/admin/governance/team',{display_name:'Synthetic academy browser learner',work_role:'Contractor'},owner,201);
+ const other=await post('/api/v1/admin/governance/team',{display_name:'Synthetic academy browser other learner',work_role:'Contractor'},owner,201);
+ const acct=await post('/api/v1/admin/professional-portal/issue',{team_id:learner.id},owner,201);
+ const otherAcct=await post('/api/v1/admin/professional-portal/issue',{team_id:other.id},owner,201);
+ const otherToken=(await post('/api/v1/professional-portal/login',{credential:otherAcct.credential},'')).token;
+ const checkpoint=(s:string)=>console.log('[academy browser] '+s);
+ const errors:string[]=[],external:string[]=[];const watch=(p:typeof page)=>{p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(origin+'/'))external.push(r.url());});};watch(page);
+ const field=(form:string,name:string)=>page.locator('#'+form+' [name='+name+']');
+ const save=async(action:string,label:string)=>{const response=page.waitForResponse(r=>r.url().endsWith('/admin/academy/'+action)&&r.request().method()==='POST',{timeout:10000});await page.getByRole('button',{name:label,exact:true}).click();const res=await response;expect(res.status()).toBe(201);const v=await res.json();await expect(page.locator('#status')).toHaveText('Academy record #'+v.id+' saved.');await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');return v.id;};
+ checkpoint('owner catalog and enrollment');
+ await page.goto('/academy');await page.getByLabel('Owner email').fill('owner@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.owner!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Academy dashboard loaded.');
+ await post(ad+'report',{},staff,403);
+ page.once('dialog',d=>d.accept());const seeded=page.waitForResponse(r=>r.url().endsWith('/admin/academy/seed')&&r.request().method()==='POST',{timeout:10000});await page.getByRole('button',{name:'Initialize synthetic starter catalog'}).click();expect((await seeded).status()).toBe(200);await expect(page.locator('#status')).toHaveText('Starter catalog ready: 10 courses, 3 paths.');await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');
+ const rep=await post(ad+'report',{},owner);const course=rep.courses.find((c:any)=>c.code==='CHEMICAL-SAFETY');expect(course).toBeTruthy();const version=rep.versions.find((v:any)=>v.course_id===course.id);expect(version.practical_required).toBe(true);
+ await field('enroll-form','team_id').fill(String(learner.id));await field('enroll-form','version_id').fill(String(version.id));await field('enroll-form','confirmed').check();const enrollment=await save('enroll','Assign training');
+ await post('/api/v1/professional-portal/academy/get',{enrollment_id:enrollment},otherToken,409);
+ const pp=await context.newPage();pp.setDefaultTimeout(10000);watch(pp);
+ try{
+  checkpoint('professional course and server-side assessment');
+  await pp.goto('/professional-portal');await pp.getByLabel('Professional access credential').fill(acct.credential);await pp.getByRole('button',{name:'Sign in',exact:true}).click();await expect(pp.locator('#status')).toHaveText('Schedule updated.');
+  await pp.getByRole('button',{name:'Load my courses',exact:true}).click();await expect(pp.locator('#status')).toHaveText('Learning courses loaded.');
+  await pp.getByRole('button',{name:'Open course #'+enrollment,exact:true}).click();await expect(pp.locator('#status')).toHaveText('Course loaded.');await expect(pp.locator('#academy-detail')).toContainText('Chemical Safety');
+  const write=async(action:string,label:string)=>{const pending=pp.waitForResponse(r=>r.url().endsWith('/professional-portal/academy/'+action)&&r.request().method()==='POST',{timeout:10000});await pp.getByRole('button',{name:label,exact:true}).click();const res=await pending;expect(res.status(),'learning '+action).toBe(201);const v=await res.json();await expect(pp.locator('#status')).toHaveText('Learning progress saved.');return v;};
+  await write('lesson','Complete lesson intro');const lessons=await write('lesson','Complete lesson practice');expect(lessons.enrollment.progress_percent).toBe(100);expect(lessons.enrollment.questions.every((q:any)=>!Object.hasOwn(q,'correct'))).toBe(true);
+  await pp.locator('#academy-assessment input[name=q1][value="1"]').check();await pp.locator('#academy-assessment input[name=q2][value="0"]').check();const fail=await write('attempt','Submit assessment');expect(fail.enrollment.attempts[0].passed).toBe(false);await expect(pp.locator('#academy-detail')).toContainText('review required');
+  await write('review','Confirm content review');await pp.locator('#academy-assessment input[name=q1][value="0"]').check();await pp.locator('#academy-assessment input[name=q2][value="1"]').check();const pass=await write('attempt','Submit assessment');expect(pass.enrollment.attempts[1].score).toBe(100);await expect(pp.locator('#academy-detail')).toContainText('practical pending');
+  checkpoint('owner practical review and certificate');
+  await post(ad+'certify',{request_key:randomUUID(),enrollment_id:enrollment,confirmed:true},owner,409);
+  await field('practical-form','enrollment_id').fill(String(enrollment));await field('practical-form','evidence_code').fill('SYN-BROWSER-PRACTICAL');for(const key of ['procedure','safety','quality','confirmed'])await field('practical-form',key).check();await save('practical','Record practical assessment');
+  await field('certify-form','enrollment_id').fill(String(enrollment));await field('certify-form','confirmed').check();const certificate=await save('certify','Issue internal certificate');
+  const report=await post(ad+'report',{},owner);const cert=report.enrollments.find((e:any)=>e.id===enrollment).certificate;expect(cert.id).toBe(certificate);expect(cert.status).toBe('valid');
+  await field('verify-form','code').fill(cert.code);await page.getByRole('button',{name:'Verify internal certificate'}).click();await expect(page.locator('#verification')).toContainText('valid');await expect(page.locator('body')).not.toHaveAttribute('aria-busy','true');
+  await pp.getByRole('button',{name:'Load my courses',exact:true}).click();await expect(pp.locator('#status')).toHaveText('Learning courses loaded.');await pp.getByRole('button',{name:'Open course #'+enrollment,exact:true}).click();await expect(pp.locator('#academy-detail')).toContainText(cert.code);
+  checkpoint('revocation and access boundaries');
+  await field('revoke-form','certificate_id').fill(String(certificate));await field('revoke-form','confirmed').check();await save('revoke','Revoke internal certificate');expect((await post(ad+'verify',{code:cert.code},owner)).status).toBe('revoked');
+  await pp.getByRole('button',{name:'Load my courses',exact:true}).click();await expect(pp.locator('#status')).toHaveText('Learning courses loaded.');await pp.getByRole('button',{name:'Open course #'+enrollment,exact:true}).click();await expect(pp.locator('#academy-detail')).toContainText('revoked');
+  for(const width of [320,390,768,1280]){await pp.setViewportSize({width,height:900});expect(await pp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+  await post('/api/v1/admin/professional-portal/revoke',{account_id:acct.account_id},owner);await pp.getByRole('button',{name:'Load my courses',exact:true}).click();await expect(pp.locator('#login')).toBeVisible();await expect(pp.locator('#academy-list')).toBeEmpty();await expect(pp.locator('#academy-detail')).toBeEmpty();
+ }finally{await pp.close();}
+ checkpoint('responsive owner dashboard and staff isolation');
+ for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);}
+ await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.locator('#metrics')).toBeEmpty();await page.getByLabel('Owner email').fill('staff@example.invalid');await page.getByLabel('Password',{exact:true}).fill(passwords.staff!);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(page.locator('#status')).toHaveText('Owner access required.');await expect(page.locator('#workspace')).toBeHidden();expect(errors).toEqual([]);expect(external).toEqual([]);
+});
