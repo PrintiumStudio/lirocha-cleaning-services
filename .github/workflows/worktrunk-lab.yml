@@ -1,0 +1,29 @@
+name: Worktrunk isolated pilot
+on:
+  push:
+    branches: [feature/saas-10k-worktrunk-lab]
+permissions:
+  contents: read
+concurrency:
+  group: worktrunk-lab
+  cancel-in-progress: true
+jobs:
+  worktrunk-lab:
+    if: github.repository == 'PrintiumStudio/lirocha-cleaning-services' && github.ref == 'refs/heads/feature/saas-10k-worktrunk-lab' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact approved base and pilot file scope
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 2f7a008869592f6964d1b45b5a9ca53bd4a163fd HEAD
+          git diff --name-only 2f7a008869592f6964d1b45b5a9ca53bd4a163fd HEAD | sort > "$RUNNER_TEMP/worktrunk-actual-paths"
+          printf '%s\n' .github/workflows/worktrunk-lab.yml docs/admin/STAGE-10K-WORKTRUNK-LAB.md scripts/worktrunk-lab.sh > "$RUNNER_TEMP/worktrunk-expected-paths"
+          diff -u "$RUNNER_TEMP/worktrunk-expected-paths" "$RUNNER_TEMP/worktrunk-actual-paths"
+          bash -n scripts/worktrunk-lab.sh
+      - name: Verified temporary binary and synthetic worktree tests
+        run: bash scripts/worktrunk-lab.sh
