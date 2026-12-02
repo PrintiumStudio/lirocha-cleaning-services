@@ -284,31 +284,72 @@ def snapshot_candidates(state,document,index_url,today):
             result[date]=max(matching,key=lambda u:(("/"+state+"/") in urllib.parse.urlsplit(u).path,u))
     return result
 
-def publisher_index(state,deadline):
-    # Read only the same public publisher; support the old and nested index.
-    for path in (state+".html",state+"/index.html"):
-        for attempt in range(3):
-            remain=deadline-time.monotonic()
-            if remain<1:
-                raise TimeoutError("publisher index deadline reached")
-            try:
-                result=subprocess.run(["curl","--fail","--silent","--show-error","--location",
-                    "--max-redirs","3","--proto","=https","--proto-redir","=https",
-                    "--connect-timeout","20","--max-time",str(min(45,max(1,int(remain)))),
-                    "--max-filesize","2097152","--write-out","\n%{url_effective}",BASE+path],
-                    capture_output=True,text=True,timeout=min(50,max(2,remain+2)))
-            except subprocess.TimeoutExpired:
-                result=None
-            if result is not None and result.returncode==0:
-                document,sep,effective=result.stdout.rpartition("\n")
-                if not sep or not official_url(effective) or len(document)>2097152:
-                    raise ValueError("invalid publisher index response")
-                return document,effective
-            if result is not None and result.returncode not in TRANSIENT_CURL|{22}:
-                raise RuntimeError("publisher index rejected by transport policy")
-            if attempt<2:
-                backoff(attempt,deadline)
-    raise RuntimeError("dated publisher index unavailable")
+# The publisher documents dated filenames. Query the small sidecars directly:
+# a regional HTML index is neither needed nor trusted as download evidence.
+def direct_sidecar(url,deadline,testing=False):
+    if not testing and not official_url(url):
+        raise ValueError("untrusted dated publisher URL")
+    remain=deadline-time.monotonic()
+    if remain<1:
+        return None
+    proto="=http" if testing else "=https"
+    args=["curl","--fail","--silent","--show-error","--location",
+          "--max-redirs","3","--proto",proto,"--proto-redir",proto,
+          "--connect-timeout","10","--max-time",str(min(2 if testing else 30,max(1,int(remain)))),
+          "--max-filesize","4096","--write-out","\n%{http_code}\n%{url_effective}",url+".md5"]
+    if testing:
+        args[1:1]=["--noproxy","*"]
+    try:
+        result=subprocess.run(args,capture_output=True,text=True,timeout=min(35,max(2,remain+2)))
+    except subprocess.TimeoutExpired:
+        return None
+    body,sep,effective=result.stdout.rpartition("\n")
+    raw,sep2,status=body.rpartition("\n")
+    if result.returncode!=0:
+        if result.returncode in TRANSIENT_CURL or (result.returncode==22 and status in ("404","410","408","429","500","502","503","504")):
+            print(f"Dated sidecar unavailable: {urllib.parse.urlsplit(url).path} HTTP {status or 'unknown'} curl {result.returncode}",flush=True)
+            return None
+        raise RuntimeError(f"dated publisher checksum transport rejected: curl {result.returncode}")
+    if not sep or not sep2 or status!="200" or (not testing and not official_url(effective)):
+        raise ValueError("invalid dated publisher checksum response")
+    expected_name=urllib.parse.urlsplit(url).path.rsplit("/",1)[-1]
+    match=re.fullmatch(r"([a-fA-F0-9]{32})[ \t]+\*?([^\r\n]+)",raw.strip())
+    if not match or match[2].removeprefix("./")!=expected_name or len(raw)>4096:
+        raise ValueError("dated publisher checksum does not identify the requested file")
+    return match[1].lower()
+
+def dated_urls(state,version):
+    if state not in STATES or not re.fullmatch(r"\d{6}",version):
+        raise ValueError("invalid regional snapshot identifier")
+    name=state+"-"+version+".osm.pbf"
+    # Nested public paths are the actual links advertised by Geofabrik.
+    # Its original flat URLs remain a transport fallback, never a mutable alias.
+    return [BASE+state+"/"+name,BASE+name]
+
+def discover_direct(state,version,deadline,testing=False,urls=None):
+    for url in (urls if urls is not None else dated_urls(state,version)):
+        expected=direct_sidecar(url,deadline,testing)
+        if expected is not None:
+            return url,expected
+    return None
+
+def common_direct_snapshot(today,deadline,discover=discover_direct):
+    # Two dates at a time, at most four sidecar requests concurrently.
+    # A successful pair must use the same date, not merely two valid files.
+    versions=[(today-datetime.timedelta(days=i)).strftime("%y%m%d")
+              for i in range(1,MAX_SNAPSHOT_AGE_DAYS+1)]
+    for start in range(0,len(versions),2):
+        if time.monotonic()>=deadline:
+            break
+        batch=versions[start:start+2]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            tasks={(state,v):pool.submit(discover,state,v,deadline)
+                   for v in batch for state in STATES}
+            results={key:future.result() for key,future in tasks.items()}
+        for v in batch:
+            if all(results[state,v] is not None for state in STATES):
+                return v,{state:results[state,v] for state in STATES}
+    raise RuntimeError("no common dated publisher checksum pair available within discovery deadline")
 
 def choose_snapshot(candidates):
     common=set.intersection(*(set(candidates[s]) for s in STATES))
@@ -342,8 +383,11 @@ def download_snapshot(url,output,expected,deadline,testing=False):
         return count
     raise RuntimeError("snapshot recovery exhausted")
 
-def download_state(state,url):
-    expected=checksum(url,DEADLINE)
+def download_state(state,url,expected):
+    # Freeze the exact sidecar already obtained during discovery. Reconfirm
+    # before download; never substitute a different publisher checksum.
+    if checksum(url,DEADLINE)!=expected:
+        raise ValueError("publisher checksum changed after snapshot selection")
     output=ROOT/(state+".osm.pbf")
     print(f"Frozen source {state}: {url}, publisher MD5 {expected}",flush=True)
     count=download_snapshot(url,output,expected,DEADLINE)
@@ -379,6 +423,19 @@ def self_test():
             if self.path in ("/snapshot.md5","/snapshot-changed.md5"):
                 # Stable sidecar; the changed fixture reports an incompatible hash.
                 value=((hashlib.md5(payload,usedforsecurity=False).hexdigest() if self.path=="/snapshot.md5" else "0"*32)+"  fixture.pbf\n").encode()
+                self.send_response(200)
+                self.send_header("Content-Length",str(len(value)))
+                self.end_headers()
+                self.wfile.write(value)
+                return
+            if self.path.startswith("/direct/") and self.path.endswith(".md5"):
+                name=self.path.rsplit("/",1)[-1][:-4]
+                # Both regions available on older date, only NH on newest.
+                if name=="massachusetts-261201.osm.pbf":
+                    self.send_error(404);return
+                if name=="wrong-name.osm.pbf":
+                    name="other.osm.pbf"
+                value=(hashlib.md5(payload,usedforsecurity=False).hexdigest()+"  "+name+"\n").encode()
                 self.send_response(200)
                 self.send_header("Content-Length",str(len(value)))
                 self.end_headers()
@@ -477,6 +534,20 @@ def self_test():
             print("Common dated snapshot selection and missing pair rejection: PASS",flush=True)
         else:
             raise AssertionError("unpaired snapshots accepted")
+        def local_discovery(state,version,deadline):
+            return discover_direct(state,version,deadline,True,
+                [url+"/direct/"+state+"-"+version+".osm.pbf"])
+        direct_version,direct_files=common_direct_snapshot(day,time.monotonic()+10,local_discovery)
+        assert direct_version=="261130" and all(v[0].endswith("-261130.osm.pbf") and
+            v[1]==hashlib.md5(payload,usedforsecurity=False).hexdigest() for v in direct_files.values())
+        assert dated_urls("massachusetts","261130")[0]==BASE+"massachusetts/massachusetts-261130.osm.pbf"
+        print("Direct dated sidecar discovery without HTML index: PASS",flush=True)
+        try:
+            direct_sidecar(url+"/direct/wrong-name.osm.pbf",time.monotonic()+10,True)
+        except ValueError:
+            print("Direct dated sidecar wrong filename rejection: PASS",flush=True)
+        else:
+            raise AssertionError("unrelated dated checksum accepted")
 
         try:
             checksum(url+"/invalid",time.monotonic()+10,True)
@@ -546,18 +617,16 @@ def self_test():
         worker.join()
 
 self_test()
-# Pin a single recent dated version common to both official region indexes.
-# Do not download mutable "-latest" aliases or combine snapshots across dates.
+# Discover a common immutable version via its exact, small dated sidecars.
+# Bound discovery separately so the unchanged global budget remains available
+# for both complete maps and final checksum verification.
 today=datetime.datetime.now(datetime.timezone.utc).date()
-with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-    indexes={state:pool.submit(publisher_index,state,DEADLINE) for state in STATES}
-    candidates={state:snapshot_candidates(state,*future.result(),today) for state,future in indexes.items()}
-version,urls=choose_snapshot(candidates)
+version,sources=common_direct_snapshot(today,min(DEADLINE,time.monotonic()+6*60))
 print(f"Common dated Geofabrik snapshot: {version}",flush=True)
 # Both states must fully verify before graph generation. At most eight
 # bounded HTTP transfers at once; no partial graph accepted.
 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-    pending=[pool.submit(download_state,state,urls[state]) for state in STATES]
+    pending=[pool.submit(download_state,state,*sources[state]) for state in STATES]
     for future in pending:
         future.result()
 PY
