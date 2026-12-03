@@ -9,7 +9,7 @@ export default function Header(){
  <AnimatedBrand/>
  <button ref={toggle} className="lr-navbar__toggle" type="button" aria-expanded={expanded} aria-controls={menuId} onClick={()=>setExpanded(v=>!v)}>{expanded?'Close menu':'Menu'}</button>
  <div id={menuId} className="lr-navbar__links" data-expanded={expanded}>
- <a href="#estimate" onClick={()=>setExpanded(false)}>3D Estimate</a><a href="#services" onClick={()=>setExpanded(false)}>Services</a><a href="#about" onClick={()=>setExpanded(false)}>About</a><a href="#areas" onClick={()=>setExpanded(false)}>Service Areas</a>
+ <a href="#services" onClick={()=>setExpanded(false)}>Services</a><a href="#about" onClick={()=>setExpanded(false)}>About</a><a href="#areas" onClick={()=>setExpanded(false)}>Service Areas</a>
  </div>
  <Cta className="btn lr-navbar__quote" href="#quote" onClick={()=>setExpanded(false)}>Free Quote</Cta>
  </nav></header>;
