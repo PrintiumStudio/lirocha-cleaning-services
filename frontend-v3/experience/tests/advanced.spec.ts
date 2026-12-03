@@ -69,8 +69,8 @@ async function bookingFixture(request:APIRequestContext,t:string,day:string){
 }
 const schedule=(id:number,day:string)=>({id:String(id),starts_at:day+'T09:00:00-05:00',ends_at:day+'T10:00:00-05:00'});
 function nyTime(date:Date){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'longOffset'}).formatToParts(date);const p=(k:string)=>parts.find(x=>x.type===k)!.value;return p('year')+'-'+p('month')+'-'+p('day')+'T'+p('hour')+':'+p('minute')+':'+p('second')+p('timeZoneName').replace('GMT','');}
-async function qualityFixture(request:APIRequestContext,t:string,days:number){
- const j=await job(request,t),p=await property(request,t,j.client),tid=await team(request,t);const start=new Date(Date.now()+days*86400000),end=new Date(start.getTime()+3600000);
+async function qualityFixture(request:APIRequestContext,t:string,offsetMinutes:number){
+ const j=await job(request,t),p=await property(request,t,j.client),tid=await team(request,t);const start=new Date(Date.now()+offsetMinutes*60000),end=new Date(start.getTime()+3600000);
  await post(request,UB,'admin/jobs/'+j.job+'/schedule',{expected_status:'pending',starts_at:nyTime(start),ends_at:nyTime(end),timezone:'America/New_York'},t);
  await post(request,UB,'admin/governance/assignments',{job_id:j.job,team_id:tid,expected_team_id:null},t,201);return {job:j.job,property:p.property,team:tid};
 }
@@ -94,15 +94,18 @@ test('12 cancel existing proposal with explicit confirmation',async({page,reques
 test('13 read real team member details',async({page,request})=>using(request,async t=>{const tid=await team(request,t);await signIn(page);const v=await load(page,'governance.team-get',{id:String(tid)});expect(v.display_name).toBe('Synthetic 11D team');expect(v.active).toBe(true);}));
 test('14 update team with expected active state',async({page,request})=>using(request,async t=>{const tid=await team(request,t);await signIn(page);await load(page,'governance.team-update',{id:String(tid),display_name:'Synthetic updated team',active:'false'});const v=await get(request,UB,'admin/governance/team/'+tid,t);expect(v.active).toBe(false);expect(v.display_name).toBe('Synthetic updated team');}));
 test('15 assign job and verify directory record',async({page,request})=>using(request,async t=>{const j=await job(request,t),tid=await team(request,t);await signIn(page);const v=await load(page,'governance.assign',{job_id:String(j.job),team_id:String(tid)},201);expect(v.job_id).toBe(j.job);expect(v.team_id).toBe(tid);}));
-test('16 create real inspection from assigned scheduled service',async({page,request})=>using(request,async t=>{const f=await qualityFixture(request,t,5);await signIn(page);const v=await load(page,'quality.create',{job_id:String(f.job),property_id:String(f.property)},201);const i=await post(request,UB,'admin/quality/get',{inspection_id:v.id},t);expect(i.phase).toBe('open');expect(i.property_id).toBe(f.property);}));
-test('17 assess, verify professional claimed correction, finalize real inspection',async({page,request})=>using(request,async t=>{const f=await qualityFixture(request,t,6);const i=await post(request,UB,'admin/quality/create',{job_id:f.job,property_id:f.property,request_key:randomUUID()},t,201);
+test('16 create real inspection from assigned scheduled service',async({page,request})=>using(request,async t=>{const f=await qualityFixture(request,t,5*24*60);await signIn(page);const v=await load(page,'quality.create',{job_id:String(f.job),property_id:String(f.property)},201);const i=await post(request,UB,'admin/quality/get',{inspection_id:v.id},t);expect(i.phase).toBe('open');expect(i.property_id).toBe(f.property);}));
+test('17 assess, verify professional claimed correction, finalize real inspection',async({page,request})=>using(request,async t=>{const f=await qualityFixture(request,t,30);const i=await post(request,UB,'admin/quality/create',{job_id:f.job,property_id:f.property,request_key:randomUUID()},t,201);
  await signIn(page);await load(page,'quality.event',{inspection_id:String(i.id),result:'fail',reason:'dust'},201);
  // Disposable fixture uses already homologated professional API directly; never exposed by advanced UI.
  const account=await post(request,UB,'admin/professional-portal/issue',{team_id:f.team},t,201);
  const pro=(await post(request,UB,'professional-portal/login',{credential:account.credential})).token;
- try{await post(request,UB,'professional-portal/quality/event',ev(i.id,'claim','safety'),pro,201);
+ try{const assessed=await post(request,UB,'admin/quality/get',{inspection_id:i.id},t);expect(assessed.items.find((x:{key:string})=>x.key==='safety').correction.status).toBe('open');
+ await post(request,UB,'professional-portal/quality/event',ev(i.id,'claim','safety'),pro,201);
+ const claimed=await post(request,UB,'admin/quality/get',{inspection_id:i.id},t);expect(claimed.items.find((x:{key:string})=>x.key==='safety').correction.status).toBe('claimed');
  await load(page,'quality.event',{inspection_id:String(i.id),kind:'verify'},201);
  const detail=await post(request,UB,'admin/quality/get',{inspection_id:i.id},t);
+ expect(detail.items.find((x:{key:string})=>x.key==='safety').correction.status).toBe('resolved');
  for(const item of detail.items.filter((x:{key:string})=>x.key!=='safety'))await post(request,UB,'admin/quality/event',ev(i.id,'assess',item.key,'pass'),t,201);
  await load(page,'quality.event',{inspection_id:String(i.id),kind:'finalize'},201);
  expect((await post(request,UB,'admin/quality/get',{inspection_id:i.id},t)).phase).toBe('finalized');
