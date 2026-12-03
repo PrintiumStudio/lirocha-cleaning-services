@@ -1,0 +1,9 @@
+/* Scoped brand only; preserve original navigation and layout. */
+nav .lr-brand { display:inline-flex; align-items:center; gap:4px; max-width:100%; flex:0 1 auto; min-width:0; }
+nav .lr-brand__link { position:relative; display:block; width:clamp(120px,15vw,190px); max-width:100%; aspect-ratio:480 / 230; flex:0 1 auto; min-width:0; }
+nav .lr-brand__poster,nav .lr-brand__video { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:contain; background:transparent; border:0; }
+nav .lr-brand__video { pointer-events:none; }
+nav .lr-brand__motion { display:grid; place-items:center; flex:0 0 44px; width:44px; height:44px; padding:0; border:0; border-radius:50%; background:transparent; color:#081d70; font:600 14px/1 system-ui,sans-serif; cursor:pointer; }
+nav .lr-brand__motion:hover { background:#081d700a; }
+nav .lr-brand__motion:focus-visible { outline:3px solid #e8a900; outline-offset:2px; }
+@media(prefers-reduced-motion:reduce) { nav .lr-brand__video { visibility:hidden!important; } nav .lr-brand__poster { visibility:visible!important; } nav .lr-brand__motion { visibility:hidden!important; } }

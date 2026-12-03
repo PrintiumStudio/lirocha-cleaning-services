@@ -13,6 +13,47 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit(json_encode(['success' => false]));
 }
 
+// Detect structured attempts without requiring private assets for ordinary quotes.
+// Recognize PHP-normalized aliases and raw keys even if POST parsing discarded them.
+$estimateKeys = ['estimate_version','estimate_service','frequency','rooms','estimated_price','estimated_time'];
+$rawBody = file_get_contents('php://input', false, null, 0, 16385);
+$rawBody = is_string($rawBody) ? $rawBody : '';
+$estimateAttempt = false;
+$keys = array_keys($_POST);
+foreach (explode('&', $rawBody) as $pair) {
+    $keys[] = urldecode(explode('=', $pair, 2)[0]);
+}
+foreach ($keys as $key) {
+    if (!is_string($key)) continue;
+    $normalized = str_replace(['.',' '], '_', explode("\0", explode('[', ltrim($key), 2)[0], 2)[0]);
+    if (in_array($normalized, $estimateKeys, true)) { $estimateAttempt = true; break; }
+}
+$verified = null;
+if ($estimateAttempt) {
+    try {
+        // Additional lab-only fail-closed guard: the structured feature cannot
+        // use real mail credentials or a different SMTP destination.
+        if (($config['host'] ?? null) !== 'mailpit' ||
+            ($config['username'] ?? null) !== 'sender@example.invalid' ||
+            ($config['to_email'] ?? null) !== 'quotes@example.invalid') {
+            throw new \RuntimeException('Estimate unavailable');
+        }
+        $helper = '/opt/lirocha-estimate/QuoteEstimate.php';
+        if (!is_file($helper) || !is_readable($helper)) throw new \RuntimeException('Estimate unavailable');
+        require_once $helper;
+        $verified = \LiRocha\Quote\QuoteEstimate::verify($_POST, $rawBody, $_SERVER['CONTENT_TYPE'] ?? '');
+    } catch (\LengthException $e) {
+        http_response_code(413);
+        exit(json_encode(['success'=>false,'message'=>'Estimate request is too large.']));
+    } catch (\InvalidArgumentException $e) {
+        http_response_code(400);
+        exit(json_encode(['success'=>false,'message'=>'Please review your estimate and try again.']));
+    } catch (\Throwable $e) {
+        http_response_code(503);
+        exit(json_encode(['success'=>false,'message'=>'Estimate service is unavailable.']));
+    }
+}
+
 function field($name, $limit) {
     $value = $_POST[$name] ?? '';
     return is_string($value)
@@ -31,7 +72,7 @@ $email = is_string($rawEmail) &&
     : '';
 $city = field('city', 80);
 $service = field('service', 120);
-$message = field('message', 3000);
+$message = $verified === null ? field('message', 3000) : $verified['message'];
 
 if (!$name || !$phone || !$city || !$service ||
     !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -78,13 +119,18 @@ try {
 
     $mail->send();
 
-    echo json_encode([
+    $response = [
         'success' => true,
         'message' => 'Your quote request was sent successfully!'
-    ]);
+    ];
+    if ($verified !== null) {
+        unset($verified['message']);
+        $response += $verified;
+    }
+    echo json_encode($response);
 
 } catch (\Throwable $e) {
-    error_log('LiRocha SMTP error: ' . $e->getMessage());
+    error_log($estimateAttempt ? 'LiRocha estimate SMTP error' : 'LiRocha SMTP error: ' . $e->getMessage());
     http_response_code(500);
 
     echo json_encode([

@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit bootstrap="/opt/lirocha-mail/vendor/autoload.php" colors="true" failOnWarning="true" failOnRisky="true" failOnSkipped="true" cacheResult="false">
   <testsuites>
-    <testsuite name="quote-http"><directory>tests/integration</directory></testsuite>
+    <testsuite name="quote-http"><file>tests/integration/QuoteHttpTest.php</file></testsuite>
     <testsuite name="source-email-validation"><file>backend/tests/EmailBeforeMailerTest.php</file></testsuite>
+    <testsuite name="source-estimate-validation"><file>backend/tests/QuoteEstimateTest.php</file></testsuite>
+    <testsuite name="estimate-quote-http"><file>tests/integration/EstimateQuoteHttpTest.php</file></testsuite>
   </testsuites>
 </phpunit>

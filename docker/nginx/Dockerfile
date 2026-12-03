@@ -3,6 +3,8 @@ WORKDIR /app
 COPY frontend-v3/package.json frontend-v3/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend-v3/ ./
+ARG VITE_LR_ESTIMATE_INTEGRATION=0
+ENV VITE_LR_ESTIMATE_INTEGRATION=${VITE_LR_ESTIMATE_INTEGRATION}
 RUN npm run build
 
 FROM nginx:1.28.3

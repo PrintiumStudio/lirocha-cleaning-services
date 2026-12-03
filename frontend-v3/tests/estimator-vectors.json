@@ -1,0 +1,2739 @@
+[
+  {
+    "name": "bedroom S normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "S",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 18.75,
+      "laborMin": 18.75,
+      "price": 120,
+      "roundedMinutes": 19,
+      "time": "0h 19m"
+    }
+  },
+  {
+    "name": "bedroom S heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "S",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 28.125,
+      "laborMin": 28.125,
+      "price": 120,
+      "roundedMinutes": 28,
+      "time": "0h 28m"
+    }
+  },
+  {
+    "name": "bedroom M normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 25,
+      "laborMin": 25,
+      "price": 120,
+      "roundedMinutes": 25,
+      "time": "0h 25m"
+    }
+  },
+  {
+    "name": "bedroom M heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 37.5,
+      "laborMin": 37.5,
+      "price": 120,
+      "roundedMinutes": 38,
+      "time": "0h 38m"
+    }
+  },
+  {
+    "name": "bedroom L normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "L",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 35,
+      "laborMin": 35,
+      "price": 120,
+      "roundedMinutes": 35,
+      "time": "0h 35m"
+    }
+  },
+  {
+    "name": "bedroom L heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "L",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 52.5,
+      "laborMin": 52.5,
+      "price": 120,
+      "roundedMinutes": 53,
+      "time": "0h 53m"
+    }
+  },
+  {
+    "name": "bath S normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bath",
+          "size": "S",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 30,
+      "laborMin": 30,
+      "price": 120,
+      "roundedMinutes": 30,
+      "time": "0h 30m"
+    }
+  },
+  {
+    "name": "bath S heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bath",
+          "size": "S",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 45,
+      "laborMin": 45,
+      "price": 120,
+      "roundedMinutes": 45,
+      "time": "0h 45m"
+    }
+  },
+  {
+    "name": "bath M normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 40,
+      "laborMin": 40,
+      "price": 120,
+      "roundedMinutes": 40,
+      "time": "0h 40m"
+    }
+  },
+  {
+    "name": "bath M heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bath",
+          "size": "M",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 60,
+      "laborMin": 60,
+      "price": 120,
+      "roundedMinutes": 60,
+      "time": "1h 0m"
+    }
+  },
+  {
+    "name": "bath L normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bath",
+          "size": "L",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 56,
+      "laborMin": 56,
+      "price": 120,
+      "roundedMinutes": 56,
+      "time": "0h 56m"
+    }
+  },
+  {
+    "name": "bath L heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bath",
+          "size": "L",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 84,
+      "laborMin": 84,
+      "price": 120,
+      "roundedMinutes": 84,
+      "time": "1h 24m"
+    }
+  },
+  {
+    "name": "kitchen S normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "kitchen",
+          "size": "S",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 33.75,
+      "laborMin": 33.75,
+      "price": 120,
+      "roundedMinutes": 34,
+      "time": "0h 34m"
+    }
+  },
+  {
+    "name": "kitchen S heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "kitchen",
+          "size": "S",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 50.625,
+      "laborMin": 50.625,
+      "price": 120,
+      "roundedMinutes": 51,
+      "time": "0h 51m"
+    }
+  },
+  {
+    "name": "kitchen M normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 45,
+      "laborMin": 45,
+      "price": 120,
+      "roundedMinutes": 45,
+      "time": "0h 45m"
+    }
+  },
+  {
+    "name": "kitchen M heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 67.5,
+      "laborMin": 67.5,
+      "price": 120,
+      "roundedMinutes": 68,
+      "time": "1h 8m"
+    }
+  },
+  {
+    "name": "kitchen L normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 63,
+      "laborMin": 63,
+      "price": 120,
+      "roundedMinutes": 63,
+      "time": "1h 3m"
+    }
+  },
+  {
+    "name": "kitchen L heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 94.5,
+      "laborMin": 94.5,
+      "price": 120,
+      "roundedMinutes": 95,
+      "time": "1h 35m"
+    }
+  },
+  {
+    "name": "living S normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "living",
+          "size": "S",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 22.5,
+      "laborMin": 22.5,
+      "price": 120,
+      "roundedMinutes": 23,
+      "time": "0h 23m"
+    }
+  },
+  {
+    "name": "living S heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "living",
+          "size": "S",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 33.75,
+      "laborMin": 33.75,
+      "price": 120,
+      "roundedMinutes": 34,
+      "time": "0h 34m"
+    }
+  },
+  {
+    "name": "living M normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 30,
+      "laborMin": 30,
+      "price": 120,
+      "roundedMinutes": 30,
+      "time": "0h 30m"
+    }
+  },
+  {
+    "name": "living M heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "living",
+          "size": "M",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 45,
+      "laborMin": 45,
+      "price": 120,
+      "roundedMinutes": 45,
+      "time": "0h 45m"
+    }
+  },
+  {
+    "name": "living L normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "living",
+          "size": "L",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 42,
+      "laborMin": 42,
+      "price": 120,
+      "roundedMinutes": 42,
+      "time": "0h 42m"
+    }
+  },
+  {
+    "name": "living L heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "living",
+          "size": "L",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 63,
+      "laborMin": 63,
+      "price": 120,
+      "roundedMinutes": 63,
+      "time": "1h 3m"
+    }
+  },
+  {
+    "name": "dining S normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "dining",
+          "size": "S",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 15,
+      "laborMin": 15,
+      "price": 120,
+      "roundedMinutes": 15,
+      "time": "0h 15m"
+    }
+  },
+  {
+    "name": "dining S heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "dining",
+          "size": "S",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 22.5,
+      "laborMin": 22.5,
+      "price": 120,
+      "roundedMinutes": 23,
+      "time": "0h 23m"
+    }
+  },
+  {
+    "name": "dining M normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 20,
+      "laborMin": 20,
+      "price": 120,
+      "roundedMinutes": 20,
+      "time": "0h 20m"
+    }
+  },
+  {
+    "name": "dining M heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "dining",
+          "size": "M",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 30,
+      "laborMin": 30,
+      "price": 120,
+      "roundedMinutes": 30,
+      "time": "0h 30m"
+    }
+  },
+  {
+    "name": "dining L normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "dining",
+          "size": "L",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 28,
+      "laborMin": 28,
+      "price": 120,
+      "roundedMinutes": 28,
+      "time": "0h 28m"
+    }
+  },
+  {
+    "name": "dining L heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "dining",
+          "size": "L",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 42,
+      "laborMin": 42,
+      "price": 120,
+      "roundedMinutes": 42,
+      "time": "0h 42m"
+    }
+  },
+  {
+    "name": "office S normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "office",
+          "size": "S",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 15,
+      "laborMin": 15,
+      "price": 120,
+      "roundedMinutes": 15,
+      "time": "0h 15m"
+    }
+  },
+  {
+    "name": "office S heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "office",
+          "size": "S",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 22.5,
+      "laborMin": 22.5,
+      "price": 120,
+      "roundedMinutes": 23,
+      "time": "0h 23m"
+    }
+  },
+  {
+    "name": "office M normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 20,
+      "laborMin": 20,
+      "price": 120,
+      "roundedMinutes": 20,
+      "time": "0h 20m"
+    }
+  },
+  {
+    "name": "office M heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "office",
+          "size": "M",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 30,
+      "laborMin": 30,
+      "price": 120,
+      "roundedMinutes": 30,
+      "time": "0h 30m"
+    }
+  },
+  {
+    "name": "office L normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "office",
+          "size": "L",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 28,
+      "laborMin": 28,
+      "price": 120,
+      "roundedMinutes": 28,
+      "time": "0h 28m"
+    }
+  },
+  {
+    "name": "office L heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "office",
+          "size": "L",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 42,
+      "laborMin": 42,
+      "price": 120,
+      "roundedMinutes": 42,
+      "time": "0h 42m"
+    }
+  },
+  {
+    "name": "laundry S normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "laundry",
+          "size": "S",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 11.25,
+      "laborMin": 11.25,
+      "price": 120,
+      "roundedMinutes": 11,
+      "time": "0h 11m"
+    }
+  },
+  {
+    "name": "laundry S heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "laundry",
+          "size": "S",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 16.875,
+      "laborMin": 16.875,
+      "price": 120,
+      "roundedMinutes": 17,
+      "time": "0h 17m"
+    }
+  },
+  {
+    "name": "laundry M normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 15,
+      "laborMin": 15,
+      "price": 120,
+      "roundedMinutes": 15,
+      "time": "0h 15m"
+    }
+  },
+  {
+    "name": "laundry M heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "laundry",
+          "size": "M",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 22.5,
+      "laborMin": 22.5,
+      "price": 120,
+      "roundedMinutes": 23,
+      "time": "0h 23m"
+    }
+  },
+  {
+    "name": "laundry L normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "laundry",
+          "size": "L",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 21,
+      "laborMin": 21,
+      "price": 120,
+      "roundedMinutes": 21,
+      "time": "0h 21m"
+    }
+  },
+  {
+    "name": "laundry L heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "laundry",
+          "size": "L",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 31.5,
+      "laborMin": 31.5,
+      "price": 120,
+      "roundedMinutes": 32,
+      "time": "0h 32m"
+    }
+  },
+  {
+    "name": "hall S normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "hall",
+          "size": "S",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 7.5,
+      "laborMin": 7.5,
+      "price": 120,
+      "roundedMinutes": 8,
+      "time": "0h 8m"
+    }
+  },
+  {
+    "name": "hall S heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "hall",
+          "size": "S",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 11.25,
+      "laborMin": 11.25,
+      "price": 120,
+      "roundedMinutes": 11,
+      "time": "0h 11m"
+    }
+  },
+  {
+    "name": "hall M normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 10,
+      "laborMin": 10,
+      "price": 120,
+      "roundedMinutes": 10,
+      "time": "0h 10m"
+    }
+  },
+  {
+    "name": "hall M heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "hall",
+          "size": "M",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 15,
+      "laborMin": 15,
+      "price": 120,
+      "roundedMinutes": 15,
+      "time": "0h 15m"
+    }
+  },
+  {
+    "name": "hall L normal",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "hall",
+          "size": "L",
+          "heavy": false,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 14,
+      "laborMin": 14,
+      "price": 120,
+      "roundedMinutes": 14,
+      "time": "0h 14m"
+    }
+  },
+  {
+    "name": "hall L heavy",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "hall",
+          "size": "L",
+          "heavy": true,
+          "position": 0
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 21,
+      "laborMin": 21,
+      "price": 120,
+      "roundedMinutes": 21,
+      "time": "0h 21m"
+    }
+  },
+  {
+    "name": "all M residential onetime",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 205,
+      "price": 164,
+      "roundedMinutes": 205,
+      "time": "3h 25m"
+    }
+  },
+  {
+    "name": "all M residential monthly",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "residential",
+      "frequency": "monthly",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 205,
+      "price": 156,
+      "roundedMinutes": 205,
+      "time": "3h 25m"
+    }
+  },
+  {
+    "name": "all M residential biweekly",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "residential",
+      "frequency": "biweekly",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 205,
+      "price": 148,
+      "roundedMinutes": 205,
+      "time": "3h 25m"
+    }
+  },
+  {
+    "name": "all M residential weekly",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "residential",
+      "frequency": "weekly",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 205,
+      "price": 139,
+      "roundedMinutes": 205,
+      "time": "3h 25m"
+    }
+  },
+  {
+    "name": "all M deep onetime",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "deep",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 307.5,
+      "price": 246,
+      "roundedMinutes": 308,
+      "time": "5h 8m"
+    }
+  },
+  {
+    "name": "all M deep monthly",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "deep",
+      "frequency": "monthly",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 307.5,
+      "price": 234,
+      "roundedMinutes": 308,
+      "time": "5h 8m"
+    }
+  },
+  {
+    "name": "all M deep biweekly",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "deep",
+      "frequency": "biweekly",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 307.5,
+      "price": 221,
+      "roundedMinutes": 308,
+      "time": "5h 8m"
+    }
+  },
+  {
+    "name": "all M deep weekly",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "deep",
+      "frequency": "weekly",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 307.5,
+      "price": 209,
+      "roundedMinutes": 308,
+      "time": "5h 8m"
+    }
+  },
+  {
+    "name": "all M move onetime",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "move",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 369,
+      "price": 295,
+      "roundedMinutes": 369,
+      "time": "6h 9m"
+    }
+  },
+  {
+    "name": "all M move monthly",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "move",
+      "frequency": "monthly",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 369,
+      "price": 280,
+      "roundedMinutes": 369,
+      "time": "6h 9m"
+    }
+  },
+  {
+    "name": "all M move biweekly",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "move",
+      "frequency": "biweekly",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 369,
+      "price": 266,
+      "roundedMinutes": 369,
+      "time": "6h 9m"
+    }
+  },
+  {
+    "name": "all M move weekly",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "move",
+      "frequency": "weekly",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 369,
+      "price": 251,
+      "roundedMinutes": 369,
+      "time": "6h 9m"
+    }
+  },
+  {
+    "name": "all M commercial onetime",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "commercial",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 246,
+      "price": 197,
+      "roundedMinutes": 246,
+      "time": "4h 6m"
+    }
+  },
+  {
+    "name": "all M commercial monthly",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "commercial",
+      "frequency": "monthly",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 246,
+      "price": 187,
+      "roundedMinutes": 246,
+      "time": "4h 6m"
+    }
+  },
+  {
+    "name": "all M commercial biweekly",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "commercial",
+      "frequency": "biweekly",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 246,
+      "price": 177,
+      "roundedMinutes": 246,
+      "time": "4h 6m"
+    }
+  },
+  {
+    "name": "all M commercial weekly",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "M",
+          "heavy": false,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "M",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "commercial",
+      "frequency": "weekly",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 205,
+      "laborMin": 246,
+      "price": 167,
+      "roundedMinutes": 246,
+      "time": "4h 6m"
+    }
+  },
+  {
+    "name": "minimum two baths",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "M",
+          "heavy": false,
+          "position": 1
+        }
+      ],
+      "service": "deep",
+      "frequency": "weekly",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 80,
+      "laborMin": 120,
+      "price": 120,
+      "roundedMinutes": 120,
+      "time": "2h 0m"
+    }
+  },
+  {
+    "name": "original mockup",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "bedroom",
+          "size": "M",
+          "heavy": false,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "bath",
+          "size": "S",
+          "heavy": false,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "living",
+          "size": "M",
+          "heavy": false,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "dining",
+          "size": "M",
+          "heavy": false,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "office",
+          "size": "M",
+          "heavy": false,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "laundry",
+          "size": "M",
+          "heavy": false,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "hall",
+          "size": "S",
+          "heavy": false,
+          "position": 7
+        }
+      ],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 242,
+      "laborMin": 242,
+      "price": 194,
+      "roundedMinutes": 242,
+      "time": "4h 2m"
+    }
+  },
+  {
+    "name": "empty",
+    "input": {
+      "rooms": [],
+      "service": "residential",
+      "frequency": "onetime",
+      "city": "Manchester"
+    },
+    "expected": {
+      "baseMin": 0,
+      "laborMin": 0,
+      "price": 120,
+      "roundedMinutes": 0,
+      "time": "0h 0m"
+    }
+  },
+  {
+    "name": "40-room cap",
+    "input": {
+      "rooms": [
+        {
+          "id": 1,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 0
+        },
+        {
+          "id": 2,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 4
+        },
+        {
+          "id": 6,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 5
+        },
+        {
+          "id": 7,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 6
+        },
+        {
+          "id": 8,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 7
+        },
+        {
+          "id": 9,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 8
+        },
+        {
+          "id": 10,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 9
+        },
+        {
+          "id": 11,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 10
+        },
+        {
+          "id": 12,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 11
+        },
+        {
+          "id": 13,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 12
+        },
+        {
+          "id": 14,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 13
+        },
+        {
+          "id": 15,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 14
+        },
+        {
+          "id": 16,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 15
+        },
+        {
+          "id": 17,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 16
+        },
+        {
+          "id": 18,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 17
+        },
+        {
+          "id": 19,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 18
+        },
+        {
+          "id": 20,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 19
+        },
+        {
+          "id": 21,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 20
+        },
+        {
+          "id": 22,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 21
+        },
+        {
+          "id": 23,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 22
+        },
+        {
+          "id": 24,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 23
+        },
+        {
+          "id": 25,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 24
+        },
+        {
+          "id": 26,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 25
+        },
+        {
+          "id": 27,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 26
+        },
+        {
+          "id": 28,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 27
+        },
+        {
+          "id": 29,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 28
+        },
+        {
+          "id": 30,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 29
+        },
+        {
+          "id": 31,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 30
+        },
+        {
+          "id": 32,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 31
+        },
+        {
+          "id": 33,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 32
+        },
+        {
+          "id": 34,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 33
+        },
+        {
+          "id": 35,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 34
+        },
+        {
+          "id": 36,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 35
+        },
+        {
+          "id": 37,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 36
+        },
+        {
+          "id": 38,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 37
+        },
+        {
+          "id": 39,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 38
+        },
+        {
+          "id": 40,
+          "type": "kitchen",
+          "size": "L",
+          "heavy": true,
+          "position": 39
+        }
+      ],
+      "service": "move",
+      "frequency": "weekly",
+      "city": "Other"
+    },
+    "expected": {
+      "baseMin": 3780,
+      "laborMin": 6804,
+      "price": 4627,
+      "roundedMinutes": 6804,
+      "time": "113h 24m"
+    }
+  }
+]

@@ -3,4 +3,6 @@ parameters:
     phpVersion: 80500
     paths:
         - backend/public
+        - backend/src/QuoteEstimate.php
+        - core/src/Estimate.php
     tmpDir: /tmp/lirocha-phpstan

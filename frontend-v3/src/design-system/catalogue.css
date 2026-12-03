@@ -1,0 +1,38 @@
+.lrds{--navy:#081D70;--green:#087C13;--white:#FFFFFF;--ink:#24324B;--border:#CDD5E5;--surface:#F4F7F5;--control:#68758A;--danger:#B91C1C;--focus:#081D70;box-sizing:border-box;color:var(--ink);background:var(--surface);font:1rem/1.6 system-ui,sans-serif;max-inline-size:90rem;margin:auto;padding:clamp(1rem,3vw,2rem);overflow-wrap:anywhere}
+.lrds *,.lrds *::before,.lrds *::after{box-sizing:border-box}
+.lrds h1,.lrds h2{line-height:1.2;margin:0 0 1rem;color:var(--navy)}
+.lrds h1{font-size:clamp(1.8rem,4vw,3.5rem);letter-spacing:-.025em}
+.lrds h2{font-size:1.25rem}
+.lrds p{margin:0 0 1rem}
+.lrds-hero{background:linear-gradient(135deg,#081D70,#1A3BBF);color:white;border-radius:16px;padding:clamp(1rem,4vw,3rem);margin-bottom:1.5rem}
+.lrds-hero h1{color:white}
+.lrds-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));gap:1.5rem}
+.lrds-card{background:white;border:1px solid var(--border);border-radius:16px;padding:clamp(1rem,3vw,2rem);min-width:0;box-shadow:0 4px 18px #081d700d}
+.lrds-button,.lrds-link,.lrds-toggle,.lrds-segment label{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;font:inherit;font-weight:650;max-width:100%;white-space:normal}
+.lrds-button{border:1px solid transparent;padding:.65rem 1rem;border-radius:14px;cursor:pointer;transition:background-color 120ms}
+.lrds-primary{background:var(--green);color:white}.lrds-secondary{background:white;color:var(--navy);border-color:var(--navy)}.lrds-danger{background:var(--danger);color:white}
+.lrds-button:disabled{background:var(--surface);color:var(--ink);border-color:var(--control);cursor:not-allowed}
+.lrds-link{color:var(--navy);text-decoration:underline;text-underline-offset:.2em;justify-content:flex-start}
+.lrds :focus-visible{outline:3px solid var(--focus);outline-offset:3px;box-shadow:0 0 0 3px white}
+.lrds-hero :focus-visible{outline-color:white;box-shadow:0 0 0 3px var(--navy)}
+.lrds-actions{display:flex;flex-wrap:wrap;gap:.75rem;margin-bottom:1rem}
+.lrds-field{display:grid;gap:.4rem;margin-bottom:1rem;min-width:0}
+.lrds-field label,.lrds-segment legend{font-weight:650;color:var(--navy)}
+.lrds-field input,.lrds-field select{width:100%;min-width:0;min-height:44px;border:1px solid var(--control);border-radius:14px;padding:.6rem .75rem;font:inherit;color:var(--ink);background:white}
+.lrds-field input[aria-invalid=true],.lrds-field select[aria-invalid=true]{border:2px solid var(--danger)}
+.lrds-error{color:var(--danger);font-weight:600}
+.lrds-toggle{justify-content:flex-start;display:flex;flex-wrap:wrap;margin:.5rem 0;cursor:pointer}.lrds-toggle input{inline-size:1.5rem;block-size:1.5rem;accent-color:var(--green)}
+.lrds-segment{border:0;margin:0 0 1rem;padding:0;min-width:0}.lrds-segment>div{display:flex;flex-wrap:wrap;gap:.5rem}
+.lrds-segment label{border:1px solid var(--control);border-radius:14px;padding:.5rem .75rem;cursor:pointer}
+.lrds-segment input{accent-color:var(--green);margin:0}.lrds-segment label:has(input:checked){background:var(--surface);border:2px solid var(--navy)}
+.lrds-badge{display:inline-block;background:var(--navy);color:white;padding:.2rem .65rem;border-radius:999px;font-size:.875rem}
+.lrds-hero .lrds-badge{background:white;color:var(--navy)}
+.lrds-status{padding:.75rem;border-inline-start:3px solid var(--navy);background:var(--surface);margin-top:1rem!important}
+.lrds-status.lrds-error{border-color:var(--danger)}
+.lrds-dialog{max-inline-size:min(32rem,calc(100% - 2rem));max-block-size:calc(100% - 2rem);overflow:auto;border:1px solid var(--control);border-radius:16px;padding:1.5rem;color:var(--ink);background:white}
+.lrds-dialog::backdrop{background:#081d7099}
+.lrds-swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));gap:.75rem}
+.lrds-swatches>div{display:grid;gap:.25rem;min-width:0}.lrds-swatches span{height:2.5rem;border:1px solid var(--control);border-radius:8px}.lrds-swatches code{font-size:.85rem}
+.lrds footer{margin-top:2rem}
+@media(prefers-reduced-motion:reduce){.lrds *{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+@media(forced-colors:active){.lrds-button,.lrds-badge,.lrds-segment label{border:1px solid ButtonText}.lrds :focus-visible{outline:3px solid Highlight;box-shadow:none}}

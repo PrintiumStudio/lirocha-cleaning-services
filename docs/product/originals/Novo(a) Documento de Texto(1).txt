@@ -1,0 +1,91 @@
+TAREFA: Construir um "Orçamento Interativo 3D" para o site da Li Rocha Cleaning Services (empresa de limpeza residencial e comercial no sul de New Hampshire). O cliente monta a casa tocando nos cômodos; o sistema RECRIA uma casa 3D simulada, aberta (sem telhado), vista de cima em ângulo (aérea), com móveis dentro de cada cômodo; e calcula o preço exato ao vivo. Siga ESTA especificação ao pé da letra — não troque labels, valores, cores nem a lógica. Não adicione nem remova campos.
+
+REFERÊNCIA VISUAL (obrigatória)
+Replicar este estilo: uma casa de boneca 3D vista de cima em ângulo, SEM telhado, com paredes externas bege claro e BAIXAS, janelas nas paredes externas, porta de madeira na frente ladeada por dois vasos de planta. Cada cômodo tem piso de cor própria e móveis low-poly detalhados (estilo maquete elegante), com luz suave e sombras. A casa gira. É bonito e "clean", não poluído.
+
+ARQUITETURA — GERAÇÃO PROCEDURAL (essencial)
+- Os DADOS são a fonte única da verdade. Toda mudança re-executa um gerador que reconstrói a casa do zero. A maquete 3D e o preço vêm SEMPRE do mesmo modelo de dados, então nunca divergem.
+- Fluxo: Modelo de dados (lista de cômodos: tipo, tamanho, estado, posição) → Gerador de layout (encaixa cômodos numa grade, levanta paredes externas no contorno, auto-mobília cada cômodo por regras/âncoras) → Renderizador 3D.
+- Use um "kit-of-parts": peças modulares reaproveitáveis (piso, parede, janela, porta e móveis). Cada tipo de cômodo tem uma receita de móveis (abaixo).
+
+ENTREGÁVEL TÉCNICO
+- 3D real no navegador com THREE.js (WebGL). Móveis low-poly como primitivas simples (caixas, cilindros) OU modelos .glb leves de bibliotecas de licença livre (Kenney.nl, Poly Pizza, Sketchfab — filtrar low-poly/CC0). Nada pesado; carregamento rápido.
+- Componente autocontido, embutível no site atual, mobile-first, com toque (touch) funcionando.
+- Interface visível ao cliente em INGLÊS, com os textos exatos abaixo. Valores de preço num objeto CONFIG no topo, comentado.
+- Se WebGL não estiver disponível, cair para uma versão 2D isométrica simples (degradê), mantendo o cálculo.
+
+IDENTIDADE VISUAL
+- Cor da marca: azul-marinho #081d70, degradê até #1a3bbf no cabeçalho e no card de preço.
+- Tom acolhedor e moderno. Cantos arredondados (14–16px), sombras suaves. Fonte system-ui.
+- Cabeçalho: "LI ROCHA CLEANING SERVICES" (caixa alta, espaçada) + logo de casinha; título "Build your home, see your exact price"; subtítulo "Tap your rooms — they snap into an open 3D house you can spin. The price updates live."
+
+ESTRUTURA DA INTERFACE (nesta ordem)
+1) "Step 1 — Tap to add your rooms": grade de botões, um por tipo. Cada botão: ÍCONE do espaço (SVG stroke) + nome + badge azul-marinho com a contagem.
+2) "Your home in 3D": a cena Three.js (abaixo). Selo "Open-top 3D · no roof" num canto e dica "drag to spin" no outro.
+3) "Step 2 — Size & condition of each room": lista dos cômodos. Cada linha: ícone, nome, seletor segmentado [S | M | L], botão "Heavy" (toggle), e "×" para remover.
+4) "Step 3 — Service & location": seletores "Cleaning type", "Frequency", "City".
+5) Card de preço (fundo azul-marinho): "Your estimate", nome do serviço, "Residential · One-time · Manchester" (serviço · frequência · cidade), a quebra por cômodo (cada linha com ícone, nome, tamanho e subtotal à direita), "Service adjustment (…) +$X", "Frequency discount (…) −$X" (em verde), "Estimated time on site: Xh Ym", "Estimated price: $NNN" grande, botão "Request this quote →", e o aviso pequeno.
+
+CATÁLOGO DE CÔMODOS (type | label EN | ícone | cor do piso | minutos base M-normal)
+- bedroom | Bedroom | cama | #8FB7F0 | 25
+- bath | Bathroom | gota/chuveiro | #7FD7C4 | 40
+- kitchen | Kitchen | panela | #F3C969 | 45
+- living | Living | sofá | #A6D97A | 30
+- dining | Dining | talheres | #C9A6E8 | 20
+- office | Office | laptop | #9AA7B8 | 20
+- laundry | Laundry | máquina de lavar | #7FC0E8 | 15
+- hall | Hall | porta | #D7B89A | 10
+
+MODELO DE PREÇO (exato — não alterar)
+- RATE_PER_MIN = 0.80  ($48/h)
+- MIN_PRICE = 120
+- Tamanho: S = 0.75 | M = 1.0 | L = 1.4
+- Heavy (muito sujo/pós-obra): 1.5
+- Serviço: Residential = 1.0 | Deep = 1.5 | Move in/out = 1.8 | Commercial = 1.2
+- Frequência: One-time = 1.0 | Monthly = 0.95 | Every 2 weeks = 0.90 | Weekly = 0.85
+- Cálculo:
+  minutos_cômodo = minM × mult_tamanho × (heavy ? 1.5 : 1)
+  baseMin = soma dos minutos_cômodo
+  laborMin = baseMin × mult_serviço
+  price = max(MIN_PRICE, laborMin × RATE_PER_MIN × mult_frequência)
+- Arredonde o preço para dólar inteiro. "Estimated time on site" = laborMin em "Xh Ym".
+- Quebra por cômodo: subtotal = minutos_cômodo × RATE_PER_MIN. Agrupar iguais ("2× Bathroom (M)").
+
+CIDADES (dropdown City)
+Manchester, Bedford, Goffstown, Hooksett, Auburn, Derry, Nashua, Salem, Other.
+
+A CENA 3D (Three.js) — requisitos
+- Câmera ISOMÉTRICA AÉREA (olhando de cima em ângulo, ~45° de yaw, ~55–60° de inclinação). Casa centralizada.
+- Casa CONECTADA: cômodos encaixam numa grade (4 colunas, quebrando em linhas), formando uma só planta. Piso colorido por cômodo (cores acima). Paredes EXTERNAS baixas só no contorno, com JANELAS; topo ABERTO (sem telhado). Entre cômodos vizinhos, sem parede alta (ambiente aberto).
+- Entrada: uma PORTA de madeira numa parede externa, ladeada por DOIS vasos de planta do lado de fora.
+- Iluminação: luz ambiente suave + uma luz direcional do canto superior, com sombras leves. Materiais foscos (estilo maquete). Nada de reflexo exagerado.
+- AUTO-MOBILIAMENTO: cada cômodo recebe seus móveis automaticamente, posicionados por âncoras (encostados nas paredes certas), escalando com o tamanho (S/M/L). Receita por cômodo:
+  • Living: sofá (encostado numa parede) + TV (na parede oposta ao sofá) + mesa de centro (no meio) + tapete (sob a mesa) + quadro (numa parede) + vaso de planta (num canto).
+  • Kitchen: geladeira (canto) + fogão com coifa (na parede) + bancada em L com pia + armários superiores na parede.
+  • Bedroom: cama (encostada na parede do fundo) + 2 criados-mudos com abajur (dos lados da cama) + tapete (ao pé da cama) + quadro (acima da cama) + vaso de planta (canto).
+  • Bathroom: box/banheira (um canto) + vaso sanitário (parede) + pia com espelho (outra parede).
+  • Dining: mesa redonda (centro) + 4 cadeiras (ao redor) + vaso de planta (canto) + quadro (parede).
+  • Office: escrivaninha com monitor (parede) + cadeira + estante (outra parede) + vaso de planta (canto).
+  • Laundry: lava e seca lado a lado (parede) + cesto de roupa + prateleira acima.
+  • Hall: aparador (parede) + cabideiro (canto) + tapete corredor (centro).
+  Mantenha os móveis discretos e elegantes — poucos por cômodo, bem posicionados.
+- INTERAÇÃO:
+  • Arrastar gira a casa (yaw livre), mouse e toque.
+  • Giro automático lento quando ocioso; para ao tocar e volta após ~3,5s parado.
+  • Ao adicionar um cômodo, ele SOBE com animação suave (paredes e móveis crescendo do chão).
+  • Mudar tamanho (S/M/L) muda a área/altura do cômodo na hora.
+  • Estado vazio: contorno tracejado com "Tap a room above to start building".
+
+BOTÃO "Request this quote →"
+- Monta resumo: serviço, frequência, cidade, lista de cômodos (tamanho e heavy), tempo estimado e preço.
+- INTEGRAÇÃO: enviar esses campos (service, frequency, city, rooms, estimated_price) para o formulário "Request Free Quote" que JÁ existe no site, junto do lead (nome, telefone, e-mail). Não criar fluxo novo — reaproveitar o formulário atual.
+
+AVISO (card de preço)
+"Instant estimate from the rooms you choose. Final price confirmed after a quick walkthrough. A $120 minimum applies. Serving Manchester, Bedford, Goffstown, Hooksett, Auburn, Derry, Nashua & Salem, NH."
+
+REGRAS RÍGIDAS
+- Não mude nenhum texto em inglês, nome de cômodo, cidade, cor ou valor de preço acima.
+- Three.js para o 3D; móveis low-poly leves (primitivas ou .glb CC0). Carregamento rápido.
+- Responsivo e acessível (aria-labels, contraste). Funciona no celular com toque.
+- Não mexa em chaves de integração, credenciais ou backend além da ligação com o formulário existente.
+- Entregue testável no celular e explique cada arquivo criado.

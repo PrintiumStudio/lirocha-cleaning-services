@@ -25,6 +25,8 @@ jobs:
       - run: npm run test && npm run build
       - run: python3 ../scripts/check-release.py dist
       - run: npm audit --audit-level=high
+      - name: Prepare existing reviewed Three.js r187 for intercepted lab assets
+        run: npm ci --prefix ../three-runtime --ignore-scripts --no-fund && node ../three-runtime/build.mjs
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- --reporter=line
       - name: Lighthouse thresholds (local preview)
@@ -96,9 +98,58 @@ jobs:
       - name: Actual HTTP endpoint and Mailpit
         if: always() && steps.ready.outcome == 'success'
         run: docker compose run --rm -T qa /opt/lirocha-mail/vendor/bin/phpunit --configuration=phpunit.xml --testsuite quote-http
+      - name: Verify private estimator mounts against canonical sources
+        if: always() && steps.ready.outcome == 'success'
+        run: |
+          set -euo pipefail
+          for mapping in 'core/src/Estimate.php:/opt/lirocha-estimate/src/Estimate.php' 'frontend-v3/src/estimator/config.json:/opt/lirocha-estimate/estimator-config.json' 'backend/src/QuoteEstimate.php:/opt/lirocha-estimate/QuoteEstimate.php' 'backend/config/estimate.lab.enabled:/opt/lirocha-estimate/enabled'; do
+            src="$(printf '%s' "$mapping" | cut -d: -f1)"
+            dst="$(printf '%s' "$mapping" | cut -d: -f2)"
+            expected="$(sha256sum "$src" | cut -d' ' -f1)"
+            actual="$(docker compose exec -T php sha256sum "$dst" | cut -d' ' -f1)"
+            test "$expected" = "$actual"
+            actual="$(docker compose run --rm -T --no-deps qa sha256sum "$dst" | cut -d' ' -f1)"
+            test "$expected" = "$actual"
+          done
+          echo 'Private estimator mounted bytes verified'
+      - name: Structured quote validation (source and existing mailer spy)
+        if: always() && steps.ready.outcome == 'success'
+        run: docker compose run --rm -T qa /opt/lirocha-mail/vendor/bin/phpunit --configuration=phpunit.xml --testsuite source-estimate-validation
+      - name: Structured quote actual HTTP and Mailpit
+        if: always() && steps.ready.outcome == 'success'
+        run: docker compose run --rm -T qa /opt/lirocha-mail/vendor/bin/phpunit --configuration=phpunit.xml --testsuite estimate-quote-http
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Browser to actual PHP and Mailpit (isolated TLS)
+        if: always() && steps.ready.outcome == 'success'
+        working-directory: frontend-v3
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npx playwright test --config=tests/integration/playwright.config.ts --reporter=line
       - name: SMTP failure
         if: always() && steps.ready.outcome == 'success'
         run: bash scripts/smtp-failure.sh
+      - name: Structured SMTP failure (isolated mail sink)
+        if: always() && steps.ready.outcome == 'success'
+        run: |
+          set -euo pipefail
+          sleep 13
+          tmp="$(mktemp)"
+          trap 'rm -f "$tmp"; docker compose start mailpit' EXIT
+          docker compose stop mailpit
+          code="$(curl -ksS --max-time 35 -o "$tmp" -w '%{http_code}' \
+            --data-urlencode 'name=QA Synthetic' --data-urlencode 'phone=6035550100' \
+            --data-urlencode 'email=customer@example.invalid' --data-urlencode 'city=Manchester' \
+            --data-urlencode 'service=Residential Cleaning' --data-urlencode 'message=QA SMTP failure' \
+            --data-urlencode 'estimate_version=1' --data-urlencode 'estimate_service=residential' \
+            --data-urlencode 'frequency=onetime' --data-urlencode 'rooms=[{"id":1,"type":"bedroom","size":"M","heavy":false,"position":0}]' \
+            --data-urlencode 'estimated_price=120' --data-urlencode 'estimated_time=0h 25m' \
+            https://127.0.0.1:8443/send-quote.php)"
+          test "$code" = 500
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["success"] is False' "$tmp"
+          echo 'Structured SMTP failure handled without false acknowledgement'
       - name: Require committed backend inputs and lock before passing
         if: always()
         run: bash scripts/require-backend.sh
@@ -149,9 +200,18 @@ jobs:
           retention-days: 14
       - if: always()
         run: docker rm -f lirocha-three-qa || true
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: PostgreSQL 18 isolated Core migration, API, security and recovery
+        run: bash core/tests/http.sh
   quality-gate:
     if: always()
-    needs: [frontend, infrastructure, secrets, backend, three-runtime]
+    needs: [frontend, infrastructure, secrets, backend, three-runtime, core]
     runs-on: ubuntu-latest
     steps:
       - name: Enforce all checks and promotion path
@@ -161,13 +221,14 @@ jobs:
           SECRETS: ${{ needs.secrets.result }}
           BACKEND: ${{ needs.backend.result }}
           THREE_RUNTIME: ${{ needs.three-runtime.result }}
+          CORE: ${{ needs.core.result }}
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
           HEAD: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPO: ${{ github.repository }}
         run: |
-          for result in "$FRONTEND" "$INFRA" "$SECRETS" "$BACKEND" "$THREE_RUNTIME"; do
+          for result in "$FRONTEND" "$INFRA" "$SECRETS" "$BACKEND" "$THREE_RUNTIME" "$CORE"; do
             if [ "$result" != success ]; then echo "Quality Gate blocked: $result"; exit 1; fi
           done
           if [ "$EVENT" = pull_request ] && [ "$BASE" = main ]; then
