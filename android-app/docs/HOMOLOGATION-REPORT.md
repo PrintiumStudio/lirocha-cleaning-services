@@ -57,3 +57,11 @@ correct code, guest navigation, sign-out and activity recreation on a hosted
 emulator; independently check the release policy. This document does not claim
 physical-device verification. Roll back by reverting only the demo commit on
 the Android feature branch. No Play Store, merge, VPS, web, admin, or backend changes.
+
+The first successful emulator launch (attempt 3 of 47171557396) compiled the
+app but found two UI regressions. Keep the existing notice that real sign-in
+is unavailable and make invalid-code feedback a distinct accessible live
+region outside the password field. Do not change or weaken any tests.
+Standalone compilation and execution of both policies with project Kotlin
+2.0.21 passed; release-policy bytecode contains no demo code. This is not a
+full release APK build or a physical-device test.

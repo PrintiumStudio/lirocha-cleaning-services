@@ -60,7 +60,7 @@
     <string name="demo_login_notice">Offline demonstration only. Do not enter real credentials.</string>
     <string name="demo_login_invalid">That demo code does not match. Check it and try again.</string>
     <string name="demo_login_help">Use the demo code provided with this test build. It does not connect to the customer portal.</string>
-    <string name="demo_account_available">Try an offline sample account or continue without signing in.</string>
+    <string name="demo_account_available">Sign-in is not available for real accounts. Try the offline demo or continue as a guest.</string>
     <string name="demo_account_name">Demo customer</string>
     <string name="demo_account_notice">Sample account only. No real customer information or server connection.</string>
     <string name="demo_sign_out">Sign out of demo</string>

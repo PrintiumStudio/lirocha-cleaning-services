@@ -18,7 +18,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -59,7 +61,6 @@ fun LoginScreen(onGuest: () -> Unit, onDemoSignIn: () -> Unit) {
  OutlinedTextField(
   value = code, onValueChange = { code = it.take(64); rejected = false }, singleLine = true,
   isError = rejected,
-  supportingText = if (rejected) ({ Text(stringResource(R.string.demo_login_invalid), modifier = Modifier.testTag("demo-login-error")) }) else null,
   label = { Text(stringResource(R.string.login_code)) },
   placeholder = { Text(stringResource(R.string.login_placeholder)) },
   keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -79,6 +80,9 @@ fun LoginScreen(onGuest: () -> Unit, onDemoSignIn: () -> Unit) {
   },
   modifier = Modifier.fillMaxWidth().testTag("login-code")
  )
+ if (rejected) Text(stringResource(R.string.demo_login_invalid),
+  color = MaterialTheme.colorScheme.error,
+  modifier = Modifier.testTag("demo-login-error").semantics { liveRegion = LiveRegionMode.Polite })
  Text(stringResource(if (isDemo) R.string.demo_login_notice else R.string.login_lab_notice), modifier = Modifier.testTag("login-lab-notice"),
   color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
  Button(onClick = {
