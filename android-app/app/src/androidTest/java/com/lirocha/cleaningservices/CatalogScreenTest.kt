@@ -23,11 +23,11 @@ class CatalogScreenTest {
    }
   }
   try {
-   reveal(hasText("Select Residential Cleaning"))
+   reveal(hasTestTag("service-0"))
    grid.performScrollToNode(hasTestTag("draft-review"))
    compose.onNodeWithTag("save-draft").assertIsNotEnabled()
-   grid.performScrollToNode(hasText("Select Residential Cleaning"))
-   compose.onNodeWithText("Select Residential Cleaning").performClick().assertIsSelected()
+   grid.performScrollToNode(hasTestTag("service-0"))
+   compose.onNodeWithTag("service-0").performClick()
    grid.performScrollToNode(hasTestTag("city-Manchester"))
    compose.onNodeWithTag("city-Manchester").performClick().assertIsSelected()
    compose.activityRule.scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
@@ -35,20 +35,38 @@ class CatalogScreenTest {
     compose.activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
    }
    grid.performScrollToNode(hasTestTag("draft-review"))
-   compose.onNodeWithText("Service: Residential Cleaning").assertExists()
+   compose.onNodeWithText("Service: House Cleaning").assertExists()
    compose.onNodeWithText("City: Manchester").assertExists()
    compose.onNodeWithTag("save-draft").assertIsEnabled().performClick()
    reveal(hasTestTag("saved-draft"))
    compose.onNodeWithText("This is a local draft. Nothing was sent to Li Rocha Cleaning Services.").assertExists()
    compose.activityRule.scenario.recreate()
    reveal(hasTestTag("saved-draft"))
-   compose.onNodeWithText("Manchester · Residential Cleaning").assertExists()
+   compose.onNodeWithText("Manchester · House Cleaning").assertExists()
    compose.onNodeWithText("Delete draft").performClick()
    compose.waitUntil(timeoutMillis = 10_000) {
     compose.onAllNodes(hasTestTag("saved-draft")).fetchSemanticsNodes().isEmpty()
    }
   } finally {
    compose.activityRule.scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+  }
+ }
+
+ @Test fun fiveServiceShortcutsSelectAndAdvanceToCities() {
+  val grid = compose.onNodeWithTag("catalog-grid")
+  val labels = listOf("House Cleaning", "Commercial Cleaning", "Airbnb Cleaning", "Deep Cleaning", "Move-In / Move-Out Cleaning")
+  compose.waitUntil(timeoutMillis = 20_000) {
+   try {
+    grid.performScrollToNode(hasTestTag("service-0"))
+    true
+   } catch (_: AssertionError) { false }
+  }
+  labels.forEachIndexed { index, label ->
+   grid.performScrollToNode(hasTestTag("service-$index"))
+   compose.onNodeWithTag("service-$index").assert(hasText(label)).performClick()
+   compose.onNodeWithTag("city-heading").assertIsDisplayed()
+   grid.performScrollToNode(hasTestTag("draft-review"))
+   compose.onNodeWithText("Service: $label").assertExists()
   }
  }
 }

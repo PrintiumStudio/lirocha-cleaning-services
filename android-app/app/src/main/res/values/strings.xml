@@ -20,5 +20,9 @@
     <string name="not_selected">Not selected</string>
     <string name="powered_by">POWERED BY SYNMERON</string>
     <string name="laboratory_label">TEST BUILD · NO ONLINE SUBMISSION</string>
-    <string name="select_service_label">Select %1$s</string>
+    <string name="service_house">House Cleaning</string>
+    <string name="service_commercial">Commercial Cleaning</string>
+    <string name="service_airbnb">Airbnb Cleaning</string>
+    <string name="service_deep">Deep Cleaning</string>
+    <string name="service_move">Move-In / Move-Out Cleaning</string>
 </resources>

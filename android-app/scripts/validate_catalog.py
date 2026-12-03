@@ -5,7 +5,17 @@ catalog=json.loads((root/'android-app/app/src/main/assets/catalog.json').read_te
 cities=re.search(r'export const cities = \[(.*?)\]',source).group(1)
 assert catalog['cities']==re.findall(r"'([^']+)'",cities)
 services=re.findall(r"title:'([^']+)',description:'([^']+)'",source)
-assert catalog['services']==[dict(title=t,description=d) for t,d in services]
+web_services = [dict(title=t, description=d) for t, d in services]
+android_services = catalog['services']
+# Retain exact copy parity for the four shared services. This additional service is Android-only.
+web_by_title = {service['title']: service for service in web_services}
+assert len(web_services) == len(web_by_title) == 4
+assert [s['title'] for s in android_services] == [
+    'Residential Cleaning', 'Commercial Cleaning', 'Airbnb Cleaning',
+    'Deep Cleaning', 'Move In / Move Out',
+]
+assert {s['title']: s for s in android_services if s['title'] != 'Airbnb Cleaning'} == web_by_title
+assert android_services[2] == dict(title='Airbnb Cleaning', description='Cleaning for Airbnb rentals between guest stays.')
 for path in (root/'android-app/app/src/main').rglob('*.kt'):
     code=path.read_text()
     assert not re.search(r'WebView|ACTION_VIEW|CustomTabsIntent',code),path

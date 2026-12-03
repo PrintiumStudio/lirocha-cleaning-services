@@ -8,11 +8,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -103,6 +108,8 @@ fun CatalogScreen(
  val choiceValid = cities.any { it.name == selectedCity } &&
   services.any { it.title == selectedService }
  val unselected = stringResource(R.string.not_selected)
+ val gridState = rememberLazyGridState()
+ val scope = rememberCoroutineScope()
  Scaffold(
   containerColor = MaterialTheme.colorScheme.background,
   topBar = {
@@ -115,7 +122,8 @@ fun CatalogScreen(
   }
  ) { padding ->
   LazyVerticalGrid(
-   columns = GridCells.Adaptive(280.dp),
+   columns = GridCells.Adaptive(150.dp),
+   state = gridState,
    modifier = Modifier.fillMaxSize().padding(padding).testTag("catalog-grid"),
    contentPadding = PaddingValues(16.dp),
    horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -143,25 +151,41 @@ fun CatalogScreen(
    }
    items(services, key = { "service-${it.position}" }) { service ->
     val selected = service.title == selectedService
+    val label = serviceLabel(service.title)
     ElevatedCard(
      colors = CardDefaults.elevatedCardColors(
       containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
       contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
      )
     ) {
-     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(service.title, style = MaterialTheme.typography.titleMedium)
-      Text(service.description, style = MaterialTheme.typography.bodyMedium)
-      FilterChip(
-       selected = selected, onClick = { selectedService = service.title },
-       label = { Text(stringResource(R.string.select_service_label, service.title)) },
-       modifier = Modifier.testTag("service-${service.position}")
-      )
+     Column(
+      Modifier.fillMaxWidth().heightIn(min = 108.dp)
+       .testTag("service-${service.position}")
+       .selectable(selected = selected, role = Role.Button, onClick = {
+        selectedService = service.title
+        scope.launch { gridState.scrollToItem(2 + services.size) }
+       }).padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp)
+     ) {
+      Surface(
+       color = MaterialTheme.colorScheme.primaryContainer,
+       shape = MaterialTheme.shapes.small
+      ) {
+       Box(Modifier.padding(8.dp)) {
+        ServiceIcon(service.title, MaterialTheme.colorScheme.onPrimaryContainer)
+       }
+      }
+      Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
      }
     }
    }
    item(key = "city-heading", span = { GridItemSpan(maxLineSpan) }) {
-    Text(stringResource(R.string.choose_city), style = MaterialTheme.typography.titleLarge)
+    Column(Modifier.testTag("city-heading"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+     Text(stringResource(R.string.choose_city), style = MaterialTheme.typography.titleLarge)
+     services.firstOrNull { it.title == selectedService }?.let {
+      Text(it.description, style = MaterialTheme.typography.bodyMedium)
+     }
+    }
    }
    items(cities, key = { "city-${it.name}" }) { city ->
     val selected = city.name == selectedCity
@@ -185,7 +209,7 @@ fun CatalogScreen(
     ElevatedCard(modifier = Modifier.fillMaxWidth().testTag("draft-review")) {
      Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Text(stringResource(R.string.review_selection), style = MaterialTheme.typography.titleLarge)
-      Text(stringResource(R.string.chosen_service, selectedService.ifEmpty { unselected }))
+      Text(stringResource(R.string.chosen_service, if (selectedService.isEmpty()) unselected else serviceLabel(selectedService)))
       Text(stringResource(R.string.chosen_city, selectedCity.ifEmpty { unselected }))
       Button(
        onClick = { save(selectedCity, selectedService) }, enabled = choiceValid && !saving,
@@ -207,12 +231,60 @@ fun CatalogScreen(
     ) {
      Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Text(stringResource(R.string.saved_draft), style = MaterialTheme.typography.titleLarge)
-      Text(stringResource(R.string.draft_detail, draft.city, draft.service))
+      Text(stringResource(R.string.draft_detail, draft.city, serviceLabel(draft.service)))
       Text(stringResource(R.string.draft_local_only))
       OutlinedButton(onClick = notify, enabled = !saving) { Text(stringResource(R.string.draft_notify)) }
       TextButton(onClick = clear, enabled = !saving) { Text(stringResource(R.string.draft_delete)) }
      }
     }
+   }
+  }
+ }
+}
+
+@Composable
+private fun serviceLabel(title: String): String = when (title) {
+ "Residential Cleaning" -> stringResource(R.string.service_house)
+ "Commercial Cleaning" -> stringResource(R.string.service_commercial)
+ "Airbnb Cleaning" -> stringResource(R.string.service_airbnb)
+ "Deep Cleaning" -> stringResource(R.string.service_deep)
+ "Move In / Move Out" -> stringResource(R.string.service_move)
+ else -> title
+}
+
+@Composable
+private fun ServiceIcon(title: String, tint: Color) {
+ Canvas(Modifier.size(25.dp)) {
+  val u = size.minDimension / 24f
+  fun point(x: Int, y: Int) = Offset(x * u, y * u)
+  fun line(x1: Int, y1: Int, x2: Int, y2: Int) =
+   drawLine(tint, point(x1, y1), point(x2, y2), strokeWidth = 1.8f * u, cap = StrokeCap.Round)
+  fun frame(x: Int, y: Int, w: Int, h: Int) =
+   drawRect(tint, topLeft = point(x, y), size = Size(w * u, h * u), style = Stroke(1.8f * u))
+  when (title) {
+   "Residential Cleaning" -> {
+    line(3, 10, 12, 3); line(12, 3, 21, 10)
+    line(5, 9, 5, 21); line(19, 9, 19, 21); line(5, 21, 19, 21)
+    frame(10, 14, 4, 7)
+   }
+   "Commercial Cleaning" -> {
+    frame(5, 3, 14, 18)
+    for (y in listOf(7, 11, 15)) {
+     line(8, y, 10, y); line(14, y, 16, y)
+    }
+   }
+   "Airbnb Cleaning" -> {
+    drawCircle(tint, radius = 4 * u, center = point(8, 8), style = Stroke(1.8f * u))
+    line(11, 11, 21, 21); line(16, 16, 19, 13); line(18, 18, 21, 15)
+   }
+   "Deep Cleaning" -> {
+    line(11, 3, 11, 19); line(3, 11, 19, 11)
+    line(7, 7, 15, 15); line(7, 15, 15, 7)
+    line(20, 2, 20, 8); line(17, 5, 23, 5)
+   }
+   else -> {
+    frame(3, 6, 18, 15); line(3, 11, 21, 11)
+    line(12, 6, 12, 16); line(10, 16, 14, 16)
    }
   }
  }
