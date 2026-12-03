@@ -1,0 +1,46 @@
+services:
+  db:
+    image: ${PG_IMAGE:?resolve PostgreSQL digest}
+    environment:
+      POSTGRES_USER: helena_admin
+      POSTGRES_DB: helena_lab
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [admin, runtime, reader, curator]
+    volumes: [data:/var/lib/postgresql]
+    networks: [private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U helena_admin -d helena_lab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  test:
+    image: ${KNOWLEDGE_IMAGE:?isolated image}
+    environment:
+      HELENA_TENANT: ${HELENA_TENANT:?tenant}
+      HELENA_OTHER_TENANT: ${HELENA_OTHER_TENANT:?peer}
+      KNOWLEDGE_SIDE: ${KNOWLEDGE_SIDE:?side}
+    secrets: [reader, curator]
+    networks: [private]
+    volumes:
+      - ../../:/helena:ro
+    working_dir: /helena/knowledge
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["php","tests/retrieval.php"]
+secrets:
+  admin:
+    file: ${KNOWLEDGE_SECRET_DIR:?ephemeral secrets}/admin
+  runtime:
+    file: ${KNOWLEDGE_SECRET_DIR:?ephemeral secrets}/runtime
+  reader:
+    file: ${KNOWLEDGE_SECRET_DIR:?ephemeral secrets}/reader
+  curator:
+    file: ${KNOWLEDGE_SECRET_DIR:?ephemeral secrets}/curator
+volumes:
+  data:
+networks:
+  private:
+    internal: true

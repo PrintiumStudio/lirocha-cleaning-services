@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "mode": "synthetic_only",
+  "sources": {
+    "fixture-manual": "https://manual.example.invalid/cleaning",
+    "fixture-safety": "https://safety.example.invalid/cleaning"
+  }
+}

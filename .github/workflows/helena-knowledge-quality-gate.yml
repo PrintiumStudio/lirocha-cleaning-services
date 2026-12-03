@@ -1,0 +1,40 @@
+name: Helena HAI-02 Knowledge Quality Gate
+on:
+  push:
+    branches: [feature/helena-hai-02-knowledge]
+permissions:
+  contents: read
+concurrency:
+  group: helena-hai-02-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  knowledge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact approved additive scope
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          base='1b4b3e9fe2ae7014eb190eaac18130b687766aa2'
+          expected={
+            *('helena/knowledge/src/'+x+'.php' for x in ('Contracts','SourceRegistry','DocumentStore','ReviewPolicy','Retriever','ContextBuilder')),
+            'helena/knowledge/config/sources.json','helena/knowledge/migrations/001_knowledge.sql',
+            'helena/knowledge/lab/compose.yml','helena/knowledge/lab/run.sh',
+            *('helena/knowledge/tests/'+x+'.php' for x in ('retrieval','security','persistence')),
+            '.github/workflows/helena-knowledge-quality-gate.yml',
+            'docs/helena/HAI-02-KNOWLEDGE-DATABASE.md','docs/helena/ADR-HELENA-KNOWLEDGE-RETRIEVAL.md'
+          }
+          subprocess.check_call(['git','merge-base','--is-ancestor',base,'HEAD'])
+          diff=subprocess.check_output(['git','diff','--name-status',base,'HEAD'],text=True).splitlines()
+          assert len(diff)==16 and set(diff)=={'A\t'+p for p in expected}, diff
+          print('Exact 16 additive files: PASS')
+          PY
+      - name: HAI-01 regression, original unmodified lab
+        run: bash helena/lab/run.sh
+      - name: HAI-02 isolated knowledge laboratory
+        run: bash helena/knowledge/lab/run.sh
