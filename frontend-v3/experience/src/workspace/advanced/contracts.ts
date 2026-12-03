@@ -19,7 +19,23 @@ function json(v:string|undefined,label:string):unknown{try{return JSON.parse(v??
 function choices(v:unknown,allowed:readonly string[],label:string):string[]{if(!Array.isArray(v)||v.length>allowed.length||new Set(v).size!==v.length)return fail(label);return v.map(x=>enumValue(x,allowed,label));}
 export function parseRooms(values:FormValues,mode:'estimate'|'property'):RecordData[]{
  const raw=json(values.rooms,'Rooms');if(!Array.isArray(raw)||raw.length<1||raw.length>40)return fail('Rooms (1–40)');
- const keys=new Set<number>();return raw.map<RecordData>((x,i)=>{if(!record(x))return fail('Room '+(i+1));const type=enumValue(x.type,roomTypes,'Room type'),size=enumValue(x.size,['S','M','L'],'Room size'),heavy=bool(x.heavy,'Heavy cleaning');if(mode==='estimate')return {id:i+1,type,size,heavy,position:i};const key=integer(x.key,1,2147483647,'Room key');if(keys.has(key))return fail('Unique room keys');keys.add(key);return {key,type,size,heavy,sqft:integer(x.sqft,1,100000,'Room square feet'),floor:enumValue(x.floor,floors,'Floor'),surfaces:choices(x.surfaces,surfaces,'Surfaces'),delicate:bool(x.delicate,'Delicate surfaces')};});
+ const keys=new Set<number>();
+ const rows:RecordData[]=[];
+ for(const [i,x] of raw.entries()){
+  if(!record(x))return fail('Room '+(i+1));
+  const type=enumValue(x.type,roomTypes,'Room type'),size=enumValue(x.size,['S','M','L'],'Room size'),heavy=bool(x.heavy,'Heavy cleaning');
+  if(mode==='estimate'){
+   const estimateRoom:RecordData={id:i+1,type,size,heavy,position:i};
+   rows.push(estimateRoom);
+   continue;
+  }
+  const key=integer(x.key,1,2147483647,'Room key');
+  if(keys.has(key))return fail('Unique room keys');
+  keys.add(key);
+  const propertyRoom:RecordData={key,type,size,heavy,sqft:integer(x.sqft,1,100000,'Room square feet'),floor:enumValue(x.floor,floors,'Floor'),surfaces:choices(x.surfaces,surfaces,'Surfaces'),delicate:bool(x.delicate,'Delicate surfaces')};
+  rows.push(propertyRoom);
+ }
+ return rows;
 }
 export function advancedDefaults(op:AdvancedOperation):FormValues{
  const v=defaults(op);

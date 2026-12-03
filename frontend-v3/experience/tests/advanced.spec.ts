@@ -150,7 +150,12 @@ test('31 responsive four widths, keyboard and two themes',async({page})=>{
 });
 test('32 registry integrity, bounded transport, command search and measured lab baseline',async({page,request})=>using(request,async t=>{
  expect(advancedOperations).toHaveLength(20);expect(allOperations).toHaveLength(89);expect(allOperations.filter(o=>o.write)).toHaveLength(22);expect(new Set(allOperations.map(o=>o.id)).size).toBe(89);
- expect(()=>resolveOperation('inventory.supplier',false)).toThrow();const op=advancedOperation('home-dna.create')!;expect(()=>prepareAdvanced(op,{...advancedDefaults(op),client_id:'1','profile.label':'Synthetic',rooms:'[]'})).toThrow();expect(()=>decodeAdvanced(advancedOperation('crm.schedule')!,{id:1,status:'scheduled',schedule_id:0})).toThrow();
+ expect(()=>resolveOperation('inventory.supplier',false)).toThrow();const op=advancedOperation('home-dna.create')!;expect(()=>prepareAdvanced(op,{...advancedDefaults(op),client_id:'1','profile.label':'Synthetic',rooms:'[]'})).toThrow();
+ const estimateOp=advancedOperation('crm.estimate-create')!;
+ const estimateBody=prepareAdvanced(estimateOp,{...advancedDefaults(estimateOp),lead_id:'1'}).body;
+ expect(estimateBody?.rooms).toEqual([{id:1,type:'bedroom',size:'M',heavy:false,position:0}]);
+ const propertyBody=prepareAdvanced(op,{...advancedDefaults(op),client_id:'1','profile.label':'Synthetic'}).body;
+ expect(propertyBody?.profile).toEqual({label:'Synthetic',sqft:1200,rooms:[{key:1,type:'bedroom',size:'M',heavy:false,sqft:160,floor:'hardwood',surfaces:['wood'],delicate:false}],pets:[],restrictions:[],preferences:[]});expect(()=>decodeAdvanced(advancedOperation('crm.schedule')!,{id:1,status:'scheduled',schedule_id:0})).toThrow();
  await signIn(page);await page.getByLabel('Search authorized actions').fill('Audit history');await page.getByRole('button',{name:'CRM · Audit history'}).click();await expect(page.getByRole('heading',{name:'Audit history',exact:true})).toBeVisible();
  const durations:number[]=[];for(let i=0;i<20;i++){const start=performance.now();await get(request,B,'admin/audit?limit=1&offset=0',t);durations.push(performance.now()-start);}durations.sort((a,b)=>a-b);const p=(n:number)=>Math.round(durations[Math.ceil(n*durations.length)-1]);console.log('11D disposable audit read baseline: n=20 p50_ms='+p(.5)+' p95_ms='+p(.95)+' p99_ms='+p(.99)+' error_rate=0');expect(p(.99)).toBeLessThan(14000);
  const html=await request.get(B);expect(html.headers()['cache-control']).toBe('no-store');expect(html.headers()['content-security-policy']).toContain("frame-ancestors 'none'");await noStorage(page);
