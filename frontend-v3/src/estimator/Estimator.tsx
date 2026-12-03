@@ -13,7 +13,7 @@ export default function Estimator({onQuote}:{onQuote:(value:Snapshot)=>void}){
  const add=(type:RoomType)=>{setRooms(old=>old.length>=CONFIG.MAX_ROOMS?old:[...old,{id:nextId.current++,type,size:'M',heavy:false,position:old.length}]);};
  const change=(id:number,patch:Partial<Pick<Room,'size'|'heavy'>>)=>setRooms(old=>old.map(r=>r.id===id?{...r,...patch}:r));
  return <section id="estimate" className="lr-est" aria-labelledby="lr-est-title"><div className="lr-est-wrap">
-  <div className="lr-est-header"><div className="lr-est-brand"><HouseMark/><span>LI ROCHA CLEANING SERVICES</span></div><h2 id="lr-est-title">Build your home, see your exact price</h2><p>Tap your rooms — they snap into an open 3D house you can spin. The price updates live.</p></div>
+  <div className="lr-est-header"><div className="lr-est-brand"><HouseMark/><span>LI ROCHA CLEANING SERVICES</span></div><h2 id="lr-est-title">Build your home in 3D</h2><p>Add the rooms you want cleaned, rotate the preview, and see an estimate as you go. We’ll confirm the final price after a walkthrough.</p></div>
   <div className="lr-est-layout">
    <div className="lr-est-main">
     <section className="lr-est-card"><h3>Step 1 — Tap to add your rooms</h3><div className="lr-est-grid">{ROOM_TYPES.map(type=>{

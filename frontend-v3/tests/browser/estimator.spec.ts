@@ -17,7 +17,7 @@ test('estimator canonical labels, price, fallback and reflow',async({page},info)
  await page.addInitScript(()=>{const old=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type:string,...args:unknown[]){if(type.startsWith('webgl'))return null;return Reflect.apply(old,this,[type,...args]);} as typeof old;});
  await page.goto('/');
  const e=page.locator('#estimate'),scene=e.locator('.lr-est-scene');
- await expect(e.getByRole('heading',{name:'Build your home, see your exact price'})).toBeVisible();
+ await expect(e.getByRole('heading',{name:'Build your home in 3D'})).toBeVisible();
  await expect(scene).toHaveAttribute('data-renderer','empty');
  await expect(e.getByRole('button',{name:'Request this quote →'})).toBeDisabled();
  for(const room of ['Bedroom','Bathroom','Kitchen','Living','Dining','Office','Laundry','Hall'])await e.getByRole('button',{name:'Add '+room,exact:true}).click();
