@@ -1,0 +1,42 @@
+services:
+  db:
+    image: ${PG_IMAGE:?resolve PostgreSQL digest}
+    environment:
+      POSTGRES_USER: helena_admin
+      POSTGRES_DB: helena_lab
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [admin, runtime]
+    volumes: [data:/var/lib/postgresql]
+    networks: [private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U helena_admin -d helena_lab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  test:
+    image: ${HELENA_IMAGE:?isolated image}
+    environment:
+      HELENA_TENANT: ${HELENA_TENANT:?bound synthetic tenant}
+      HELENA_OTHER_TENANT: ${HELENA_OTHER_TENANT:?foreign synthetic tenant}
+    secrets: [runtime]
+    networks: [private]
+    volumes:
+      - ../:/helena:ro
+      - ../../core/src/skills-v1.json:/reviewed/skills-v1.json:ro
+    working_dir: /helena
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: ["php","tests/persistence.php"]
+secrets:
+  admin:
+    file: ${HELENA_SECRET_DIR:?ephemeral secrets}/admin
+  runtime:
+    file: ${HELENA_SECRET_DIR:?ephemeral secrets}/runtime
+volumes:
+  data:
+networks:
+  private:
+    internal: true

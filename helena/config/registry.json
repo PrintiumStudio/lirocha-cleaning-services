@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "profile": "cleaning",
+  "provider": "fixture",
+  "intents": [
+    "cleaning.help",
+    "cleaning.safety",
+    "skill.preview"
+  ],
+  "skills": [
+    "smart-quote",
+    "smart-logistics",
+    "smart-booking",
+    "home-dna",
+    "quality-inspector",
+    "finance-analyst",
+    "inventory-manager",
+    "academy-coach",
+    "customer-experience",
+    "business-intelligence"
+  ],
+  "locales": [
+    "en-US",
+    "pt-BR",
+    "es-US"
+  ]
+}

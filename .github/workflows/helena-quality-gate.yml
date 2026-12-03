@@ -1,0 +1,38 @@
+name: Helena HAI-01 Quality Gate
+on:
+  push:
+    branches: [feature/helena-hai-01-core]
+permissions:
+  contents: read
+concurrency:
+  group: helena-hai-01-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact approved scope and unchanged Core
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          base='4502892268a1fe825f552d95f7af2cdd3711bc03'
+          expected={
+            *('helena/src/'+x+'.php' for x in ('Contracts','Policy','Gateway','FixtureProvider','Ledger','SkillBridge','Engine')),
+            'helena/config/registry.json','helena/migrations/001_helena_foundation.sql',
+            'helena/lab/compose.yml','helena/lab/run.sh',
+            *('helena/tests/'+x+'.php' for x in ('contracts','security','persistence')),
+            '.github/workflows/helena-quality-gate.yml',
+            'docs/helena/HAI-01-CORE-ARCHITECTURE.md','docs/helena/ADR-HELENA-AI-GATEWAY.md'
+          }
+          subprocess.check_call(['git','merge-base','--is-ancestor',base,'HEAD'])
+          diff=subprocess.check_output(['git','diff','--name-status',base,'HEAD'],text=True).splitlines()
+          assert len(diff)==17 and set(diff)=={'A\t'+p for p in expected}, diff
+          print('Exact 17 additive paths: PASS')
+          PY
+      - name: Isolated PHP 8.5 and PostgreSQL 18 foundation
+        run: bash helena/lab/run.sh
