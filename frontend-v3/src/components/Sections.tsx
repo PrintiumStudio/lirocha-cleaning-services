@@ -17,7 +17,6 @@ export function Hero(){
    </div>
    <div className="lr-home-hero__visual">
     <img className="lr-home-hero__photo" src="/assets/images/premium-home.webp" alt="Illustrative photo of a New England home at dusk" width={582} height={435} fetchPriority="high" decoding="async"/>
-    <div className="lr-editorial-hero__brand"><img src="/logo.jpg" alt="Original Li Rocha Cleaning Services logo" decoding="async"/></div>
    </div>
   </div>
  </section>;

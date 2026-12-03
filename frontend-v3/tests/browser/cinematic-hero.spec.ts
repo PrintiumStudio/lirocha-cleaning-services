@@ -20,7 +20,8 @@ test('cinematic SSR and original links, images, and disclosure',async({browser,b
   const hero=page.locator('.lr-editorial-hero');
   await expect(hero.getByRole('link',{name:'Get a free quote',exact:true})).toHaveAttribute('href','#quote');
   await expect(hero.getByRole('link',{name:'Call (603) 406-3799',exact:true})).toHaveAttribute('href','tel:+16034063799');
-  await expect(hero.getByRole('img',{name:'Original Li Rocha Cleaning Services logo'})).toBeVisible();
+  await expect(hero.locator('.lr-editorial-hero__brand')).toHaveCount(0);
+  await expect(page.getByRole('navigation',{name:'Main navigation'}).getByRole('img',{name:'Li Rocha Cleaning Services',exact:true})).toBeVisible();
  }finally{await context.close();}
 });
 test('scoped keyboard and touch swipe, cancellation and manual pause',async({page})=>{

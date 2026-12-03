@@ -7,7 +7,8 @@ test('premium home preserves brand and provides two distinct quote paths',async(
  const photo=hero.locator('.lr-home-hero__photo');
  await expect(photo).toBeVisible();
  await expect.poll(()=>photo.evaluate((img: HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBe(true);
- await expect(hero.getByRole('img',{name:'Original Li Rocha Cleaning Services logo'})).toBeVisible();
+ await expect(hero.locator('.lr-editorial-hero__brand')).toHaveCount(0);
+  await expect(page.getByRole('navigation',{name:'Main navigation'}).getByRole('img',{name:'Li Rocha Cleaning Services',exact:true})).toBeVisible();
  await expect(hero.getByRole('link',{name:'Get a free quote',exact:true})).toHaveAttribute('href','#quote');
  const start=hero.getByRole('link',{name:'Build your 3D estimate',exact:true});
  await start.focus();
@@ -89,4 +90,14 @@ test('public-origin estimate uses only the conventional form and confirms only a
  expect(submissions).toHaveLength(2);
  expect([...submissions[1].keys()].sort()).toEqual(['city','email','message','name','phone','service']);
  expect(submissions[1].get('message')).toMatch(/Kitchen[\s\S]*Not verified by the quote service/);
+});
+
+test('premium v2 keeps the approved colors and estimator brand',async({page})=>{
+ await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/');
+ await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content','#071340');
+ await expect(page.locator('.lr-site')).toHaveCSS('background-color','rgb(7, 19, 64)');
+ const primary=page.getByRole('link',{name:'Build your 3D estimate'});
+ await expect(primary).toHaveCSS('background-color','rgb(8, 124, 19)');await expect(primary).toHaveCSS('color','rgb(255, 255, 255)');
+ await primary.hover();await expect(primary).toHaveCSS('background-color','rgb(6, 106, 16)');
+ await expect(page.locator('#estimate .lr-est-brand')).toHaveText('Li Rocha Cleaning Services');
 });
