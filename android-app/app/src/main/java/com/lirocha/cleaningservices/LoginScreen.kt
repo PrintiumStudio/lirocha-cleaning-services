@@ -28,11 +28,13 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun LoginScreen(onGuest: () -> Unit) {
+fun LoginScreen(onGuest: () -> Unit, onDemoSignIn: () -> Unit) {
  // The preview never sends, saves or restores credentials, even across rotation.
  var code by remember { mutableStateOf("") }
  var showCode by remember { mutableStateOf(false) }
  var help by remember { mutableStateOf(false) }
+ var rejected by remember { mutableStateOf(false) }
+ val isDemo = DemoLoginPolicy.enabled
  val shape = RoundedCornerShape(16.dp)
  val toggleLabel = stringResource(if (showCode) R.string.login_hide else R.string.login_show)
  Image(
@@ -53,9 +55,11 @@ fun LoginScreen(onGuest: () -> Unit) {
  }
  Text(stringResource(R.string.login_title), style = MaterialTheme.typography.headlineMedium,
   fontWeight = FontWeight.Bold)
- Text(stringResource(R.string.login_intro), color = MaterialTheme.colorScheme.onSurfaceVariant)
+ Text(stringResource(if (isDemo) R.string.demo_login_intro else R.string.login_intro), color = MaterialTheme.colorScheme.onSurfaceVariant)
  OutlinedTextField(
-  value = code, onValueChange = { code = it.take(64) }, singleLine = true,
+  value = code, onValueChange = { code = it.take(64); rejected = false }, singleLine = true,
+  isError = rejected,
+  supportingText = if (rejected) ({ Text(stringResource(R.string.demo_login_invalid), modifier = Modifier.testTag("demo-login-error")) }) else null,
   label = { Text(stringResource(R.string.login_code)) },
   placeholder = { Text(stringResource(R.string.login_placeholder)) },
   keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -75,9 +79,17 @@ fun LoginScreen(onGuest: () -> Unit) {
   },
   modifier = Modifier.fillMaxWidth().testTag("login-code")
  )
- Text(stringResource(R.string.login_lab_notice), modifier = Modifier.testTag("login-lab-notice"),
+ Text(stringResource(if (isDemo) R.string.demo_login_notice else R.string.login_lab_notice), modifier = Modifier.testTag("login-lab-notice"),
   color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
- Button(onClick = {}, enabled = false, shape = shape,
+ Button(onClick = {
+  if (isDemo && DemoLoginPolicy.accepts(code)) {
+   code = ""
+   showCode = false
+   onDemoSignIn()
+  } else if (isDemo) {
+   rejected = true
+  }
+ }, enabled = isDemo && code.isNotBlank(), shape = shape,
   colors = ButtonDefaults.buttonColors(
    disabledContainerColor = MaterialTheme.colorScheme.primaryContainer,
    disabledContentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -94,5 +106,5 @@ fun LoginScreen(onGuest: () -> Unit) {
    Text(stringResource(R.string.login_help), color = MaterialTheme.colorScheme.primary)
   }
  }
- if (help) Text(stringResource(R.string.login_help_detail), color = MaterialTheme.colorScheme.onSurfaceVariant)
+ if (help) Text(stringResource(if (isDemo) R.string.demo_login_help else R.string.login_help_detail), color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

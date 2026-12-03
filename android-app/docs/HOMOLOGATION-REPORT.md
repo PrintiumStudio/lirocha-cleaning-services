@@ -41,3 +41,19 @@ Do not mark any gate PASS without verified evidence. Rollback: abandon this isol
 - Account → Sign in opens the native dark premium screen using the existing offline image. Access-code visibility, support guidance, Back to Account and Continue as guest do not require networking.
 - No authentication, credentials, account creation, remote submission, storage, or restore. Sign in is disabled until a separate secure portal integration is approved. The field is transient and cleared on rotation/exit. `DEMO-LIROCHA-2026` is synthetic instrumentation input only, not a valid portal credential or account. Do not enter real information in this build.
 - Tests target the exact candidate: masked/revealed state, disabled submission, recreation clearing the field and guest returning to Home. Retain catalog, Room and navigation regressions. Rollback: revert only this five-file commit in feature/android-native. No production, Play Store, backend, workflow, asset or dependency changes.
+
+## Offline customer login demo (debug only)
+
+Android owner approved this isolated seven-file block. Use **Account → Sign in**
+with the public test code `DEMO-LIROCHA-2026` in the debug APK. The account
+is synthetic and in-memory only: no network, real identity, secrets, customer
+records, encrypted token, Room migration or server session. Signing out or
+recreating the activity clears the sample identity; the normal guest and local
+quote draft flows are unchanged. The release variant has an independent
+deny-only policy, contains no demo code, and cannot enter the demo account.
+
+Required evidence: existing Android CI plus empty/invalid code, masked input,
+correct code, guest navigation, sign-out and activity recreation on a hosted
+emulator; independently check the release policy. This document does not claim
+physical-device verification. Roll back by reverting only the demo commit on
+the Android feature branch. No Play Store, merge, VPS, web, admin, or backend changes.

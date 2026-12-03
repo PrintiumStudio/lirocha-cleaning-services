@@ -47,6 +47,8 @@ fun ClientNavigation(
  save: (String, String, () -> Unit) -> Unit, clear: () -> Unit, notify: () -> Unit
 ) {
  var route by rememberSaveable { mutableStateOf("home") }
+ // Demo identity is never persisted or restored; the catalog and Room draft remain independent.
+ var demoSession by remember { mutableStateOf(false) }
  var origin by rememberSaveable { mutableStateOf("home") }
  var selected by rememberSaveable { mutableStateOf("") }
  var city by rememberSaveable { mutableStateOf("") }
@@ -208,13 +210,30 @@ fun ClientNavigation(
         Primary(R.string.back_home, "back-home") { route = "home" }
        }
       }
-      "login" -> LoginScreen(onGuest = { route = "home" })
+      "login" -> LoginScreen(
+       onGuest = { route = "home" },
+       onDemoSignIn = {
+        if (DemoLoginPolicy.enabled) { demoSession = true; route = "account" }
+       }
+      )
       "visits", "account" -> {
        val visits = route == "visits"
        Title(stringResource(if (visits) R.string.tab_visits else R.string.tab_account))
-       Text(stringResource(if (visits) R.string.visits_disabled else R.string.account_disabled),
-        color = MaterialTheme.colorScheme.onSurfaceVariant)
-       if (!visits) Primary(R.string.login_sign_in, "open-sign-in") { route = "login" }
+       if (!visits && demoSession && DemoLoginPolicy.enabled) {
+        Text(stringResource(R.string.demo_account_name), modifier = Modifier.testTag("demo-account"),
+         fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.demo_account_notice), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = { demoSession = false }, modifier = Modifier.testTag("demo-sign-out")) {
+         Text(stringResource(R.string.demo_sign_out))
+        }
+       } else {
+        Text(stringResource(when {
+         visits -> R.string.visits_disabled
+         DemoLoginPolicy.enabled -> R.string.demo_account_available
+         else -> R.string.account_disabled
+        }), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!visits) Primary(R.string.login_sign_in, "open-sign-in") { route = "login" }
+       }
        if (draft != null) OutlinedButton(onClick = { route = "saved" }) {
         Text(stringResource(R.string.view_local_draft))
        }
