@@ -1,0 +1,10 @@
+import {StrictMode} from 'react';
+import {createRoot} from 'react-dom/client';
+import {Workspace} from './workspace/Workspace';
+import {ModulePanel} from './workspace/operations/ModulePanel';
+import './theme.css';
+import './workspace/workspace.css';
+import './workspace/operations/operations.css';
+const root=document.getElementById('root');
+if(!root)throw Error('Missing operational root');
+createRoot(root).render(<StrictMode><Workspace operational renderModule={props=><ModulePanel {...props}/>}/></StrictMode>);

@@ -1,4 +1,6 @@
-import {api,ApiError} from './api';
+import {api,ApiError,executeOperation} from './api';
+import {operation} from './operations/registry';
+import {prepare,InputError,type FormValues,type RecordData} from './operations/schemas';
 import {ContractError,type TenantContext,type Actor,type Overview} from './contracts';
 import {allowedDestination,type Destination} from './navigation';
 export type State={phase:'loading'|'signed-out'|'authenticating'|'ready'|'blocked'|'unavailable';context:TenantContext|null;actor:Actor|null;overview:Overview|null;busy:boolean;message:string;updated:number|null;destination:Destination};
@@ -13,10 +15,12 @@ export class Session{
  private active:AbortController|null=null;
  private expiryTimer:ReturnType<typeof setTimeout>|undefined;
  private live=false;
+ private operationEpoch:number|null=null;
+ constructor(private readonly operational=false){}
  getSnapshot=()=>this.state;
  subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
  private set(next:State){this.state=next;for(const fn of this.listeners)fn();}
- private invalidate(){this.epoch++;this.active?.abort();this.active=null;clearTimeout(this.expiryTimer);this.token=null;this.expires=0;}
+ private invalidate(){this.operationEpoch=null;this.epoch++;this.active?.abort();this.active=null;clearTimeout(this.expiryTimer);this.token=null;this.expires=0;}
  private clear(phase:State['phase'],message:string,context:TenantContext|null=null){this.invalidate();this.set({...initial,phase,busy:false,context,message});}
  private begin(){this.active?.abort();const c=new AbortController();this.active=c;return {signal:c.signal,epoch:++this.epoch};}
  private current(e:number){return this.live&&e===this.epoch;}
@@ -37,7 +41,7 @@ export class Session{
  async refresh(force=false,requested?:Destination){
   if(!this.live)return;
   if(!navigator.onLine){this.offline();return;}
-  if(this.state.phase==='authenticating'||(this.state.busy&&!force))return;
+  if(this.operationEpoch!==null||this.state.phase==='authenticating'||(this.state.busy&&!force))return;
   if(this.token&&Date.now()>=this.expires){this.clear('signed-out','Session expired. Sign in again.',this.state.context);return;}
   const token=this.token,previous=this.state,dest=requested??previous.destination;
   const op=this.begin();
@@ -79,5 +83,36 @@ export class Session{
   try{await api.logout(token,new AbortController().signal);if(this.current(e)&&this.state.phase==='signed-out')this.set({...this.state,message:'Signed out. Server revocation confirmed.'});}
   catch{if(this.current(e)&&this.state.phase==='signed-out')this.set({...this.state,message:'Signed out locally. Server revocation could not be confirmed.'});}
  }
- navigate(destination:Destination){if(this.state.phase==='ready'&&!this.state.busy&&this.state.context&&allowedDestination(destination,this.state.context.active,this.state.context.effective_modules))void this.refresh(false,destination);}
+ async runOperation(id:string,values:FormValues,confirmed:boolean):Promise<RecordData>{
+  const op=operation(id);prepare(op,values);
+  const before=this.state,token=this.token;
+  if(!this.operational||!this.live||this.operationEpoch!==null||before.phase!=='ready'||before.busy||!token||!before.context||!before.actor||before.destination!==op.module||!before.context.effective_modules.includes(op.module)||!op.roles.includes(before.actor.role)||op.write&&!confirmed)throw Error('Operation not authorized.');
+  if(!navigator.onLine){this.offline();throw Error('Offline. No request sent.');}
+  if(Date.now()>=this.expires){this.clear('signed-out','Session expired. Sign in again.',before.context);throw Error('Session expired.');}
+  const task=this.begin();this.operationEpoch=task.epoch;let dispatched=false;
+  try{
+   const context=this.bind(await api.context(task.signal));if(!this.current(task.epoch))throw Error('Session changed.');
+   if(!context.active||!context.effective_modules.includes(op.module)){this.clear('blocked','Access changed. Check tenant access again.');throw Error('Access changed.');}
+   const actor=await api.me(token,task.signal);if(!this.current(task.epoch))throw Error('Session changed.');
+   if(actor.id!==before.actor.id||actor.role!==before.actor.role||!op.roles.includes(actor.role)||Date.now()>=this.expires){this.clear('blocked','Access changed. Sign in again.');throw Error('Access changed.');}
+   dispatched=true;
+   const result=await executeOperation(id,values,token,task.signal);
+   if(!this.current(task.epoch)||Date.now()>=this.expires)throw Error('Session changed.');
+   // Revalidate after response, so a license/role change during a read cannot display stale private data.
+   const after=this.bind(await api.context(task.signal));if(!this.current(task.epoch))throw Error('Session changed.');
+   const currentActor=await api.me(token,task.signal);if(!this.current(task.epoch))throw Error('Session changed.');
+   if(!after.active||!after.effective_modules.includes(op.module)||currentActor.id!==actor.id||currentActor.role!==actor.role){this.clear('blocked','Access changed. Check tenant access again.');throw Error('Access changed.');}
+   this.set({...this.state,context:after,actor:currentActor,updated:Date.now(),message:'Access verified.'});return result;
+  }catch(e){
+   const unknown=op.write&&dispatched?'Write outcome may be unknown. Verify the record before submitting again.':'Request unavailable. No private data retained.';
+   if(this.current(task.epoch)){
+    if(e instanceof ApiError&&[400,404,409,410,422].includes(e.status))throw Error(e.status===409?'Conflict. Reload and review the current record.':e.status===404||e.status===410?'Record unavailable or expired.':'Request rejected. Check the inputs.');
+    if(e instanceof InputError)throw e;
+    if(e instanceof ApiError&&(e.status===401||e.status===403))this.error(e,null);
+    else this.clear('unavailable',unknown);
+   }
+   throw Error(unknown);
+  }finally{if(this.operationEpoch===task.epoch)this.operationEpoch=null;}
+ }
+ navigate(destination:Destination){if(this.operationEpoch===null&&this.state.phase==='ready'&&!this.state.busy&&this.state.context&&allowedDestination(destination,this.state.context.active,this.state.context.effective_modules))void this.refresh(false,destination);}
 }

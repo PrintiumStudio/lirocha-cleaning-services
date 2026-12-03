@@ -5,6 +5,21 @@ import {join} from 'node:path';
 const paths=new Map([
  ['/api/v1/tenant/context','GET'],['/api/v1/auth/login','POST'],['/api/v1/me','GET'],['/api/v1/admin/overview','GET'],['/api/v1/auth/logout','POST']
 ]);
+const operationalRoutes=Object.freeze([{"method":"GET","path":"leads","paging":true},{"method":"GET","path":"leads/{id}","paging":false},{"method":"GET","path":"admin/clients","paging":true},{"method":"GET","path":"admin/clients/{id}","paging":false},{"method":"GET","path":"admin/estimates","paging":true},{"method":"GET","path":"admin/estimates/{id}","paging":false},{"method":"GET","path":"admin/jobs","paging":true},{"method":"GET","path":"admin/jobs/{id}","paging":false},{"method":"GET","path":"admin/schedules","paging":true},{"method":"POST","path":"leads","paging":false},{"method":"POST","path":"admin/leads/{id}/transition","paging":false},{"method":"POST","path":"admin/leads/{id}/convert","paging":false},{"method":"POST","path":"admin/home-dna/list","paging":false},{"method":"POST","path":"admin/home-dna/get","paging":false},{"method":"POST","path":"admin/home-dna/history","paging":false},{"method":"POST","path":"admin/smart-quote/policy","paging":false},{"method":"POST","path":"admin/smart-quote/calculate","paging":false},{"method":"POST","path":"admin/smart-quote/list","paging":false},{"method":"POST","path":"admin/smart-quote/get","paging":false},{"method":"POST","path":"admin/smart-booking/capacity","paging":false},{"method":"POST","path":"admin/smart-booking/preview","paging":false},{"method":"POST","path":"admin/smart-booking/list","paging":false},{"method":"POST","path":"admin/smart-booking/get","paging":false},{"method":"POST","path":"admin/logistics/context","paging":false},{"method":"POST","path":"admin/logistics/recommend","paging":false},{"method":"POST","path":"admin/service-areas/states","paging":false},{"method":"POST","path":"admin/service-areas/get","paging":false},{"method":"POST","path":"admin/service-areas/search","paging":false},{"method":"POST","path":"admin/service-areas/evaluate","paging":false},{"method":"POST","path":"tracking/owner","paging":false},{"method":"POST","path":"admin/quality/list","paging":false},{"method":"POST","path":"admin/quality/get","paging":false},{"method":"POST","path":"admin/quality/metrics","paging":false},{"method":"POST","path":"admin/finance/list","paging":false},{"method":"POST","path":"admin/finance/get","paging":false},{"method":"POST","path":"admin/finance/report","paging":false},{"method":"GET","path":"admin/governance/team","paging":true},{"method":"GET","path":"admin/governance/assignments","paging":true},{"method":"GET","path":"admin/governance/billing-summary","paging":false},{"method":"POST","path":"admin/governance/team","paging":false},{"method":"POST","path":"admin/inventory/list","paging":false},{"method":"POST","path":"admin/inventory/report","paging":false},{"method":"POST","path":"admin/academy/report","paging":false},{"method":"POST","path":"admin/academy/get","paging":false},{"method":"POST","path":"admin/academy/curriculum","paging":false},{"method":"POST","path":"admin/academy/verify","paging":false},{"method":"POST","path":"admin/airbnb/dashboard","paging":false},{"method":"POST","path":"admin/airbnb/profile-list","paging":false},{"method":"POST","path":"admin/airbnb/profile-get","paging":false},{"method":"POST","path":"admin/airbnb/stay-list","paging":false},{"method":"POST","path":"admin/airbnb/stay-get","paging":false},{"method":"POST","path":"admin/airbnb/turnover-list","paging":false},{"method":"POST","path":"admin/airbnb/turnover-get","paging":false},{"method":"POST","path":"admin/airbnb/turnover-preview","paging":false},{"method":"POST","path":"admin/enterprise/dashboard","paging":false},{"method":"POST","path":"admin/enterprise/account-list","paging":false},{"method":"POST","path":"admin/enterprise/site-list","paging":false},{"method":"POST","path":"admin/enterprise/contract-list","paging":false},{"method":"POST","path":"admin/enterprise/ticket-list","paging":false},{"method":"POST","path":"admin/automation/catalog","paging":false},{"method":"POST","path":"admin/automation/rule-list","paging":false},{"method":"POST","path":"admin/automation/run-list","paging":false},{"method":"POST","path":"admin/automation/run-get","paging":false},{"method":"POST","path":"admin/automation/preview","paging":false},{"method":"POST","path":"admin/smart-ai/catalog","paging":false},{"method":"POST","path":"admin/smart-ai/run-list","paging":false},{"method":"POST","path":"admin/smart-ai/run-get","paging":false},{"method":"POST","path":"admin/smart-ai/dashboard","paging":false},{"method":"POST","path":"admin/smart-ai/preview","paging":false}]);
+function routeAllowed(raw,method,operational){
+ if(paths.has(raw))return paths.get(raw)===method?200:405;
+ if(!operational)return 404;
+ const [path,query,...rest]=raw.split('?');if(rest.length)return 404;
+ let matched=false;
+ for(const route of operationalRoutes){
+  const pattern='^/api/v1/'+route.path.replace('{id}','[1-9][0-9]{0,15}')+'$';
+  if(!new RegExp(pattern).test(path))continue;matched=true;
+  if(route.method!==method)continue;
+  if(query!==undefined&&(!route.paging||!/^limit=(?:[1-9]|[1-4][0-9]|50)&offset=(?:0|[1-9][0-9]{0,4})$/.test(query)))return 404;
+  return 200;
+ }
+ return matched?405:404;
+}
 const anon=new Set(['/api/v1/tenant/context','/api/v1/auth/login']);
 const limit=1048576,reqLimit=16384;
 export function loopback(raw){
@@ -28,11 +43,11 @@ async function responseBody(response){
  try{while(true){const r=await reader.read();if(r.done)break;size+=r.value.length;if(size>limit)return null;parts.push(Buffer.from(r.value));}return Buffer.concat(parts);}
  finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
 }
-export async function startGateway(upstream,dist){
+export async function startGateway(upstream,dist,operational=false){
  upstream=loopback(upstream);const root=await realpath(dist),assets=join(root,'assets');if((await lstat(assets)).isSymbolicLink())throw Error('Invalid asset directory');
  const files=new Map();
  const load=async(name,mime)=>{const path=join(root,name);if(!(await lstat(path)).isFile()||await realpath(path)!==path)throw Error('Invalid static file');const bytes=await readFile(path);if(bytes.length>2097152)throw Error('Static file too large');return {bytes,mime};};
- const html=await load('workspace.html','text/html; charset=utf-8');files.set('/',html);files.set('/workspace.html',html);
+ const entry=operational?'operational.html':'workspace.html';const html=await load(entry,'text/html; charset=utf-8');files.set('/',html);files.set('/'+entry,html);
  for(const name of await readdir(assets)){if(!/^[A-Za-z0-9_-]+\.(?:js|css)$/.test(name))throw Error('Unexpected workspace asset');files.set('/assets/'+name,await load('assets/'+name,name.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8'));}
  let origin='';
  const server=http.createServer({requestTimeout:18000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
@@ -43,8 +58,7 @@ export async function startGateway(upstream,dist){
    if((supplied!==undefined&&supplied!==origin)||(site!==undefined&&!['same-origin','none'].includes(site))){reply(res,403,{error:'Origin denied'});return;}
    const path=req.url??'',method=req.method??'';
    if(files.has(path)){if(method!=='GET'){reply(res,405,{error:'Method denied'});return;}const f=files.get(path);res.writeHead(200,{'Content-Type':f.mime,'Content-Length':f.bytes.length});res.end(f.bytes);return;}
-   if(!paths.has(path)){reply(res,404,{error:'Unknown workspace path'});return;}
-   if(paths.get(path)!==method){reply(res,405,{error:'Method denied'});return;}
+   const allowed=routeAllowed(path,method,operational);if(allowed!==200){reply(res,allowed,{error:'Workspace route denied'});return;}
    if(method==='POST'&&supplied!==origin){reply(res,403,{error:'Origin required'});return;}
    const auth=req.headers.authorization;
    if(!anon.has(path)&&!(typeof auth==='string'&&/^Bearer [a-f0-9]{64}$/.test(auth))){reply(res,401,{error:'Authentication required'});return;}

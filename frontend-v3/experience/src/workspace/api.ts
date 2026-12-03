@@ -1,8 +1,10 @@
+import {operation} from './operations/registry';
+import {prepare,decodeOperation,type FormValues} from './operations/schemas';
 import {decodeActor,decodeContext,decodeLogin,decodeLogout,decodeOverview,ContractError} from './contracts';
 export class ApiError extends Error{constructor(public readonly status:number){super('API request rejected');this.name='ApiError';}}
 const root='/api/v1/';
 const limit=1048576;
-async function request<T>(path:'tenant/context'|'auth/login'|'me'|'admin/overview'|'auth/logout',method:'GET'|'POST',decode:(v:unknown)=>T,signal:AbortSignal,token?:string,body?:object):Promise<T>{
+async function request<T>(path:string,method:'GET'|'POST',decode:(v:unknown)=>T,signal:AbortSignal,token?:string,body?:object):Promise<T>{
  const controller=new AbortController();const cancel=()=>controller.abort();signal.addEventListener('abort',cancel,{once:true});if(signal.aborted)cancel();
  const timer=setTimeout(cancel,14000);
  try{
@@ -24,3 +26,6 @@ export const api=Object.freeze({
  overview:(token:string,signal:AbortSignal)=>request('admin/overview','GET',decodeOverview,signal,token),
  logout:(token:string,signal:AbortSignal)=>request('auth/logout','POST',decodeLogout,signal,token,{})
 });
+
+// Internal transport only: external callers choose a fixed operation ID, never an arbitrary URL.
+export function executeOperation(id:string,values:FormValues,token:string,signal:AbortSignal){const op=operation(id),p=prepare(op,values);return request(p.path,p.method,v=>decodeOperation(op,v),signal,token,p.body);}
