@@ -29,3 +29,11 @@ export const api=Object.freeze({
 
 // Internal transport only: external callers choose a fixed operation ID, never an arbitrary URL.
 export function executeOperation(id:string,values:FormValues,token:string,signal:AbortSignal){const op=operation(id),p=prepare(op,values);return request(p.path,p.method,v=>decodeOperation(op,v),signal,token,p.body);}
+
+import {advancedOperation} from './advanced/registry';
+import {prepareAdvanced,decodeAdvanced} from './advanced/contracts';
+export function executeAdvanced(id:string,values:FormValues,token:string,signal:AbortSignal){
+ const op=advancedOperation(id);if(!op)throw Error('Unknown advanced operation');
+ const p=prepareAdvanced(op,values,op.keyed?crypto.randomUUID():undefined);
+ return request(p.path,p.method,v=>decodeAdvanced(op,v),signal,token,p.body);
+}

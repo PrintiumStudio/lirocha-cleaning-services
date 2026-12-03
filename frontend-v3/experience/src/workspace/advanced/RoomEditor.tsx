@@ -1,0 +1,17 @@
+import {Button,Field,SelectField} from '../../components';
+import {newRoom,roomTypes,floors,surfaces,pets,restrictions,preferences,type Room} from './contracts';
+import type {FormValues} from '../operations/schemas';
+export function Choices({label,options,value,onChange,disabled=false}:{label:string;options:readonly string[];value:string[];onChange:(v:string[])=>void;disabled?:boolean}){
+ return <fieldset className="adv-choices" disabled={disabled}><legend>{label}</legend>{options.map(option=><label key={option}><input type="checkbox" checked={value.includes(option)} onChange={e=>onChange(e.target.checked?[...value,option]:value.filter(v=>v!==option))}/>{option.replaceAll('_',' ')}</label>)}</fieldset>;
+}
+export function RoomEditor({mode,values,change,busy}:{mode:'estimate'|'property';values:FormValues;change:(k:string,v:string)=>void;busy:boolean}){
+ const rooms=JSON.parse(values.rooms??'[]') as Room[];
+ const update=(i:number,patch:Partial<Room>)=>change('rooms',JSON.stringify(rooms.map((r,j)=>i===j?{...r,...patch}:r)));
+ return <div className="adv-room-editor"><h4>Room editor</h4><p className="muted">Add one to forty rooms. Existing property room keys are retained; new rooms receive unused keys.</p>
+ {rooms.map((room,i)=><fieldset className="adv-room" key={room.key} disabled={busy}><legend>Room {i+1}</legend><div className="op-fields"><SelectField label={'Room '+(i+1)+' type'} value={room.type} onChange={e=>update(i,{type:e.target.value})}>{roomTypes.map(t=><option key={t}>{t}</option>)}</SelectField><SelectField label={'Room '+(i+1)+' size'} value={room.size} onChange={e=>update(i,{size:e.target.value})}>{['S','M','L'].map(s=><option key={s}>{s}</option>)}</SelectField><label className="adv-check"><input type="checkbox" checked={room.heavy} onChange={e=>update(i,{heavy:e.target.checked})}/> Heavy cleaning</label>{mode==='property'&&<><Field label={'Room '+(i+1)+' square feet'} inputMode="numeric" value={room.sqft} onChange={e=>update(i,{sqft:e.target.value})}/><SelectField label={'Room '+(i+1)+' floor'} value={room.floor} onChange={e=>update(i,{floor:e.target.value})}>{floors.map(t=><option key={t}>{t}</option>)}</SelectField><label className="adv-check"><input type="checkbox" checked={room.delicate} onChange={e=>update(i,{delicate:e.target.checked})}/> Delicate surfaces</label></>}</div>
+ {mode==='property'&&<Choices label={'Room '+(i+1)+' surfaces'} options={surfaces} value={room.surfaces} onChange={v=>update(i,{surfaces:v})} disabled={busy}/>}
+ <Button variant="secondary" disabled={rooms.length===1||busy} onClick={()=>change('rooms',JSON.stringify(rooms.filter((_,j)=>j!==i)))}>Remove room {i+1}</Button></fieldset>)}
+ <Button variant="secondary" disabled={rooms.length>=40||busy||Math.max(0,...rooms.map(r=>r.key))>=2147483647} onClick={()=>change('rooms',JSON.stringify([...rooms,newRoom(Math.max(0,...rooms.map(r=>r.key))+1)]))}>Add room</Button>
+ {mode==='property'&&<><Choices label="Pets" options={pets} value={JSON.parse(values.pets??'[]')} onChange={v=>change('pets',JSON.stringify(v))} disabled={busy}/><Choices label="Restrictions" options={restrictions} value={JSON.parse(values.restrictions??'[]')} onChange={v=>change('restrictions',JSON.stringify(v))} disabled={busy}/><Choices label="Preferences" options={preferences} value={JSON.parse(values.preferences??'[]')} onChange={v=>change('preferences',JSON.stringify(v))} disabled={busy}/></>}
+ </div>;
+}

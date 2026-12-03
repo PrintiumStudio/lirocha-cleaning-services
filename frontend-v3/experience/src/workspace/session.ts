@@ -1,5 +1,6 @@
-import {api,ApiError,executeOperation} from './api';
-import {operation} from './operations/registry';
+import {api,ApiError,executeOperation,executeAdvanced} from './api';
+import {advancedOperation,resolveOperation} from './advanced/registry';
+import {prepareAdvanced,previewValues,reviewEvidence} from './advanced/contracts';
 import {prepare,InputError,type FormValues,type RecordData} from './operations/schemas';
 import {ContractError,type TenantContext,type Actor,type Overview} from './contracts';
 import {allowedDestination,type Destination} from './navigation';
@@ -16,7 +17,8 @@ export class Session{
  private expiryTimer:ReturnType<typeof setTimeout>|undefined;
  private live=false;
  private operationEpoch:number|null=null;
- constructor(private readonly operational=false){}
+ constructor(private readonly operational=false,private readonly advanced=false){}
+ canNavigate(){return this.operationEpoch===null&&this.state.phase==='ready'&&!this.state.busy;}
  getSnapshot=()=>this.state;
  subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
  private set(next:State){this.state=next;for(const fn of this.listeners)fn();}
@@ -84,7 +86,7 @@ export class Session{
   catch{if(this.current(e)&&this.state.phase==='signed-out')this.set({...this.state,message:'Signed out locally. Server revocation could not be confirmed.'});}
  }
  async runOperation(id:string,values:FormValues,confirmed:boolean):Promise<RecordData>{
-  const op=operation(id);prepare(op,values);
+  const extra=this.advanced?advancedOperation(id):undefined;const op=resolveOperation(id,this.advanced);if(extra)prepareAdvanced(extra,values);else prepare(op,values);
   const before=this.state,token=this.token;
   if(!this.operational||!this.live||this.operationEpoch!==null||before.phase!=='ready'||before.busy||!token||!before.context||!before.actor||before.destination!==op.module||!before.context.effective_modules.includes(op.module)||!op.roles.includes(before.actor.role)||op.write&&!confirmed)throw Error('Operation not authorized.');
   if(!navigator.onLine){this.offline();throw Error('Offline. No request sent.');}
@@ -95,8 +97,18 @@ export class Session{
    if(!context.active||!context.effective_modules.includes(op.module)){this.clear('blocked','Access changed. Check tenant access again.');throw Error('Access changed.');}
    const actor=await api.me(token,task.signal);if(!this.current(task.epoch))throw Error('Session changed.');
    if(actor.id!==before.actor.id||actor.role!==before.actor.role||!op.roles.includes(actor.role)||Date.now()>=this.expires){this.clear('blocked','Access changed. Sign in again.');throw Error('Access changed.');}
+   if(extra?.preview){
+    if(typeof values.__review!=='string'||!values.__review||values.__review.length>1048576)throw new InputError('Review the server preview before saving');
+    const check=await executeOperation(extra.preview,previewValues(extra,values),token,task.signal);
+    if(!this.current(task.epoch))throw Error('Session changed.');
+    let evidence:string;try{evidence=reviewEvidence(extra,values,check);}catch{throw new InputError('Current preview is no longer eligible; review again');}
+    if(evidence!==values.__review)throw new InputError('Preview changed; review again');
+    const fresh=this.bind(await api.context(task.signal));if(!this.current(task.epoch))throw Error('Session changed.');
+    const who=await api.me(token,task.signal);if(!this.current(task.epoch))throw Error('Session changed.');
+    if(!fresh.active||!fresh.effective_modules.includes(op.module)||who.id!==actor.id||who.role!==actor.role||Date.now()>=this.expires){this.clear('blocked','Access changed. Check tenant access again.');throw Error('Access changed.');}
+   }
    dispatched=true;
-   const result=await executeOperation(id,values,token,task.signal);
+   const result=extra?await executeAdvanced(id,values,token,task.signal):await executeOperation(id,values,token,task.signal);
    if(!this.current(task.epoch)||Date.now()>=this.expires)throw Error('Session changed.');
    // Revalidate after response, so a license/role change during a read cannot display stale private data.
    const after=this.bind(await api.context(task.signal));if(!this.current(task.epoch))throw Error('Session changed.');

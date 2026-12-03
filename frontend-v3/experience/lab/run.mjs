@@ -15,7 +15,7 @@ let a,b;
 try{
  await run(['node_modules/typescript/bin/tsc','-p','experience/tsconfig.json']);
  await run(['node_modules/vite/bin/vite.js','build','--config','experience/vite.config.ts']);
- const files=['index.html','workspace.html','operational.html',...(await readdir(join(dist,'assets'))).sort().map(n=>'assets/'+n)];
+ const files=['index.html','workspace.html','operational.html','advanced.html',...(await readdir(join(dist,'assets'))).sort().map(n=>'assets/'+n)];
  for(const name of files){const hash=createHash('sha256').update(await readFile(join(dist,name))).digest('hex');console.log('11B build SHA256 '+hash+' '+name);}
  a=await startGateway(sources[0],dist);b=await startGateway(sources[1],dist);
  if(new Set([...sources,a.origin,b.origin]).size!==5)throw Error('Workspace origins must be distinct');
@@ -26,4 +26,9 @@ try{
  if(new Set([...sources,a.origin,b.origin]).size!==5)throw Error('Operational origins must be distinct');
  await run(['node_modules/@playwright/test/cli.js','test','--config=experience/playwright.operations.config.ts','--reporter=line'],{...E,SYNMERON_WORKSPACE_A:a.origin,SYNMERON_WORKSPACE_B:b.origin});
  console.log('SYNMERON Experience 11C real tenant operations: PASS');
+ await Promise.all([a.close(),b.close()]);a=undefined;b=undefined;
+ a=await startGateway(sources[0],dist,'advanced');b=await startGateway(sources[1],dist,'advanced');
+ if(new Set([...sources,a.origin,b.origin]).size!==5)throw Error('Advanced origins must be distinct');
+ await run(['node_modules/@playwright/test/cli.js','test','--config=experience/playwright.advanced.config.ts','--reporter=line'],{...E,SYNMERON_WORKSPACE_A:a.origin,SYNMERON_WORKSPACE_B:b.origin});
+ console.log('SYNMERON Experience 11D real tenant advanced administration: PASS');
 }finally{await Promise.all([a?.close(),b?.close()]);}
