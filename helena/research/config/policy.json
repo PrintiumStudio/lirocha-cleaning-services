@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "mode": "fixture_only",
+  "active_jobs": 20,
+  "ttl_seconds": 300,
+  "artifacts_per_job": 3,
+  "bytes_per_artifact": 65536,
+  "excerpts": 8,
+  "excerpt_bytes": 1600,
+  "max_age_days": 30
+}

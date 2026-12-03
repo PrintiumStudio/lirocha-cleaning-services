@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "mode": "fixture_only",
+  "sources": [
+    {
+      "id": "fixture-manual",
+      "institution": "Synthetic manual",
+      "url": "https://manual.example.invalid/cleaning",
+      "kind": "fixture",
+      "enabled": true
+    },
+    {
+      "id": "fixture-safety",
+      "institution": "Synthetic safety",
+      "url": "https://safety.example.invalid/cleaning",
+      "kind": "fixture",
+      "enabled": true
+    },
+    {
+      "id": "epa",
+      "institution": "EPA",
+      "url": "https://www.epa.gov/pesticide-registration/selected-epa-registered-disinfectants",
+      "kind": "regulatory",
+      "enabled": false
+    },
+    {
+      "id": "osha",
+      "institution": "OSHA",
+      "url": "https://www.osha.gov/hazcom/",
+      "kind": "regulatory",
+      "enabled": false
+    },
+    {
+      "id": "cdc",
+      "institution": "CDC",
+      "url": "https://www.cdc.gov/hygiene/about/when-and-how-to-clean-and-disinfect-a-facility.html",
+      "kind": "public_health",
+      "enabled": false
+    },
+    {
+      "id": "niosh",
+      "institution": "NIOSH",
+      "url": "https://www.cdc.gov/niosh/cleaning-custodial-services/about/index.html",
+      "kind": "public_health",
+      "enabled": false
+    },
+    {
+      "id": "pubmed",
+      "institution": "PubMed",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/about/",
+      "kind": "academic",
+      "enabled": false
+    },
+    {
+      "id": "mit",
+      "institution": "MIT",
+      "url": "https://web.mit.edu/6.102/www/",
+      "kind": "academic",
+      "enabled": false
+    },
+    {
+      "id": "harvard",
+      "institution": "Harvard",
+      "url": "https://cs50.harvard.edu/web/notes/7/",
+      "kind": "academic",
+      "enabled": false
+    },
+    {
+      "id": "yale-chemical",
+      "institution": "Yale",
+      "url": "https://ehs.yale.edu/chemical",
+      "kind": "academic",
+      "enabled": false
+    },
+    {
+      "id": "yale-sds",
+      "institution": "Yale",
+      "url": "https://ehs.yale.edu/safety-data-sheets",
+      "kind": "academic",
+      "enabled": false
+    },
+    {
+      "id": "yale-hygiene",
+      "institution": "Yale",
+      "url": "https://ehs.yale.edu/safer-yale-practices",
+      "kind": "academic",
+      "enabled": false
+    },
+    {
+      "id": "yale-public-health",
+      "institution": "Yale",
+      "url": "https://ysph.yale.edu/research/interdepartmental-foci/environmental-health/",
+      "kind": "academic",
+      "enabled": false
+    },
+    {
+      "id": "yale-medicine",
+      "institution": "Yale",
+      "url": "https://medicine.yale.edu/pediatrics/education/fellowships/infectious-diseases/infection-prevention-fellowship/",
+      "kind": "academic",
+      "enabled": false
+    },
+    {
+      "id": "yale-facilities",
+      "institution": "Yale",
+      "url": "https://facilities.yale.edu/returning-yale-facilities-information/frequently-asked-questions",
+      "kind": "academic",
+      "enabled": false
+    },
+    {
+      "id": "issa",
+      "institution": "ISSA",
+      "url": "https://www.issa.com/",
+      "kind": "professional",
+      "enabled": false
+    },
+    {
+      "id": "iicrc",
+      "institution": "IICRC",
+      "url": "https://iicrc.org/",
+      "kind": "professional",
+      "enabled": false
+    }
+  ],
+  "manufacturer_onboarding": "separate_approval"
+}

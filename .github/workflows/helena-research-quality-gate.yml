@@ -1,0 +1,43 @@
+name: Helena HAI-03 Research Quality Gate
+on:
+  push:
+    branches: [feature/helena-hai-03-research]
+permissions:
+  contents: read
+concurrency:
+  group: helena-hai-03-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact approved additive scope
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          base='437841b64f92d125c23e8d22b687f0cf58872b69'
+          expected={
+            *('helena/research/src/'+x+'.php' for x in ('Contracts','SourceRegistry','UrlPolicy','ResearchQueue','Transport','FixtureTransport','Extractor','Provenance','EvidencePolicy','ResearchStore','OrchestrationBridge','KnowledgeBridge')),
+            'helena/research/config/sources.json','helena/research/config/policy.json','helena/research/migrations/001_research.sql',
+            'helena/research/lab/compose.yml','helena/research/lab/run.sh',
+            *('helena/research/tests/'+x+'.php' for x in ('extraction','provenance','integration','security-recovery')),
+            '.github/workflows/helena-research-quality-gate.yml','docs/helena/HAI-03-INTERNET-RESEARCH.md','docs/helena/ADR-HELENA-RESEARCH-TRUST.md'
+          }
+          subprocess.check_call(['git','merge-base','--is-ancestor',base,'HEAD'])
+          diff=subprocess.check_output(['git','diff','--name-status',base,'HEAD'],text=True).splitlines()
+          assert len(diff)==24 and set(diff)=={'A\t'+p for p in expected}, diff
+          print('Exact 24 additive files: PASS')
+          PY
+      - name: Original HAI-01 regression
+        run: bash helena/lab/run.sh
+      - name: Original HAI-02 regression
+        run: bash helena/knowledge/lab/run.sh
+      - name: Original HAI-02A regression
+        run: bash helena/orchestration/lab/run.sh
+      - name: HAI-03 isolated research and review
+        run: bash helena/research/lab/run.sh
