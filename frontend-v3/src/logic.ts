@@ -1,4 +1,4 @@
-import {estimatePayload,estimateNotes,verifiedAcknowledgement} from './estimator/quote.ts';
+import {estimatePayload,estimateNotes,publicEstimateMessage,verifiedAcknowledgement} from './estimator/quote.ts';
 import type {Snapshot} from './estimator/quote.ts';
 export function wrapSlide(index:number,count:number):number {return ((index%count)+count)%count;}
 export function canRotate(state:{ready:boolean;playing:boolean;hovering:boolean;focused:boolean;hidden:boolean}):boolean {
@@ -17,11 +17,16 @@ export function quotePayload(data:FormData):URLSearchParams {
 export function estimateIntegrationEnabled():boolean{
  return import.meta.env?.VITE_LR_ESTIMATE_INTEGRATION==='1'&&typeof window!=='undefined'&&window.location.origin==='https://127.0.0.1:8443';
 }
+// Public site uses the original form contract, never the lab's structured POST.
+export function publicEstimateEnabled(origin=typeof window==='undefined'?'':window.location.origin):boolean{
+ return origin==='https://lirochacleaningservices.com'||origin==='https://www.lirochacleaningservices.com';
+}
 export const UNCONFIRMED='Unable to confirm your estimate was received. Please call (603) 406-3799 before submitting again.';
 export class UnconfirmedEstimateError extends Error {}
 export async function requestQuote(data:FormData,send:typeof fetch=fetch,estimate?:Snapshot):Promise<void> {
- const body=quotePayload(data),integrated=!!estimate&&estimateIntegrationEnabled();
- if(estimate){
+ const body=quotePayload(data),integrated=!!estimate&&estimateIntegrationEnabled(),publicEstimate=!!estimate&&publicEstimateEnabled();
+ if(publicEstimate&&estimate)body.set('message',publicEstimateMessage(data,estimate));
+ else if(estimate){
   const lab=typeof window!=='undefined'&&window.location.origin==='http://127.0.0.1:4173'?(window as Window&{__LR_ESTIMATE_LAB__?:typeof fetch}).__LR_ESTIMATE_LAB__:undefined;
   if(!integrated&&typeof lab!=='function')throw Error('Estimator submission is not enabled');
   for(const [k,v] of estimatePayload(data,estimate))body.set(k,v);
@@ -30,8 +35,15 @@ export async function requestQuote(data:FormData,send:typeof fetch=fetch,estimat
   if(!integrated&&lab)send=lab;
  }
  let response:Response,result:unknown;
- try{response=await send(QUOTE_ENDPOINT,{method:'POST',body});result=await response.json();}
- catch(error){if(integrated)throw new UnconfirmedEstimateError(UNCONFIRMED);throw error;}
+ try{response=await send(QUOTE_ENDPOINT,{method:'POST',body,...(publicEstimate?{redirect:'error' as const}:{})});result=await response.json();}
+ catch(error){if(integrated||publicEstimate)throw new UnconfirmedEstimateError(UNCONFIRMED);throw error;}
+ if(publicEstimate){
+  if(result&&typeof result==='object'&&'success' in result){
+   if(response.ok&&result.success===true)return;
+   if(result.success===false)throw Error('Quote rejected');
+  }
+  throw new UnconfirmedEstimateError(UNCONFIRMED);
+ }
  if(integrated&&estimate){
   if(response.ok&&verifiedAcknowledgement(result,estimate))return;
   if([400,413,503].includes(response.status)&&result&&typeof result==='object'&&'success' in result&&result.success===false)throw Error('Estimate rejected');

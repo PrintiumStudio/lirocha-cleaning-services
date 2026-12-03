@@ -46,3 +46,16 @@ export function verifiedAcknowledgement(result:unknown,s:Snapshot):boolean{
  const r=result as Record<string,unknown>;
  return r.success===true&&r.estimate_verified===true&&r.estimate_version===s.version&&r.estimated_price===s.estimated_price&&r.estimated_time===s.estimated_time;
 }
+
+export class PublicEstimateDetailsError extends Error {}
+
+export function publicEstimateMessage(data:FormData,s:Snapshot):string{
+ try{
+  const notes=estimateNotes(data,s);
+  const unverified=summary(s).replace('--- End estimate ---',
+   'Planning reference only. Not verified by the quote service. Final price confirmed after a walkthrough.\n--- End estimate ---');
+  return withSummary(notes,'',unverified);
+ }catch{
+  throw new PublicEstimateDetailsError('Check the estimate details, city, and service. Shorten any long notes, then select Request this quote again.');
+ }
+}

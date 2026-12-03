@@ -42,3 +42,51 @@ test('premium estimate has a local 2D fallback and sends nothing when opening th
  await expect(page.locator('#request #details')).toHaveValue(/Bedroom[\s\S]*Kitchen|Kitchen[\s\S]*Bedroom/);
  expect(submissions).toBe(0);
 });
+
+test('public-origin estimate uses only the conventional form and confirms only after acceptance',async({context,page,request,baseURL})=>{
+ const origin='https://lirochacleaningservices.com';
+ const submissions: URLSearchParams[]=[];
+ let accept=false;
+ // Mirror the CI preview to the exact public origin with zero external requests.
+ await context.route('**/*',async route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!==origin)return route.abort();
+  if(url.pathname==='/send-quote.php'){
+   expect(route.request().method()).toBe('POST');
+   submissions.push(new URLSearchParams(route.request().postData()??''));
+   return route.fulfill({status:accept?200:500,json:{success:accept}});
+  }
+  if(route.request().method()!=='GET'||!baseURL)return route.abort();
+  const local=new URL(baseURL);local.pathname=url.pathname;local.search=url.search;
+  return route.fulfill({response:await request.get(local.href,{maxRedirects:0})});
+ });
+ await page.addInitScript(()=>{
+  const original=HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext=function(type: string,...args: unknown[]){
+   if(type.startsWith('webgl'))return null;
+   return Reflect.apply(original,this,[type,...args]);
+  } as typeof original;
+ });
+ await page.goto(origin+'/');
+ const form=page.locator('#request'),e=page.locator('#estimate');
+ await e.getByRole('button',{name:'Add Kitchen',exact:true}).click();
+ await e.getByRole('button',{name:'Request this quote →',exact:true}).click();
+ await expect(form.getByText('Your room summary is for reference only.',{exact:false})).toBeVisible();
+ await expect(form.locator('#details')).toHaveValue(/Kitchen/);
+ expect(submissions).toHaveLength(0);
+ await form.locator('#name').fill('Synthetic QA');
+ await form.locator('#email').fill('qa@example.invalid');
+ await form.locator('#phone').fill('5550100');
+ const send=form.getByRole('button',{name:'Request Free Quote'}),status=form.locator('#quote-status');
+ await send.click();
+ await expect(status).toContainText('Unable to send');
+ await expect(form.locator('#details')).toHaveValue(/Kitchen/);
+ expect(submissions).toHaveLength(1);
+ accept=true;
+ await send.click();
+ await expect(status).toContainText('Your quote request was sent successfully.');
+ await expect(form.locator('#details')).toHaveValue('');
+ expect(submissions).toHaveLength(2);
+ expect([...submissions[1].keys()].sort()).toEqual(['city','email','message','name','phone','service']);
+ expect(submissions[1].get('message')).toMatch(/Kitchen[\s\S]*Not verified by the quote service/);
+});

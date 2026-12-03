@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 import {cities,services} from '../content';
-import {requestQuote,SUCCESS,FAILURE,estimateIntegrationEnabled,UnconfirmedEstimateError,UNCONFIRMED} from '../logic';
-import {formService,summary,withSummary} from '../estimator/quote';
+import {requestQuote,SUCCESS,FAILURE,estimateIntegrationEnabled,publicEstimateEnabled,UnconfirmedEstimateError,UNCONFIRMED} from '../logic';
+import {formService,summary,withSummary,PublicEstimateDetailsError} from '../estimator/quote';
 import type {Snapshot} from '../estimator/quote';
 import {Submit} from './ui';
 
@@ -24,8 +24,8 @@ export default function QuoteForm({estimate=null,onEstimateCleared}:{estimate?:S
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(!ready||lock.current)return;
   const form=e.currentTarget;lock.current=true;setBusy(true);setStatus('');
-  try{if(estimate&&applied.current!==estimate)throw Error('Estimate prefill not ready');await requestQuote(new FormData(form),undefined,estimate??undefined);setFailed(false);setStatus(estimate&&!estimateIntegrationEnabled()?'Estimate test request accepted.':SUCCESS);form.reset();if(estimate){oldSummary.current='';applied.current=null;onEstimateCleared?.();}}
-  catch(error){setFailed(true);setStatus(error instanceof UnconfirmedEstimateError?UNCONFIRMED:FAILURE);}
+  try{if(estimate&&applied.current!==estimate)throw Error('Estimate prefill not ready');await requestQuote(new FormData(form),undefined,estimate??undefined);setFailed(false);setStatus(estimate&&!estimateIntegrationEnabled()&&!publicEstimateEnabled()?'Estimate test request accepted.':SUCCESS);form.reset();if(estimate){oldSummary.current='';applied.current=null;onEstimateCleared?.();}}
+  catch(error){setFailed(true);setStatus(error instanceof PublicEstimateDetailsError?error.message:error instanceof UnconfirmedEstimateError?UNCONFIRMED:FAILURE);}
   finally{lock.current=false;setBusy(false);}
  }
  return <section id="quote" className="quote"><div className="wrap"><div><p className="eyebrow" style={{color:'#a9efae'}}>Get in touch</p><h2>Ready for a fresh start?</h2><p>Tell us what you need and request your free quote.</p><h3><a href="tel:+16034063799">(603) 406-3799</a></h3><p>Call us directly or request your free quote online.</p></div>
@@ -38,5 +38,6 @@ export default function QuoteForm({estimate=null,onEstimateCleared}:{estimate?:S
  <label htmlFor="details">Tell us about your space</label><textarea id="details" name="details"/>
  <Submit className="btn" type="submit" disabled={!ready||busy}>{busy?'Sending...':'Request Free Quote'}</Submit>
  <noscript>Please enable JavaScript to request a quote online or call (603) 406-3799.</noscript>
+ {estimate&&<p><small>Your room summary is for reference only. We’ll confirm the final price after a walkthrough.</small></p>}
  <small>Submit your request and our team will contact you soon.</small><p id="quote-status" role="status" aria-live="polite" style={{fontWeight:600,marginTop:15,color:failed?'#b91c1c':'#087c16'}}>{status}</p></form></div></section>;
 }
