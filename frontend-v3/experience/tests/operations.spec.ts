@@ -133,7 +133,9 @@ test('Inventory: actual stock report and paged records',async({page})=>{
 });
 test('Academy: real training report, empty enrollment and course states',async({page})=>{
  await signIn(page);await nav(page,'Academy');const v=await load(page,'academy.report');expect(Array.isArray(v.enrollments)).toBeTruthy();expect(v.employment_decisions_authorized).toBe(false);
- await load(page,'academy.get',{enrollment_id:'9007199254740000'},404);
+ // AcademyProgress::row throws AcademyConflict for missing owner-scoped enrollment; API maps it to 409.
+ await load(page,'academy.get',{enrollment_id:'9007199254740000'},409);
+ await expect(page.locator('.op-message')).toHaveText('Conflict. Reload and review the current record.');await expect(result(page)).toHaveCount(0);
 });
 test('Airbnb: real calendar, rentals, stays and turnovers',async({page})=>{
  await signIn(page);await nav(page,'Airbnb');const v=await load(page,'airbnb.dashboard');expect(v.external_sync).toBe(false);await load(page,'airbnb.profile-list');await load(page,'airbnb.stay-list');await load(page,'airbnb.turnover-list');
@@ -178,10 +180,10 @@ test('revoked token and delayed response cannot restore private data after sign-
  finally{release();await page.unrouteAll({behavior:'wait'});}
 });
 test('offline, malformed response and ambiguous write outcome fail closed',async({page,context})=>{
- await signIn(page);await nav(page,'CRM');await load(page,'crm.leads');await context.setOffline(true);await expect(result(page)).toHaveCount(0);await expect(page.getByRole('status')).toContainText('Offline');await context.setOffline(false);await expect(signInButton(page)).toBeEnabled();await signIn(page);await nav(page,'CRM');
- await page.route(B+root+'leads?*',route=>route.fulfill({status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:'{"items":42}'}));await page.getByRole('button',{name:'Load data'}).click();await expect(page.getByRole('status')).toContainText('No private data retained');await expect(result(page)).toHaveCount(0);await page.unrouteAll();
+ await signIn(page);await nav(page,'CRM');await load(page,'crm.leads');await context.setOffline(true);await expect(result(page)).toHaveCount(0);await expect(page.locator('.ws-message[role="status"]')).toContainText('Offline');await context.setOffline(false);await expect(signInButton(page)).toBeEnabled();await signIn(page);await nav(page,'CRM');
+ await page.route(B+root+'leads?*',route=>route.fulfill({status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:'{"items":42}'}));await page.getByRole('button',{name:'Load data'}).click();await expect(page.locator('.ws-message[role="status"]')).toContainText('No private data retained');await expect(result(page)).toHaveCount(0);await page.unrouteAll();
  await signIn(page);await nav(page,'CRM');await choose(page,'crm.create',{name:'Synthetic ambiguous case',email:'ambiguous@example.invalid',phone:'5550100'});await page.getByLabel('I confirm this operation.').check();
- let attempts=0;await page.route(B+root+'leads',route=>{attempts++;return route.abort();});await page.getByRole('button',{name:'Confirm and submit'}).click();await expect(page.getByRole('status')).toContainText('Write outcome may be unknown');expect(attempts).toBe(1);await expect(result(page)).toHaveCount(0);
+ let attempts=0;await page.route(B+root+'leads',route=>{attempts++;return route.abort();});await page.getByRole('button',{name:'Confirm and submit'}).click();await expect(page.locator('.ws-message[role="status"]')).toContainText('Write outcome may be unknown');expect(attempts).toBe(1);await expect(result(page)).toHaveCount(0);
 });
 test('gateway strict method/path/origin/query deny and foreign tokens',async({request})=>{
  const at=await token(request,UA),bt=await token(request,UB);
