@@ -1,0 +1,2 @@
+import {rows,type Data} from './contracts';
+export function Audit({data}:{data:Data}){const items=rows(data.items,50);return <div className="pl-records">{items.map(x=><article key={String(x.id)}><strong>{String(x.action)}</strong><p>{String(x.created_at)} · Actor {String(x.actor_id??'anonymous')}</p><small>{String(x.entity)} · ID {String(x.id)}</small></article>)}<p>Next cursor: {String(items.at(-1)?.id??'No more records')}</p></div>}

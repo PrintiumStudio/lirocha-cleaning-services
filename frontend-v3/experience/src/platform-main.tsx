@@ -1,0 +1,1 @@
+import {createRoot} from 'react-dom/client';import {PlatformWorkspace} from './platform/PlatformWorkspace';import './theme.css';import './platform/platform.css';const root=document.getElementById('root');if(!root)throw Error('Missing root');createRoot(root).render(<PlatformWorkspace/>);

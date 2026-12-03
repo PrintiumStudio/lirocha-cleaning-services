@@ -1,0 +1,2 @@
+import {rows,type Data} from './contracts';
+export function Licenses({data}:{data:Data}){return <div className="pl-records">{(data.items?rows(data.items):[data]).map(x=><article key={String(x.id)}><h3>{String(x.kind)} · {String(x.state)}</h3><p>{String(x.starts_at)} → {String(x.ends_at)}</p><p>Plan version {String(x.plan_version_id)} · Revision {String(x.version)}</p><small>{String(x.id)}</small></article>)}<p className="muted">Manual terms only. Revocation is permanent; no payment or automatic renewal.</p></div>}

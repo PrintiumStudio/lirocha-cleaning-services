@@ -1,0 +1,2 @@
+import {num,bool,type Data} from './contracts';
+export function PlatformDashboard({data}:{data:Data}){return <div className="pl-metrics"><article><strong>{num(data.organizations)}</strong><span>Companies</span></article><article><strong>{num(data.active_sample)}</strong><span>{bool(data.partial)?'Active in sample (first 100)':'Active companies'}</span></article><article><strong>{num(data.plans)}</strong><span>Plans</span></article><p>Reference licensing only. Commercial billing is disabled.</p></div>}
