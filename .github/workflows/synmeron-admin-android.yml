@@ -1,0 +1,129 @@
+name: SYNMERON Admin 1A
+on:
+  push:
+    branches: [feature/synmeron-admin-android-1a]
+    paths: ['admin-app/**', '.github/workflows/synmeron-admin-android.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    defaults:
+      run:
+        working-directory: admin-app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: '8.9'
+      - name: Reserve disk space on disposable GitHub runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$HOME" "$ANDROID_HOME"
+          # These preinstalled toolchains are not used by the Android build.
+          # Only the ephemeral hosted runner is affected.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h "$HOME" "$ANDROID_HOME"
+          available=$(df -Pk "$HOME" | awk 'END {print $4}')
+          if (( available < 12 * 1024 * 1024 )); then
+            echo "::error::Less than 12 GiB available before Android build"
+            exit 1
+          fi
+      - name: Install Android SDK components
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager" ]]; then
+            sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -n 1)"
+          fi
+          test -x "$sdkmanager"
+          tools_dir="$(dirname "$sdkmanager")"
+          printf '%s\n' "$tools_dir" "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --version
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
+      - name: Lint, unit tests and test builds
+        run: gradle --no-daemon --stacktrace :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+      - name: Instrumentation on hosted Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_SDK_HOME="$HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name synmeron-admin-ci --path "$ANDROID_AVD_HOME/synmeron-admin-ci.avd" --package 'system-images;android-35;google_apis;x86_64'
+          config="$ANDROID_AVD_HOME/synmeron-admin-ci.avd/config.ini"
+          test -f "$config"
+          sed -i '/^disk.dataPartition.size=/d' "$config"
+          printf '%s\n' 'disk.dataPartition.size=2147483648' >> "$config"
+          df -h "$ANDROID_AVD_HOME" | tee disk-space.log
+          available=$(df -Pk "$ANDROID_AVD_HOME" | awk 'END {print $4}')
+          if (( available < 5 * 1024 * 1024 )); then
+            echo "::error::Less than 5 GiB available for 2 GiB emulator userdata and runtime files"
+            exit 1
+          fi
+          avdmanager list avd
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee avds.log
+          grep -Fx synmeron-admin-ci avds.log
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd synmeron-admin-ci -no-window -no-audio -no-boot-anim -no-snapshot -partition-size 2048 -gpu swiftshader_indirect > emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'status=$?; if [[ "$status" != 0 ]]; then tail -100 emulator.log || true; fi; kill "$emulator_pid" 2>/dev/null || true; exit "$status"' EXIT
+          deadline=$((SECONDS + 480))
+          until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; do
+            kill -0 "$emulator_pid"
+            if (( SECONDS >= deadline )); then echo "Emulator boot timeout"; exit 124; fi
+            sleep 5
+          done
+          adb shell input keyevent 82
+          gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest
+      - name: Verify release rejects all fixture roles and APKs have no internet permission
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --stacktrace :app:testReleaseUnitTest --tests 'com.synmeron.admin.AdminSessionTest.availabilityMatchesBuildTypeAndReleaseRejectsEveryDemoRole'
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
+            permissions="$("$aapt" dump permissions "$apk")"
+            if grep -Fq 'android.permission.INTERNET' <<< "$permissions"; then
+              echo 'Unexpected network permission'
+              exit 1
+            fi
+          done
+      - name: Hash the validated lab APK
+        run: sha256sum app/build/outputs/apk/debug/app-debug.apk > SHA256SUMS
+      - name: Upload the validated lab APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: synmeron-admin-1a-lab
+          if-no-files-found: error
+          path: |
+            admin-app/app/build/outputs/apk/debug/app-debug.apk
+            admin-app/SHA256SUMS
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: synmeron-admin-1a-evidence
+          if-no-files-found: warn
+          path: |
+            admin-app/app/build/reports/
+            admin-app/app/build/test-results/
+            admin-app/app/build/outputs/androidTest-results/
+            admin-app/emulator.log
+            admin-app/disk-space.log

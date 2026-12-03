@@ -1,0 +1,11 @@
+# SYNMERON Admin 1A • Android laboratory
+This native Android candidate is separate from the customer Android app and the SYNMERON web console. The debug APK installs as com.synmeron.admin.lab. It carries no customer records, passwords, tokens, network permission, or production configuration. Its access selector is a local role simulation, not authentication. Two fixture companies use distinct estimates and crews. The unsigned release build is inspected in CI; it rejects all demo role selections and is never uploaded as a distributable artifact.
+
+## Test the APK
+Open SYNMERON Admin Lab. Select Workspace A and Enter as Owner. On Sample residence (A-101), create the service, choose an Eastern time slot, assign the training crew and record the inspection. Staff may dispatch but may not record inspections; Viewers may read and may not perform any mutation. The two fixed slots on February 10, 2090 are per workspace, and only one job may occupy each. This is a simplified fixture policy, not the real scheduling contract. Sign-out and activity or process recreation discard all lab state. Workspace B starts a separate clean demo session.
+
+## Evidence required
+GitHub Actions must lint, build debug and unsigned release, pass the debug unit and Android 15 device-emulator tests, pass a dedicated release-variant test denying all lab profiles, check both merged manifests in the built APKs for absence of INTERNET, then publish only the debug APK and its SHA-256. Confirm exact 16 added paths against the 11D base. Fresh personal device testing, actual server permissions, network failure behavior, live schedule constraints and cross-tenant access are not certified by this demonstration. No results are presumed from this document.
+
+## Boundaries and rollback
+Kotlin 2.0.21, Gradle 8.9, AGP 8.7.3, Java 17, Compose BOM 2024.12.01 and Android 35 use the same versions as the customer app; no dependencies are added to existing projects. No production installation, signing, merge, shared workflow changes, VPS, Core, DB, customer app or site changes. Discard the isolated branch or revert its candidate commits without altering the base; uninstall the lab APK to remove it locally. Admin 1B (actual tenant API) and Admin 2 (Helena) require separate scopes and approval.
