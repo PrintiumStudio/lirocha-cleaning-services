@@ -45,4 +45,15 @@
     <string name="visits_disabled">Visit tracking is not available in this version. A saved draft is not a booked visit.</string>
     <string name="account_disabled">Sign-in is not available in this version. You can use the catalog and save a draft without an account.</string>
     <string name="back_label">Back</string>
+    <string name="login_title">Welcome back</string>
+    <string name="login_intro">Enter the access code provided by Li Rocha.</string>
+    <string name="login_code">Access code</string>
+    <string name="login_placeholder">Enter your access code</string>
+    <string name="login_show">Show access code</string>
+    <string name="login_hide">Hide access code</string>
+    <string name="login_sign_in">Sign in</string>
+    <string name="login_guest">Continue as guest</string>
+    <string name="login_lab_notice">Test build: sign-in is unavailable. Do not enter a real access code.</string>
+    <string name="login_help">Need an access code?</string>
+    <string name="login_help_detail">Contact Li Rocha for a customer access code when the portal is available.</string>
 </resources>

@@ -55,12 +55,14 @@ fun ClientNavigation(
   route = when (route) {
    "service" -> origin
    "review" -> "service"
+   "login" -> "account"
    else -> "home"
   }
  }
  BackHandler(route != "home") { back() }
  val primaryRoutes = listOf("home", "services", "visits", "account")
  Scaffold(
+  modifier = if (route == "login") Modifier.imePadding() else Modifier,
   containerColor = MaterialTheme.colorScheme.background,
   topBar = {
    Row(
@@ -79,14 +81,16 @@ fun ClientNavigation(
      Text(stringResource(R.string.brand_subtitle), style = MaterialTheme.typography.labelSmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    val accountLabel = stringResource(R.string.tab_account)
-    IconButton(onClick = { route = "account" }, modifier = Modifier.semantics { contentDescription = accountLabel }) {
-     NavIcon("account", MaterialTheme.colorScheme.onSurfaceVariant)
+    if (route != "login") {
+     val accountLabel = stringResource(R.string.tab_account)
+     IconButton(onClick = { route = "account" }, modifier = Modifier.semantics { contentDescription = accountLabel }) {
+      NavIcon("account", MaterialTheme.colorScheme.onSurfaceVariant)
+     }
     }
    }
   },
   bottomBar = {
-   NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+   if (route != "login") NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
     val selectedTab = if (route in primaryRoutes) route else if (route == "saved") "home" else "services"
     primaryRoutes.zip(listOf(R.string.tab_home, R.string.tab_services, R.string.tab_visits, R.string.tab_account))
      .forEach { (tab, label) ->
@@ -204,11 +208,13 @@ fun ClientNavigation(
         Primary(R.string.back_home, "back-home") { route = "home" }
        }
       }
+      "login" -> LoginScreen(onGuest = { route = "home" })
       "visits", "account" -> {
        val visits = route == "visits"
        Title(stringResource(if (visits) R.string.tab_visits else R.string.tab_account))
        Text(stringResource(if (visits) R.string.visits_disabled else R.string.account_disabled),
         color = MaterialTheme.colorScheme.onSurfaceVariant)
+       if (!visits) Primary(R.string.login_sign_in, "open-sign-in") { route = "login" }
        if (draft != null) OutlinedButton(onClick = { route = "saved" }) {
         Text(stringResource(R.string.view_local_draft))
        }
