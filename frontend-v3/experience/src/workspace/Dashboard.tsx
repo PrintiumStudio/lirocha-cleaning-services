@@ -1,0 +1,19 @@
+import {Badge,Card,Metric,Notice} from '../components';
+import {total,type Overview,type TenantContext,type Actor} from './contracts';
+import {navigation} from './navigation';
+const number=new Intl.NumberFormat('en-US');
+function StatusGroup({title,counts,states}:{title:string;counts:Record<string,number>;states:readonly string[]}){
+ return <div className="ws-status-group"><div className="ws-status-title"><h3>{title}</h3><strong>{number.format(total(counts))}</strong></div><div className="ws-status-list">{states.map(s=><div className="ws-status-row" key={s}><span>{s}</span><strong>{number.format(counts[s]??0)}</strong></div>)}</div></div>;
+}
+export function Dashboard({context,actor,overview,updated,busy}:{context:TenantContext;actor:Actor;overview:Overview|null;updated:number|null;busy:boolean}){
+ return <>
+ <section className="ws-hero sy-card"><div><p className="eyebrow">OPERATIONS / 11B</p><h2>{context.branding.name}</h2><p>{context.branding.tagline||'Company operations workspace'}</p><div className="badge-row"><Badge tone="success">Tenant active</Badge><Badge>{actor.role}</Badge><Badge tone="info">Plan: {context.plan_id}</Badge></div></div><div className="ws-hero-icon" aria-hidden="true"><span className="ws-monogram">{context.branding.monogram}</span></div></section>
+ {busy?<Notice title="Verifying access" tone="info">Operational values are hidden while access is checked.</Notice>:overview?<>
+ <div className="section-heading"><div><p className="eyebrow">API / CURRENT COUNTS</p><h2>Operational overview</h2></div><small className="muted">{updated?'Checked '+new Date(updated).toLocaleTimeString('en-US'):'Not checked'}</small></div>
+ <div className="metric-grid ws-metrics"><div data-testid="metric-clients"><Metric label="Clients" value={number.format(overview.clients)} detail="Client records" icon="briefcase"/></div><div data-testid="metric-leads"><Metric label="Leads" value={number.format(total(overview.leads))} detail="All lead statuses" icon="grid"/></div><div data-testid="metric-estimates"><Metric label="Estimates" value={number.format(total(overview.estimates))} detail="All estimate statuses" icon="chart"/></div><div data-testid="metric-upcoming"><Metric label="Upcoming" value={number.format(overview.upcoming)} detail="Future scheduled jobs" icon="clock"/></div></div>
+ <Card title="Operational status" description="Live counts from this tenant's overview endpoint. Not a historical trend."><div className="ws-status-grid"><StatusGroup title="Leads" counts={overview.leads} states={['new','contacted','converted','closed']}/><StatusGroup title="Estimates" counts={overview.estimates} states={['draft','requested','accepted','declined','expired']}/><StatusGroup title="Jobs" counts={overview.jobs} states={['pending','scheduled','active','completed','cancelled']}/></div></Card>
+ </>:<Notice title="CRM unavailable" tone="warning">This license does not currently enable CRM. No operational counts are shown.</Notice>}
+ <div className="section-grid"><Card title="Access summary"><dl className="ws-access"><dt>Tenant Guard</dt><dd>Active</dd><dt>Segment</dt><dd>{context.segment}</dd><dt>Role</dt><dd>{actor.role}</dd><dt>Plan</dt><dd>{context.plan_id}</dd><dt>Seat limit</dt><dd>{context.seats}</dd><dt>Connection</dt><dd>{busy?'Checking':'Verified'}</dd></dl><small className="muted">Seat limit is not a count of current members. Commercial billing is disabled.</small></Card>
+ <Card title="Licensed modules" description="Availability reported by Tenant Guard; module-level actions remain server-authorized."><div className="ws-module-list">{navigation.filter(n=>context.effective_modules.includes(n.id)).map(n=><span key={n.id} className="module-chip">{n.name}</span>)}</div>{!context.effective_modules.length&&<p className="muted">No effective modules.</p>}</Card></div>
+ </>;
+}

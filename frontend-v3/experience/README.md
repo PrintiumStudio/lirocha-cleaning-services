@@ -16,3 +16,11 @@ Twenty scenarios planned (five at each of 320, 390, 768 and 1280 px), including 
 
 ## Scope, rollback and acceptance
 See ../../docs/experience/STAGE-11A-DESIGN-SYSTEM.md. The 12-file candidate is not deployed; rollback is discard candidate/approved revert limited to the 12 paths. Any future publication must be separately approved with verified release manifest and rollback, followed by a manual owner checklist. No next stage until owner acceptance.
+
+## 11B — separately connected operations workspace
+The original 11A design preview remains at index.html with its no-network CSP and mandatory 20-case suite. workspace.html is a second build entry, with same-origin API access only. The existing frontend and 10O Core are not modified.
+
+The 11B integration is validated by the mandatory existing Core job:
+    node experience/lab/run.mjs
+Run this only from frontend-v3 inside the disposable tenant-lab harness after the existing 10O browser suite. It requires the harness-created A/B and platform loopback gateways and ephemeral credentials, builds both entries using the locked dependencies, prints SHA256 for static build outputs, runs 12 serial browser cases against two distinct workspace origins, then closes both gateways. No production URL or runtime secret is compiled into the bundle. The gateway accepts only five exact API method/path pairs and never connects to a database. Do not expose it or reuse it as production infrastructure.
+See ../../docs/experience/STAGE-11B-DASHBOARD-API.md for acceptance and rollback. All counts are sourced from the actual tenant overview endpoint, not examples. The 18 licensed module placeholders do not imply operational UI implementation. No publication or approval is inferred from technical validation.
