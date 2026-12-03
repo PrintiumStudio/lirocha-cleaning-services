@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,8 @@ internal fun AdminScreen(session: AdminSession) {
     var data by remember { mutableStateOf(session.snapshot()) }
     var selected by remember { mutableStateOf("A") }
     var message by remember { mutableStateOf("") }
+    val scroll = rememberScrollState()
+    LaunchedEffect(data?.identity) { scroll.scrollTo(0) }
 
     fun apply(action: () -> Outcome) {
         message = action().message
@@ -50,7 +53,7 @@ internal fun AdminScreen(session: AdminSession) {
     MaterialTheme(colorScheme = colors) {
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             Column(
-                modifier = Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+                modifier = Modifier.safeDrawingPadding().verticalScroll(scroll).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("S Y N M E R O N", style = MaterialTheme.typography.labelLarge, color = colors.primary)
