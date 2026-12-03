@@ -5,9 +5,9 @@
     <string name="catalog_error">The catalog could not be refreshed. Your saved information is unchanged.</string>
     <string name="catalog_empty">The catalog isn’t available yet.</string>
     <string name="catalog_refresh">Refresh catalog</string>
-    <string name="choose_city">2. Choose your city</string>
-    <string name="choose_service">1. Choose your service</string>
-    <string name="review_selection">3. Review your choices</string>
+    <string name="choose_city">Choose your city</string>
+    <string name="choose_service">Our services</string>
+    <string name="review_selection">Review your draft</string>
     <string name="save_draft">Save on this device</string>
     <string name="saved_draft">Saved on this device</string>
     <string name="draft_detail">%1$s · %2$s</string>
@@ -25,4 +25,24 @@
     <string name="service_airbnb">Airbnb Cleaning</string>
     <string name="service_deep">Deep Cleaning</string>
     <string name="service_move">Move-In / Move-Out Cleaning</string>
+    <string name="brand_name">Li Rocha</string>
+    <string name="brand_subtitle">CLEANING SERVICES</string>
+    <string name="home_hero">Come home\nto clean.</string>
+    <string name="service_post">Post-Construction Cleaning</string>
+    <string name="service_details">Service details</string>
+    <string name="select_city">Select your city</string>
+    <string name="continue_label">Continue</string>
+    <string name="review_local">This draft stays on your device. It will not be sent.</string>
+    <string name="back_home">Back to Home</string>
+    <string name="view_local_draft">Open saved draft</string>
+    <string name="draft_title">Your saved draft</string>
+    <string name="saving_draft">Saving your draft on this device…</string>
+    <string name="no_local_draft">No draft has been saved on this device.</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_services">Services</string>
+    <string name="tab_visits">Visits</string>
+    <string name="tab_account">Account</string>
+    <string name="visits_disabled">Visit tracking is not available in this version. A saved draft is not a booked visit.</string>
+    <string name="account_disabled">Sign-in is not available in this version. You can use the catalog and save a draft without an account.</string>
+    <string name="back_label">Back</string>
 </resources>
