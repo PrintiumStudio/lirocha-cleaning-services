@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "mode": "fixture_only",
+  "providers": [
+    {
+      "id": "fixture-a",
+      "account": "shared-account",
+      "project": "shared-project",
+      "model": "fixture-v1",
+      "price_micro": 2,
+      "price_version": 1
+    },
+    {
+      "id": "fixture-b",
+      "account": "shared-account",
+      "project": "shared-project",
+      "model": "fixture-v2",
+      "price_micro": 3,
+      "price_version": 1
+    },
+    {
+      "id": "fixture-local",
+      "account": "local-account",
+      "project": "local-project",
+      "model": "local-fixture-v1",
+      "price_micro": 0,
+      "price_version": 1
+    }
+  ]
+}

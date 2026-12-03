@@ -1,0 +1,22 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/routing.php';
+require_once __DIR__.'/../src/KnowledgeBridge.php';
+use Synmeron\Helena\Orchestration\{OC,MemoryLedger,LearningReview,KnowledgeBridge};
+use Synmeron\Helena\Knowledge\{DocumentStore,SourceRegistry,Retriever,ContextBuilder};
+require_once __DIR__.'/../../knowledge/src/ContextBuilder.php';
+$a=actor();$b=actor(2);$staff=actor(3,'staff');$m=new MemoryLedger(db('memory'));$cur=db('curator');$reader=db('reader');$store=new DocumentStore($cur,new SourceRegistry());$l=new LearningReview($m,$reader);$bridge=new KnowledgeBridge($m,$l,$store,$cur);
+$o=orch();$q=request();$o->enqueue($a,OC::json($q));$r=$o->tick($a,$q['id']);ck($r['state']==='complete','fixture result');$m->record($a,$q,$r);ck($m->read($a,$q['id'])['question_summary']===null,'default no text');ck($m->read($staff,$q['id'])===null,'own records only');
+$m->feedback($a,$q['id'],'useful');
+$q2=request(['retain_summary'=>true]);$o->enqueue($a,OC::json($q2));$r2=$o->tick($a,$q2['id']);ck($r2['state']==='complete','second result');$m->record($a,$q2,$r2);ck($m->read($a,$q2['id'])['response_summary']==='synthetic_help','opt in bounded summary');
+$doc=uid();$candidate=uid();$store->publishCandidate($a,$doc,'fixture-manual','surfaces',0,'Synthetic original','en-US',gmdate('Y-m-d\TH:i:s\Z',time()+86400),['syntheticbridgewindow sample']);
+deny(fn()=>$l->propose($a,$candidate,$q2['id'],$doc,1,1),'evidence_unavailable');
+$store->review($b,$doc,1,'approve');$l->propose($a,$candidate,$q2['id'],$doc,1,1);
+deny(fn()=>$l->propose($a,uid(),$q2['id'],$doc,1,1),'duplicate_candidate');
+deny(fn()=>$l->review($a,$candidate,'approve'),'independent_review_required');deny(fn()=>$bridge->draft($a,$candidate),'learning_not_approved');
+$l->review($b,$candidate,'approve');$x=$bridge->draft($a,$candidate);ck($x['document_id']===$candidate&&!$x['automatic_approval'],'draft not approved');ck($bridge->draft($a,$candidate)===$x,'stable reconciliation');
+$ctx=new ContextBuilder(new Retriever($reader),new SourceRegistry());$query=json_encode(['query'=>'syntheticbridgewindow','locale'=>'en-US','limit'=>5]);$ids=array_column(array_column($ctx->build($a,$query)['items'],'reference'),'document_id');ck(in_array($doc,$ids,true)&&!in_array($candidate,$ids,true),'pending draft excluded');
+$store->review($b,$candidate,1,'approve');$ids=array_column(array_column($ctx->build($a,$query)['items'],'reference'),'document_id');ck(in_array($candidate,$ids,true),'independent HAI02 review');
+$l->review($b,$candidate,'revoke');deny(fn()=>$bridge->draft($a,$candidate),'learning_not_approved');$store->review($b,$candidate,1,'revoke');
+ck($m->purge($a,$q['id'])===1&&$m->read($a,$q['id'])===null,'explicit purge');ck((int)$m->query('SELECT count(*) FROM memory.interaction_feedback WHERE interaction_id=?',[$q['id']])->fetchColumn()===0,'feedback cascade');
+echo "Private memory, consent, feedback, independent learning review, provenance and idempotent HAI02 draft: PASS\n";

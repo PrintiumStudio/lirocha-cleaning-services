@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "currency": "USD",
+  "unit": "microUSD",
+  "attempts": 3,
+  "ttl_seconds": 120,
+  "summary_retention_seconds": 3600,
+  "global_daily_micro": 10000,
+  "tenant_daily_micro": 4000
+}

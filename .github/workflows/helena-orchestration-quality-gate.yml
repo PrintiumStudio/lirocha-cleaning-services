@@ -1,0 +1,43 @@
+name: Helena HAI-02A Orchestration Quality Gate
+on:
+  push:
+    branches: [feature/helena-hai-02a-orchestration]
+permissions:
+  contents: read
+concurrency:
+  group: helena-hai-02a-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  orchestration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact approved additive scope
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          base='3279571bd1a3966c0ec75f37f3e9c153de49db77'
+          expected={
+            *('helena/orchestration/src/'+x+'.php' for x in ('Contracts','ProviderRegistry','QuotaLedger','CostPolicy','Router','RequestQueue','CircuitBreaker','FixtureProvider','Orchestrator','MemoryLedger','LearningReview','KnowledgeBridge')),
+            'helena/orchestration/config/providers.json','helena/orchestration/config/policy.json',
+            'helena/orchestration/migrations/001_control.sql','helena/orchestration/migrations/002_tenant_memory.sql',
+            'helena/orchestration/lab/compose.yml','helena/orchestration/lab/run.sh',
+            *('helena/orchestration/tests/'+x+'.php' for x in ('routing','quotas','learning','security-recovery')),
+            '.github/workflows/helena-orchestration-quality-gate.yml',
+            'docs/helena/HAI-02A-API-ORCHESTRATION.md','docs/helena/ADR-HELENA-QUOTA-LEARNING-LEDGER.md'
+          }
+          subprocess.check_call(['git','merge-base','--is-ancestor',base,'HEAD'])
+          diff=subprocess.check_output(['git','diff','--name-status',base,'HEAD'],text=True).splitlines()
+          assert len(diff)==25 and set(diff)=={'A\t'+p for p in expected}, diff
+          print('Exact 25 additive files: PASS')
+          PY
+      - name: Original HAI-01 regression
+        run: bash helena/lab/run.sh
+      - name: Original HAI-02 regression
+        run: bash helena/knowledge/lab/run.sh
+      - name: HAI-02A central and private orchestration
+        run: bash helena/orchestration/lab/run.sh
