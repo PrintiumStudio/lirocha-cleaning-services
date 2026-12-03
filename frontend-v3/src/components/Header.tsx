@@ -1,4 +1,5 @@
 import {useEffect,useId,useRef,useState} from 'react';
+import {flushSync} from 'react-dom';
 import {Cta} from './ui';
 import AnimatedBrand from './AnimatedBrand';
 import './Navbar.css';
@@ -29,12 +30,13 @@ export default function Header(){
   return()=>observer.disconnect();
  },[expanded]);
  useEffect(()=>()=>{document.documentElement.style.removeProperty('--lr-header-offset');},[]);
+ const closeBeforeNavigation=()=>{if(expanded)flushSync(()=>setExpanded(false));};
  return <header ref={header} className="lr-navbar" data-scrolled={scrolled}><nav aria-label="Main navigation" className="lr-navbar__inner" onKeyDown={e=>{if(e.key==='Escape'&&expanded){e.preventDefault();setExpanded(false);toggle.current?.focus();}}}>
  <AnimatedBrand/>
  <button ref={toggle} className="lr-navbar__toggle" type="button" aria-label={expanded?'Close menu':'Menu'} aria-expanded={expanded} aria-controls={menuId} onClick={()=>setExpanded(v=>!v)}><span aria-hidden="true">{expanded?'✕':'Menu'}</span></button>
  <div id={menuId} className="lr-navbar__links" data-expanded={expanded}>
- {links.map(([id,label])=><a key={id} href={'#'+id} aria-current={current===id?'true':undefined} onClick={()=>setExpanded(false)}>{label}</a>)}
+ {links.map(([id,label])=><a key={id} href={'#'+id} aria-current={current===id?'true':undefined} onClick={closeBeforeNavigation}>{label}</a>)}
  </div>
- <Cta className="btn lr-navbar__quote" href="#quote" onClick={()=>setExpanded(false)}>Free Quote</Cta>
+ <Cta className="btn lr-navbar__quote" href="#quote" onClick={closeBeforeNavigation}>Free Quote</Cta>
  </nav></header>;
 }
