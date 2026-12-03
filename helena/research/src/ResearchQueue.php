@@ -15,7 +15,7 @@ final class ResearchQueue{
     if((int)$old['actor_id']!==$a->id||$old['template']!==$q['template']||$old['locale']!==$q['locale']||$old['assist']!==$q['assist'])throw new Denied('research_job_conflict');return ['id'=>$q['id'],'state'=>$old['state']];
    }
    if((int)$this->store->q("SELECT count(*) FROM research.research_jobs WHERE state='queued'")->fetchColumn()>=20)throw new Denied('research_queue_full');
-   $this->store->q("INSERT INTO research.research_jobs(id,actor_id,template,locale,assist,state,expires_at) VALUES (?,?,?,?,CAST(? AS boolean),'queued',clock_timestamp()+interval '300 seconds')",[$q['id'],$a->id,$q['template'],$q['locale'],$q['assist']?'true':'false']);
+   $this->store->q("INSERT INTO research.research_jobs(id,actor_id,template,locale,assist,state,expires_at) VALUES (?,?,?,?,CAST(? AS boolean),'queued',statement_timestamp()+interval '300 seconds')",[$q['id'],$a->id,$q['template'],$q['locale'],$q['assist']?'true':'false']);
    $this->store->event($q['id'],'queued',$a->id);return ['id'=>$q['id'],'state'=>'queued'];
   });
  }

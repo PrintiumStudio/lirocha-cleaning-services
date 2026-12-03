@@ -15,7 +15,7 @@ CREATE TABLE research.research_jobs(
  id uuid PRIMARY KEY,actor_id bigint NOT NULL CHECK(actor_id BETWEEN 1 AND 9007199254740991),
  template text NOT NULL CHECK(template IN ('manual','safety')),locale text NOT NULL CHECK(locale IN ('en-US','pt-BR','es-US')),
  assist boolean NOT NULL,state text NOT NULL CHECK(state IN ('queued','complete','expired')),
- created_at timestamptz NOT NULL DEFAULT clock_timestamp(),expires_at timestamptz NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT statement_timestamp(),expires_at timestamptz NOT NULL,
  CHECK(expires_at<=created_at+interval '300 seconds'),UNIQUE(id,locale)
 );
 CREATE TABLE research.research_artifacts(
