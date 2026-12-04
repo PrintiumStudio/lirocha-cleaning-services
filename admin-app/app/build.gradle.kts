@@ -14,7 +14,19 @@ android {
         versionName = "0.1.0-lab"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    buildTypes { debug { applicationIdSuffix = ".lab" } }
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".lab"
+            val ca = providers.gradleProperty("labCertificate").orElse("").get()
+            val tenantA = providers.gradleProperty("labTenantA").orElse("").get()
+            val tenantB = providers.gradleProperty("labTenantB").orElse("").get()
+            require(ca.length <= 4096 && ca.matches(Regex("[A-Za-z0-9+/=]*")))
+            require(listOf(tenantA, tenantB).all { it.matches(Regex("[a-f0-9-]{0,36}")) })
+            buildConfigField("String", "LAB_CA", "\"$ca\"")
+            buildConfigField("String", "LAB_A", "\"$tenantA\"")
+            buildConfigField("String", "LAB_B", "\"$tenantB\"")
+        }
+    }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

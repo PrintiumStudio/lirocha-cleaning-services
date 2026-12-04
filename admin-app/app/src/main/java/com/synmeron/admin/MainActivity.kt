@@ -8,6 +8,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val session = AdminSession()
-        setContent { AdminScreen(session) }
+        setContent {
+            val endpoints = LabConnection.endpoints
+            if (endpoints.isEmpty()) AdminScreen(session) else AdminWorkspaceScreen(endpoints)
+        }
     }
 }

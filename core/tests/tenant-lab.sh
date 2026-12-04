@@ -102,6 +102,10 @@ cd "$root/frontend-v3"
 npx playwright test --config=tests/admin-lab/playwright.tenant.config.ts --reporter=line
 # Mandatory 11B workspace validation on the same isolated real tenants.
 node experience/lab/run.mjs
+# Explicit opt-in from the isolated Admin Android CI job only.
+if [[ "${SYNMERON_ADMIN_MOBILE_CI:-0}" == 1 ]]; then
+  bash "$root/admin-app/lab/run-connected.sh"
+fi
 cd "$root/core"
 # Back up each company separately, test wrong-tenant archive rejection and
 # restore each into quarantine while the other database stays untouched.
