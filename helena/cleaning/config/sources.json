@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "mode": "fixture_only",
+  "references": [
+    {
+      "institution": "MIT",
+      "url": "https://web.mit.edu/6.102/www/sp26/",
+      "enabled": false
+    },
+    {
+      "institution": "MIT EHS",
+      "url": "https://ehs.mit.edu/workplace-safety-program/hazard-communication/",
+      "enabled": false
+    },
+    {
+      "institution": "Harvard",
+      "url": "https://cs50.harvard.edu/web/weeks/7/",
+      "enabled": false
+    },
+    {
+      "institution": "Harvard EHS",
+      "url": "https://www.ehs.harvard.edu/ergonomics",
+      "enabled": false
+    },
+    {
+      "institution": "Yale",
+      "url": "https://ehs.yale.edu/facilities-custodial-services",
+      "enabled": false
+    },
+    {
+      "institution": "Yale ergonomics",
+      "url": "https://ehs.yale.edu/custodial-ergonomics",
+      "enabled": false
+    },
+    {
+      "institution": "Yale HazCom",
+      "url": "https://ehs.yale.edu/hazard-communication",
+      "enabled": false
+    },
+    {
+      "institution": "ISSA",
+      "url": "https://cims.issa.com/cims-standard-overview/",
+      "enabled": false
+    },
+    {
+      "institution": "IICRC S100",
+      "url": "https://iicrc.org/s100/",
+      "enabled": false
+    },
+    {
+      "institution": "IICRC S300",
+      "url": "https://iicrc.org/s300/",
+      "enabled": false
+    },
+    {
+      "institution": "IICRC S400",
+      "url": "https://iicrc.org/s400/",
+      "enabled": false
+    },
+    {
+      "institution": "IICRC S410",
+      "url": "https://iicrc.org/s410/",
+      "enabled": false
+    },
+    {
+      "institution": "OSHA",
+      "url": "https://www.osha.gov/cleaning-industry/standards",
+      "enabled": false
+    },
+    {
+      "institution": "OSHA hazards",
+      "url": "https://www.osha.gov/cleaning-industry/hazards-solutions",
+      "enabled": false
+    },
+    {
+      "institution": "CDC",
+      "url": "https://www.cdc.gov/healthcare-associated-infections/hcp/cleaning-global/procedures.html",
+      "enabled": false
+    },
+    {
+      "institution": "CDC core",
+      "url": "https://www.cdc.gov/infection-control/hcp/core-practices/",
+      "enabled": false
+    }
+  ]
+}

@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "mode": "fixture_only",
+  "skills": [
+    {
+      "id": "standard_house",
+      "title": "Standard House Cleaning",
+      "academy": "residential",
+      "site": "residential",
+      "surface": "general",
+      "equipment": "microfiber",
+      "focus": "scope_room"
+    },
+    {
+      "id": "deep_cleaning",
+      "title": "Deep Cleaning",
+      "academy": "deep_cleaning",
+      "site": "residential",
+      "surface": "general",
+      "equipment": "microfiber",
+      "focus": "detail_review"
+    },
+    {
+      "id": "move_in_out",
+      "title": "Move-in / Move-out",
+      "academy": "operations",
+      "site": "residential",
+      "surface": "general",
+      "equipment": "cart",
+      "focus": "vacancy_scope"
+    },
+    {
+      "id": "kitchen",
+      "title": "Kitchen Cleaning",
+      "academy": "residential",
+      "site": "residential",
+      "surface": "general",
+      "equipment": "microfiber",
+      "focus": "food_area_scope"
+    },
+    {
+      "id": "bathroom",
+      "title": "Bathroom Cleaning",
+      "academy": "residential",
+      "site": "residential",
+      "surface": "general",
+      "equipment": "microfiber",
+      "focus": "separate_zone"
+    },
+    {
+      "id": "bedroom_living",
+      "title": "Bedroom & Living Areas",
+      "academy": "residential",
+      "site": "residential",
+      "surface": "general",
+      "equipment": "vacuum",
+      "focus": "belongings_review"
+    },
+    {
+      "id": "office",
+      "title": "Office Cleaning",
+      "academy": "operations",
+      "site": "commercial",
+      "surface": "general",
+      "equipment": "microfiber",
+      "focus": "office_scope"
+    },
+    {
+      "id": "commercial_restrooms",
+      "title": "Commercial Restrooms",
+      "academy": "chemical_safety",
+      "site": "commercial",
+      "surface": "general",
+      "equipment": "mop",
+      "focus": "separate_zone"
+    },
+    {
+      "id": "common_areas",
+      "title": "Common Areas",
+      "academy": "operations",
+      "site": "commercial",
+      "surface": "general",
+      "equipment": "cart",
+      "focus": "public_access_review"
+    },
+    {
+      "id": "healthcare_environment",
+      "title": "Healthcare Environmental Cleaning",
+      "academy": "chemical_safety",
+      "site": "hospital",
+      "surface": "restricted",
+      "equipment": "ppe",
+      "focus": "qualified_supervisor"
+    },
+    {
+      "id": "airbnb_turnover",
+      "title": "Airbnb Turnover",
+      "academy": "turnover",
+      "site": "airbnb",
+      "surface": "general",
+      "equipment": "cart",
+      "focus": "turnover_inventory"
+    },
+    {
+      "id": "post_construction",
+      "title": "Post-Construction Cleaning",
+      "academy": "operations",
+      "site": "post_construction",
+      "surface": "restricted",
+      "equipment": "ppe",
+      "focus": "qualified_supervisor"
+    },
+    {
+      "id": "glass_mirrors",
+      "title": "Glass & Mirrors",
+      "academy": "residential",
+      "site": "residential",
+      "surface": "glass",
+      "equipment": "microfiber",
+      "focus": "surface_review"
+    },
+    {
+      "id": "stainless_steel",
+      "title": "Stainless Steel",
+      "academy": "residential",
+      "site": "residential",
+      "surface": "steel",
+      "equipment": "microfiber",
+      "focus": "surface_review"
+    },
+    {
+      "id": "hardwood_laminate",
+      "title": "Hardwood & Laminate",
+      "academy": "deep_cleaning",
+      "site": "residential",
+      "surface": "wood_laminate",
+      "equipment": "mop",
+      "focus": "finish_review"
+    },
+    {
+      "id": "tile_grout",
+      "title": "Tile & Grout",
+      "academy": "deep_cleaning",
+      "site": "residential",
+      "surface": "tile",
+      "equipment": "mop",
+      "focus": "finish_review"
+    },
+    {
+      "id": "natural_stone",
+      "title": "Natural Stone",
+      "academy": "deep_cleaning",
+      "site": "residential",
+      "surface": "stone",
+      "equipment": "microfiber",
+      "focus": "finish_review"
+    },
+    {
+      "id": "carpet_upholstery",
+      "title": "Carpet & Upholstery",
+      "academy": "equipment",
+      "site": "residential",
+      "surface": "textile",
+      "equipment": "extractor",
+      "focus": "qualified_supervisor"
+    },
+    {
+      "id": "floor_equipment",
+      "title": "Floor Care Equipment",
+      "academy": "equipment",
+      "site": "commercial",
+      "surface": "restricted",
+      "equipment": "scrubber",
+      "focus": "qualified_supervisor"
+    },
+    {
+      "id": "equipment_safety",
+      "title": "Tools & Equipment Safety",
+      "academy": "equipment",
+      "site": "commercial",
+      "surface": "general",
+      "equipment": "cart",
+      "focus": "equipment_review"
+    },
+    {
+      "id": "cross_contamination",
+      "title": "Cross-Contamination Prevention",
+      "academy": "fundamentals",
+      "site": "residential",
+      "surface": "general",
+      "equipment": "microfiber",
+      "focus": "separate_zone"
+    },
+    {
+      "id": "quality_inspection",
+      "title": "Quality Inspection",
+      "academy": "quality",
+      "site": "residential",
+      "surface": "general",
+      "equipment": "cart",
+      "focus": "inspection_review"
+    },
+    {
+      "id": "productivity_planning",
+      "title": "Productivity Planning",
+      "academy": "leadership",
+      "site": "commercial",
+      "surface": "general",
+      "equipment": "cart",
+      "focus": "capacity_review"
+    },
+    {
+      "id": "professional_training",
+      "title": "Professional Training",
+      "academy": "fundamentals",
+      "site": "residential",
+      "surface": "general",
+      "equipment": "cart",
+      "focus": "training_review"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+name: Helena HAI-05 Cleaning Skills Quality Gate
+on:
+  push:
+    branches: [feature/helena-hai-05-cleaning-skills]
+permissions:
+  contents: read
+concurrency:
+  group: helena-hai-05-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  cleaning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact approved additive scope
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          base='d117d6351495e5378e0de29246f65ea73661cb0f'
+          expected=set(["helena/cleaning/config/skills.json","helena/cleaning/config/sources.json","helena/cleaning/src/Contracts.php","helena/cleaning/src/SourceRegistry.php","helena/cleaning/src/SkillRegistry.php","helena/cleaning/src/MethodCatalog.php","helena/cleaning/src/SopPolicy.php","helena/cleaning/src/EquipmentPolicy.php","helena/cleaning/src/SiteRiskPolicy.php","helena/cleaning/src/ChemicalBridge.php","helena/cleaning/src/EvidenceBridge.php","helena/cleaning/src/AcademyBridge.php","helena/cleaning/src/QualityBridge.php","helena/cleaning/src/ProductivityEngine.php","helena/cleaning/src/TrainingPolicy.php","helena/cleaning/src/InspectionPolicy.php","helena/cleaning/src/PlanBuilder.php","helena/cleaning/src/SkillStore.php","helena/cleaning/src/ReviewPolicy.php","helena/cleaning/src/DecisionEngine.php","helena/cleaning/migrations/001_cleaning_skills.sql","helena/cleaning/tests/registry-sop.php","helena/cleaning/tests/equipment-risk.php","helena/cleaning/tests/productivity-quality.php","helena/cleaning/tests/academy-training.php","helena/cleaning/tests/integration.php","helena/cleaning/tests/security-recovery.php","helena/cleaning/lab/compose.yml","helena/cleaning/lab/run.sh","docs/helena/HAI-05-CLEANING-SKILLS-ENGINE.md","docs/helena/ADR-HELENA-CLEANING-SAFETY.md",".github/workflows/helena-cleaning-quality-gate.yml"])
+          subprocess.check_call(['git','merge-base','--is-ancestor',base,'HEAD'])
+          diff=subprocess.check_output(['git','diff','--name-status',base,'HEAD'],text=True).splitlines()
+          assert len(diff)==32 and set(diff)=={'A\t'+p for p in expected}, diff
+          print('Exact 32 additive files: PASS')
+          PY
+      - name: Original HAI-01 regression
+        run: bash helena/lab/run.sh
+      - name: Original HAI-02 regression
+        run: bash helena/knowledge/lab/run.sh
+      - name: Original HAI-02A regression
+        run: bash helena/orchestration/lab/run.sh
+      - name: Original HAI-03 regression
+        run: bash helena/research/lab/run.sh
+      - name: Original HAI-04 regression
+        run: bash helena/chemical/lab/run.sh
+      - name: HAI-05 isolated cleaning skills
+        run: bash helena/cleaning/lab/run.sh
