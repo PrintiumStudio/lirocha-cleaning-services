@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "mode": "fixture_only",
+  "references": [
+    {
+      "institution": "OSHA",
+      "url": "https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.1200",
+      "enabled": false
+    },
+    {
+      "institution": "OSHA Appendix D",
+      "url": "https://www.osha.gov/hazcom/appendix-d",
+      "enabled": false
+    },
+    {
+      "institution": "EPA",
+      "url": "https://www.epa.gov/pesticide-registration/selected-epa-registered-disinfectants",
+      "enabled": false
+    },
+    {
+      "institution": "EPA PPLS",
+      "url": "https://www.epa.gov/pesticide-labels/pesticide-product-label-system-ppls-more-information",
+      "enabled": false
+    },
+    {
+      "institution": "NIOSH",
+      "url": "https://www.cdc.gov/niosh/docs/2012-126/",
+      "enabled": false
+    },
+    {
+      "institution": "CDC",
+      "url": "https://www.cdc.gov/hygiene/about/when-and-how-to-clean-and-disinfect-a-facility.html",
+      "enabled": false
+    },
+    {
+      "institution": "MIT",
+      "url": "https://ehs.mit.edu/workplace-safety-program/hazard-communication/",
+      "enabled": false
+    },
+    {
+      "institution": "MIT Chemical Hygiene",
+      "url": "https://ehs.mit.edu/chemical-safety-program/chemical-hygiene/",
+      "enabled": false
+    },
+    {
+      "institution": "Harvard",
+      "url": "https://www.ehs.harvard.edu/chemicals-and-hazardous-materials",
+      "enabled": false
+    },
+    {
+      "institution": "Yale",
+      "url": "https://ehs.yale.edu/safety-data-sheets",
+      "enabled": false
+    },
+    {
+      "institution": "Yale Chemical Policies",
+      "url": "https://ehs.yale.edu/chemical-policies-procedures",
+      "enabled": false
+    },
+    {
+      "institution": "Poison Control",
+      "url": "https://www.poison.org/contact-us",
+      "enabled": false
+    }
+  ]
+}

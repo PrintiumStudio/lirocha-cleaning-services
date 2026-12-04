@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "mode": "fixture_only",
+  "max_request_bytes": 2048,
+  "max_sds_sections": 16,
+  "max_section_bytes": 1600,
+  "max_quantity": 10000,
+  "action_authorized": false
+}

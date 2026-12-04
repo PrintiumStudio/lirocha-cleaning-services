@@ -1,0 +1,39 @@
+name: Helena HAI-04 Chemical Quality Gate
+on:
+  push:
+    branches: [feature/helena-hai-04-chemical]
+permissions:
+  contents: read
+concurrency:
+  group: helena-hai-04-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  chemical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact approved additive scope
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          base='bc1af558cc3528f9243bcd91e80369b5ad46e427'
+          expected=set(["helena/chemical/config/sources.json","helena/chemical/config/policy.json","helena/chemical/src/Contracts.php","helena/chemical/src/SourceRegistry.php","helena/chemical/src/SdsRegistry.php","helena/chemical/src/LabelRegistry.php","helena/chemical/src/PhPolicy.php","helena/chemical/src/DilutionValidator.php","helena/chemical/src/SurfaceCompatibility.php","helena/chemical/src/HazardPolicy.php","helena/chemical/src/ExposurePolicy.php","helena/chemical/src/MixingGuard.php","helena/chemical/src/EvidenceBridge.php","helena/chemical/src/ChemicalStore.php","helena/chemical/src/ProductCatalog.php","helena/chemical/src/ReviewPolicy.php","helena/chemical/src/OrchestrationBridge.php","helena/chemical/src/DecisionEngine.php","helena/chemical/migrations/001_chemical.sql","helena/chemical/tests/catalog-sds.php","helena/chemical/tests/label-dilution.php","helena/chemical/tests/surface-ph.php","helena/chemical/tests/hazards-exposure.php","helena/chemical/tests/integration.php","helena/chemical/tests/security-recovery.php","helena/chemical/lab/compose.yml","helena/chemical/lab/run.sh","docs/helena/HAI-04-CHEMICAL-INTELLIGENCE.md","docs/helena/ADR-HELENA-CHEMICAL-SAFETY.md",".github/workflows/helena-chemical-quality-gate.yml"])
+          subprocess.check_call(['git','merge-base','--is-ancestor',base,'HEAD'])
+          diff=subprocess.check_output(['git','diff','--name-status',base,'HEAD'],text=True).splitlines()
+          assert len(diff)==30 and set(diff)=={'A\t'+p for p in expected}, diff
+          print('Exact 30 additive files: PASS')
+          PY
+      - name: Original HAI-01 regression
+        run: bash helena/lab/run.sh
+      - name: Original HAI-02 regression
+        run: bash helena/knowledge/lab/run.sh
+      - name: Original HAI-02A regression
+        run: bash helena/orchestration/lab/run.sh
+      - name: Original HAI-03 regression
+        run: bash helena/research/lab/run.sh
+      - name: HAI-04 isolated chemical safety
+        run: bash helena/chemical/lab/run.sh
