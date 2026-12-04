@@ -34,6 +34,9 @@ if($mode==='prepare'){
  echo $p['proposal']."\n";exit;
 }
  $op=uid();$q=saleReq($op,'new inquiry',['need'=>need()]);saleReply($e,$a,$q,'draft');saleReply($e,$a,$q,'replay');
+ $fake=saleReq($op,'sales status');
+ deny(fn()=>$s->execute($a,$fake,'sales.status',[],null,2),'sales_not_found');
+ deny(fn()=>$s->execute($a,$q,'sales.intake',['need'=>need()],null,2),'sales_replay_conflict');
  $x=$q;$x['slots']['need']['city']='Nashua';deny(fn()=>$e->respond($a,SL::json($x)),'sales_replay_conflict');
  deny(fn()=>$e->respond(actor(49),SL::json(saleReq($op,'sales status'))),'sales_not_found');
  deny(fn()=>$e->respond(new Actor(getenv('OTHER_TENANT'),47,'owner'),SL::json(saleReq($op,'sales status'))),'tenant_mismatch');

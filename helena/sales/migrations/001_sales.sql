@@ -25,11 +25,12 @@ CREATE TABLE sales.sales_reviews(
  proposal_id uuid NOT NULL,seq int NOT NULL CHECK(seq IN(1,2)),reviewer_id bigint NOT NULL,decision text NOT NULL CHECK((seq=1 AND decision IN('approve','reject')) OR (seq=2 AND decision='revoke')),created_at timestamptz NOT NULL DEFAULT date_trunc('second',statement_timestamp()),PRIMARY KEY(proposal_id,seq),FOREIGN KEY(proposal_id,reviewer_id) REFERENCES sales.sales_proposals(id,reviewer_id)
 );
 CREATE TABLE sales.sales_followups(
- id uuid PRIMARY KEY,opportunity_id uuid NOT NULL REFERENCES sales.sales_opportunities(id),proposal_id uuid NOT NULL,channel text NOT NULL CHECK(channel IN('email','sms','phone')),due_at timestamptz NOT NULL,created_at timestamptz NOT NULL DEFAULT date_trunc('second',statement_timestamp()),CHECK(due_at>created_at AND due_at<=created_at+interval '31 days'),FOREIGN KEY(proposal_id,opportunity_id) REFERENCES sales.sales_proposals(id,opportunity_id)
+ id uuid PRIMARY KEY,opportunity_id uuid NOT NULL REFERENCES sales.sales_opportunities(id),proposal_id uuid NOT NULL,channel text NOT NULL CHECK(channel IN('email','sms','phone')),consent_seq int NOT NULL CHECK(consent_seq BETWEEN 1 AND 20),due_at timestamptz NOT NULL,created_at timestamptz NOT NULL DEFAULT date_trunc('second',statement_timestamp()),CHECK(due_at>created_at AND due_at<=created_at+interval '31 days'),FOREIGN KEY(proposal_id,opportunity_id) REFERENCES sales.sales_proposals(id,opportunity_id)
 );
 CREATE TABLE sales.sales_consents(
  opportunity_id uuid NOT NULL REFERENCES sales.sales_opportunities(id),channel text NOT NULL CHECK(channel IN('email','sms','phone')),seq int NOT NULL CHECK(seq BETWEEN 1 AND 20),decision text NOT NULL CHECK(decision IN('grant','revoke')),purpose text NOT NULL DEFAULT 'quote_followup' CHECK(purpose='quote_followup'),created_at timestamptz NOT NULL DEFAULT date_trunc('second',statement_timestamp()),PRIMARY KEY(opportunity_id,channel,seq)
 );
+ALTER TABLE sales.sales_followups ADD FOREIGN KEY(opportunity_id,channel,consent_seq) REFERENCES sales.sales_consents(opportunity_id,channel,seq);
 CREATE TABLE sales.sales_events(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),opportunity_id uuid NOT NULL REFERENCES sales.sales_opportunities(id),state text NOT NULL CHECK(state IN('draft','qualified','estimate_ready','proposal_review','reviewed','simulated_won','simulated_lost')),created_at timestamptz NOT NULL DEFAULT date_trunc('second',statement_timestamp())
 );
@@ -53,7 +54,7 @@ GRANT INSERT(opportunity_id,revision,decision,payload) ON sales.sales_qualificat
 GRANT INSERT(id,opportunity_id,version,property_revision,policy_version,decision,payload,sha256,expires_at) ON sales.sales_estimates TO sales_runtime;
 GRANT INSERT(id,opportunity_id,version,estimate_id,estimate_sha256,author_id,reviewer_id,payload,sha256,expires_at) ON sales.sales_proposals TO sales_runtime;
 GRANT INSERT(proposal_id,seq,reviewer_id,decision) ON sales.sales_reviews TO sales_runtime;
-GRANT INSERT(id,opportunity_id,proposal_id,channel,due_at) ON sales.sales_followups TO sales_runtime;
+GRANT INSERT(id,opportunity_id,proposal_id,channel,consent_seq,due_at) ON sales.sales_followups TO sales_runtime;
 GRANT INSERT(opportunity_id,channel,seq,decision) ON sales.sales_consents TO sales_runtime;
 GRANT INSERT(opportunity_id,state) ON sales.sales_events TO sales_runtime;
 GRANT INSERT(opportunity_id,proposal_id,outcome,value_cents,evidence) ON sales.sales_outcomes TO sales_runtime;

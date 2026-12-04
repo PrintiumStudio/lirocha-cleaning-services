@@ -17,5 +17,9 @@ use Synmeron\Helena\Sales\{SL,FollowUpPolicy};
  saleReply($e,$a,saleReq($p['op'],'opt out',['channel'=>'all']),'optout');
  ck(saleReply($e,$a,saleReq($p['op'],'follow up',['mode'=>'due']),'followup')['data']['items']===[],'revoked hidden');
  deny(fn()=>$e->respond($a,SL::json(saleReq($p['op'],'follow up',$v))),'sales_no_consent');
+ saleReply($e,$a,saleReq($p['op'],'follow up',['mode'=>'grant','channel'=>'email','purpose'=>'quote_followup']),'consent');
+ $old=$s->q('SELECT consent_seq FROM sales.sales_followups WHERE opportunity_id=?',[$p['op']])->fetchColumn();
+ $latest=$s->q('SELECT max(seq) FROM sales.sales_consents WHERE opportunity_id=? AND channel=?',[$p['op'],'email'])->fetchColumn();
+ ck((int)$old===1&&(int)$latest===3,'revoked suggestions never reactivate on new consent');
  echo "Explicit consent, opt-out, local quiet hours, spacing and suppression; no sending: PASS\n";
 

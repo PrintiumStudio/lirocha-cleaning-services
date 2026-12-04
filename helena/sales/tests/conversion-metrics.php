@@ -17,5 +17,9 @@ use Synmeron\Helena\Sales\{SL,CrmBridge};
  deny(fn()=>$e->respond(actor(44,'staff'),SL::json(saleReq(null,'sales metrics',$w))),'sales_forbidden');
  ck(CrmBridge::next('new')===['contacted','closed']&&CrmBridge::next('contacted')===['closed']&&CrmBridge::conversionRequires('contacted'),'official CRM mapping');
  ck(CrmBridge::snapshot(['lead_status'=>'converted','estimate_status'=>'accepted','has_client'=>true,'synthetic'=>true])['conversion_authorized']===false,'no live CRM write');
+ $shape=['leads'=>['new'=>1,'contacted'=>2],'clients'=>1,'estimates'=>['requested'=>1,'accepted'=>1],'jobs'=>['active'=>1],'upcoming'=>0,'synthetic'=>true];
+ ck(CrmBridge::aggregate($shape)['overview']['estimates']['requested']===1,'official aggregate codes');
+ $bad=$shape;$bad['estimates']=['sent'=>1];deny(fn()=>CrmBridge::aggregate($bad),'sales_invalid');
+ $bad=$shape;$bad['jobs']=['in_progress'=>1];deny(fn()=>CrmBridge::aggregate($bad),'sales_invalid');
  echo "Explicit simulated outcome, no automatic conversion, exact cohort rates, zero denominator and CRM state mapping: PASS\n";
 

@@ -38,13 +38,20 @@ final class SalesStore{
   if(!in_array($intent,['sales.status','sales.optout'],true)&&($o['fresh']!==true||in_array($o['state'],SL::TERMINAL,true)))throw new Denied('sales_closed');
   return $o;
  }
+ private function semantic(Actor $a,?string $id,string $i,string $locale,array $v,?int $assignment):string{
+  return SL::digest(['actor'=>$a->id,'role'=>$a->role,'opportunity'=>$id,'intent'=>$i,'locale'=>$locale,'slots'=>$v,'assignment'=>$assignment]);
+ }
  public function admit(Actor $a,array $q,string $i,string $locale,array $v,?int $assignment):array{
   return $this->tx($a,function(int $rev)use($a,$q,$i,$locale,$v,$assignment){
    $id=$q['opportunity'];$this->authorize($a,$i,$id,$v);
-   $hash=SL::digest(['actor'=>$a->id,'role'=>$a->role,'opportunity'=>$id,'intent'=>$i,'locale'=>$locale,'slots'=>$v,'assignment'=>$assignment]);
+   if($i==='sales.intake'&&$a->role==='staff'&&$assignment===null)throw new Denied('sales_assignment_required');
+   if($i==='sales.intake'&&$a->role==='owner'&&$assignment!==null&&$assignment!==$a->id)throw new Denied('sales_forbidden');
+   $hash=$this->semantic($a,$id,$i,$locale,$v,$assignment);
    $old=$this->q("SELECT actor_id,semantic_sha256,role FROM sales.sales_routes WHERE request_id=? AND event='admitted'",[$q['id']])->fetch(PDO::FETCH_ASSOC);
    if($old){if((int)$old['actor_id']!==$a->id||$old['role']!==$a->role||!hash_equals($old['semantic_sha256'],$hash))throw new Denied('sales_replay_conflict');return ['replay'=>true,'revision'=>$rev];}
-   $this->q("INSERT INTO sales.sales_routes(request_id,opportunity_id,actor_id,role,intent,locale,semantic_sha256,event,child_id) VALUES (?,?,?,?,?,?,?,'admitted',?)",[$q['id'],$id,$a->id,$a->role,$i,$locale,$hash,SL::child($q['id'],'foundation')]);
+   $domain=$i==='sales.handoff'?match($v['mode']){'conversation','advance'=>'conversation_turn','chemical'=>'chemical','cleaning'=>'cleaning',default=>'foundation'}:'foundation';
+   $child=SL::child(($v['mode']??null)==='advance'?$v['payload']['request_id']:$q['id'],$domain);
+   $this->q("INSERT INTO sales.sales_routes(request_id,opportunity_id,actor_id,role,intent,locale,semantic_sha256,event,child_id) VALUES (?,?,?,?,?,?,?,'admitted',?)",[$q['id'],$id,$a->id,$a->role,$i,$locale,$hash,$child]);
    return ['replay'=>false,'revision'=>$rev];
   },$i!=='sales.optout');
  }
@@ -52,8 +59,11 @@ final class SalesStore{
   SL::one($event,['complete','pending','denied','unknown']);
   $this->tx($a,function()use($a,$id,$event){
    $r=$this->row("SELECT * FROM sales.sales_routes WHERE request_id=? AND actor_id=? AND role=? AND event='admitted'",[$id,$a->id,$a->role]);
-   $this->q('INSERT INTO sales.sales_routes(request_id,opportunity_id,actor_id,role,intent,locale,semantic_sha256,event,child_id) VALUES (?,?,?,?,?,?,?,?,?)',[$id,$r['opportunity_id'],$a->id,$a->role,$r['intent'],$r['locale'],$r['semantic_sha256'],$event,$r['child_id']]);
+   if(!$this->q("SELECT 1 FROM sales.sales_routes WHERE request_id=? AND event<>'admitted'",[$id])->fetchColumn())$this->writeTerminal($r,$event);
   },false);
+ }
+ private function writeTerminal(array $r,string $event):void{
+  $this->q('INSERT INTO sales.sales_routes(request_id,opportunity_id,actor_id,role,intent,locale,semantic_sha256,event,child_id) VALUES (?,?,?,?,?,?,?,?,?)',[$r['request_id'],$r['opportunity_id'],$r['actor_id'],$r['role'],$r['intent'],$r['locale'],$r['semantic_sha256'],$event,$r['child_id']]);
  }
  public function pending(Actor $a,string $op,string $id):bool{
   return $this->tx($a,function()use($a,$op,$id){
@@ -95,9 +105,11 @@ final class SalesStore{
   if(!hash_equals($p['sha256'],SL::digest($v))||!hash_equals(SL::digest($v),SL::digest(ProposalPolicy::preview($e['verified'],$this->need($o),gmdate('Y-m-d\TH:i:s\Z',strtotime($p['expires_at']))))))throw new Denied('sales_integrity');
   $p['preview']=$v;return $p;
  }
- private function consented(string $id,string $channel):bool{
-  return $this->q('SELECT decision FROM sales.sales_consents WHERE opportunity_id=? AND channel=? ORDER BY seq DESC LIMIT 1',[$id,$channel])->fetchColumn()==='grant';
+ private function currentConsent(string $id,string $channel):?int{
+  $r=$this->q('SELECT seq,decision FROM sales.sales_consents WHERE opportunity_id=? AND channel=? ORDER BY seq DESC LIMIT 1',[$id,$channel])->fetch(PDO::FETCH_ASSOC);
+  return $r&&$r['decision']==='grant'?(int)$r['seq']:null;
  }
+ private function consented(string $id,string $channel):bool{return $this->currentConsent($id,$channel)!==null;}
  private function consent(string $id,string $channel,bool $grant):void{
   $n=(int)$this->q('SELECT COALESCE(max(seq),0) FROM sales.sales_consents WHERE opportunity_id=? AND channel=?',[$id,$channel])->fetchColumn();
   if($this->consented($id,$channel)===$grant)return;
@@ -108,6 +120,9 @@ final class SalesStore{
   return $this->tx($a,function(int $rev)use($a,$q,$i,$v,$assignment,$expectedPolicy){
    if($rev!==$expectedPolicy&&$i!=='sales.optout')throw new Denied('stale_policy');
    $id=$q['opportunity'];$o=$this->authorize($a,$i,$id,$v);$now=$this->now();
+   $route=$this->row("SELECT * FROM sales.sales_routes WHERE request_id=? AND actor_id=? AND role=? AND event='admitted'",[$q['id'],$a->id,$a->role]);
+   if($route['opportunity_id']!==$id||$route['intent']!==$i||!hash_equals($route['semantic_sha256'],$this->semantic($a,$id,$i,$route['locale'],$v,$assignment))||$this->q("SELECT 1 FROM sales.sales_routes WHERE request_id=? AND event<>'admitted'",[$q['id']])->fetchColumn())throw new Denied('sales_replay_conflict');
+   $run=function()use($a,$q,$i,$v,$assignment,$id,$o,$now){
    switch($i){
     case 'sales.intake':
      if($this->q('SELECT 1 FROM sales.sales_opportunities WHERE id=?',[$id])->fetchColumn())throw new Denied('sales_conflict');
@@ -142,6 +157,10 @@ final class SalesStore{
      $this->event($id,'proposal_review');return ['code'=>'proposal_review','data'=>['id'=>$pid,'version'=>$n]+$r];
     case 'sales.review':
      $p=$this->row('SELECT * FROM sales.sales_proposals WHERE id=? AND opportunity_id=?',[$v['proposal_id'],$id]);$last=$this->lastReview($p['id']);
+     if($v['decision']==='inspect'){
+      if(!in_array($o['state'],['proposal_review','reviewed'],true))throw new Denied('sales_state');
+      $checked=$this->proposal($o,$p['id'],false);return ['code'=>'proposal_review','data'=>['id'=>$p['id'],'version'=>(int)$p['version']]+$checked['preview']];
+     }
      ReviewPolicy::check($a,$p,$last,$v['decision']);
      if($v['decision']!=='revoke'){
       if($o['state']!=='proposal_review')throw new Denied('sales_state');$this->proposal($o,$p['id'],false);
@@ -155,16 +174,16 @@ final class SalesStore{
     case 'sales.followup':
      if($v['mode']==='grant'){$this->consent($id,$v['channel'],true);return ['code'=>'consent','data'=>['channel'=>$v['channel'],'purpose'=>'quote_followup']];}
      if($v['mode']==='suggest'){
-      $this->proposal($o,$v['proposal_id'],true);if(!$this->consented($id,$v['channel']))throw new Denied('sales_no_consent');
+      $this->proposal($o,$v['proposal_id'],true);$consentSeq=$this->currentConsent($id,$v['channel']);if($consentSeq===null)throw new Denied('sales_no_consent');
       $prev=$this->q("SELECT to_char(due_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM sales.sales_followups WHERE opportunity_id=?",[$id])->fetchAll(PDO::FETCH_COLUMN);
       $r=FollowUpPolicy::suggest($now,$v['due_at'],$prev);
-      $this->q('INSERT INTO sales.sales_followups(id,opportunity_id,proposal_id,channel,due_at) VALUES (?,?,?,?,?)',[$q['id'],$id,$v['proposal_id'],$v['channel'],$v['due_at']]);$this->audit($id,'followup');
+      $this->q('INSERT INTO sales.sales_followups(id,opportunity_id,proposal_id,channel,consent_seq,due_at) VALUES (?,?,?,?,?,?)',[$q['id'],$id,$v['proposal_id'],$v['channel'],$consentSeq,$v['due_at']]);$this->audit($id,'followup');
       return ['code'=>'followup','data'=>$r];
      }
      $items=[];
-     foreach($this->q("SELECT id,proposal_id,channel,to_char(due_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS due_at FROM sales.sales_followups WHERE opportunity_id=? ORDER BY due_at,id",[$id])->fetchAll(PDO::FETCH_ASSOC) as $r){
+     foreach($this->q("SELECT id,proposal_id,channel,consent_seq,to_char(due_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS due_at FROM sales.sales_followups WHERE opportunity_id=? ORDER BY due_at,id",[$id])->fetchAll(PDO::FETCH_ASSOC) as $r){
       try{$this->proposal($o,$r['proposal_id'],true);$current=true;}catch(Denied){$current=false;}
-      if(FollowUpPolicy::visible($now,$r['due_at'],$this->consented($id,$r['channel']),$current))$items[]=$r+['dispatch_authorized'=>false];
+      if(FollowUpPolicy::visible($now,$r['due_at'],$this->currentConsent($id,$r['channel'])===(int)$r['consent_seq'],$current)){unset($r['consent_seq']);$items[]=$r+['dispatch_authorized'=>false];}
      }return ['code'=>'followup','data'=>['items'=>$items,'dispatch_authorized'=>false]];
     case 'sales.optout':
      foreach($v['channel']==='all'?ConsentPolicy::CHANNELS:[$v['channel']] as $c)$this->consent($id,$c,false);
@@ -179,6 +198,8 @@ final class SalesStore{
     case 'sales.metrics':return ['code'=>'metrics','data'=>MetricsEngine::report($this,$a,$v,$now)];
     default:throw new Denied('sales_invalid');
    }
+   };
+   $out=$run();$this->writeTerminal($route,'complete');return $out;
   },$i!=='sales.optout');
  }
 }

@@ -23,7 +23,7 @@ final class SalesEngine{
    case 'sales.qualify':$s=SL::exact($s,['expected_revision']);SL::n($s['expected_revision'],1,5);return $s;
    case 'sales.estimate':return QuoteBridge::input($s);
    case 'sales.proposal':$s=SL::exact($s,['estimate_id','reviewer_id']);SL::id($s['estimate_id']);SL::n($s['reviewer_id'],1,9007199254740991);return $s;
-   case 'sales.review':$s=SL::exact($s,['proposal_id','decision']);SL::id($s['proposal_id']);SL::one($s['decision'],['approve','reject','revoke']);return $s;
+   case 'sales.review':$s=SL::exact($s,['proposal_id','decision']);SL::id($s['proposal_id']);SL::one($s['decision'],['inspect','approve','reject','revoke']);return $s;
    case 'sales.followup':
     $mode=SL::one($s['mode']??null,['grant','suggest','due']);
     if($mode==='due')return SL::exact($s,['mode']);
