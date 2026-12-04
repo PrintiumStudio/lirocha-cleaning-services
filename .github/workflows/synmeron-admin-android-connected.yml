@@ -1,7 +1,7 @@
 name: SYNMERON Admin 1B Connected Lab
 on:
   push:
-    branches: [feature/synmeron-admin-android-1b]
+    branches: [feature/synmeron-admin-android-1b, feature/synmeron-admin-android-1c]
     paths: ['admin-app/**', 'core/tests/tenant-lab.sh', '.github/workflows/synmeron-admin-android-connected.yml']
   workflow_dispatch:
 permissions:
@@ -215,6 +215,7 @@ jobs:
       - name: Exercise Android against the two real disposable tenants
         env:
           SYNMERON_ADMIN_MOBILE_CI: '1'
+          SYNMERON_ADMIN_WRITE_LAB: ${{ github.ref_name == 'feature/synmeron-admin-android-1c' && '1' || '0' }}
           LR_ROUTING_CACHE_DIR: ${{ github.event_name == 'push' && format('{0}/lirocha-routing-pbf-v1', runner.temp) || '' }}
         run: |
           npm ci --prefix frontend-v3 --no-audit --no-fund

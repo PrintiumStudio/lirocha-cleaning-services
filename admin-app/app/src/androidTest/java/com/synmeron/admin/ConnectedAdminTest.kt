@@ -56,7 +56,14 @@ class ConnectedAdminTest {
         try {
             assertEquals("viewer", JSONObject(call(a, "me", token).second).getString("role"))
             assertTrue(call(b, "me", token).first in setOf(401, 403))
-            assertEquals(405, call(a, "admin/jobs", token, "{}").first)
+            assertEquals(405, call(a, "admin/inventory/product", token, "{}").first)
+            if (args.getString("ops") == "1") {
+                assertEquals(400, call(a, "admin/jobs", token, "{}").first)
+                val body = JSONObject().put("estimate_id", requireNotNull(args.getString("estimate")).toLong()).toString()
+                assertEquals(403, call(a, "admin/jobs", token, body).first)
+            } else {
+                assertEquals(405, call(a, "admin/jobs", token, "{}").first)
+            }
         } finally { assertEquals(200, call(a, "auth/logout", token, "{}").first) }
         assertTrue(call(a, "me", token).first in setOf(401, 403))
     }

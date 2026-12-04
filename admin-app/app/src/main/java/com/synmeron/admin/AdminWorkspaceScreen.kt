@@ -61,7 +61,7 @@ internal fun AdminWorkspaceScreen(endpoints: List<LabEndpoint>) {
             Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("SYNMERON Admin • Connected Lab", style = MaterialTheme.typography.headlineSmall)
-                Text("Test companies only • Read-only operations")
+                Text("Test companies only • Confirmed operations only")
                 if (notice.isNotEmpty()) Text(notice, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 val current = snapshot
                 if (current == null && !busy) {
@@ -92,6 +92,32 @@ internal fun AdminWorkspaceScreen(endpoints: List<LabEndpoint>) {
                     Text("Upcoming services: ${current.upcoming}")
                     current.starts.forEach { Text("Schedule · $it") }
                     Text("Showing matching records from the first 25 results of each list.")
+                    AdminOperationsScreen(current.role, busy) { operation ->
+                        val active = client
+                        if (active != null && !busy) {
+                            busy = true
+                            snapshot = null
+                            notice = "Submitting confirmed change…"
+                            scope.launch {
+                                val (outcome, refreshed) = withContext(Dispatchers.IO) {
+                                    val result = active.execute(operation)
+                                    val fresh = if (result == OperationOutcome.Unconfirmed) null else runCatching { active.load() }.getOrNull()
+                                    result to fresh
+                                }
+                                notice = when (outcome) {
+                                    is OperationOutcome.Saved -> if (outcome.recovered) "Verified after connection loss: #${outcome.id}."
+                                        else "Verified on server: #${outcome.id}."
+                                    is OperationOutcome.Denied -> if (outcome.status == 409) "The server rejected a conflict. Refresh the record."
+                                        else "The server did not allow this change."
+                                    OperationOutcome.Blocked -> "This change is already submitted or paused."
+                                    OperationOutcome.Unconfirmed -> "Outcome unknown. No retry sent. Verify in the web console."
+                                }
+                                if (refreshed == null) client = null
+                                snapshot = refreshed
+                                busy = false
+                            }
+                        }
+                    }
                     Button(onClick = { client?.let { active -> load(active) { active.load() } } }) { Text("Refresh") }
                     Button(onClick = {
                         val old = client

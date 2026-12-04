@@ -18,6 +18,20 @@ export ADMIN_MOBILE_CERT="$work/server.pem" ADMIN_MOBILE_KEY="$work/server.key"
 openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 1 -subj '/CN=SYNMERON Admin disposable lab' \
   -addext 'subjectAltName=IP:127.0.0.1' -addext 'basicConstraints=critical,CA:TRUE' \
   -keyout "$ADMIN_MOBILE_KEY" -out "$ADMIN_MOBILE_CERT" 2>"$work/openssl.log"
+extraArgs=()
+tests=com.synmeron.admin.ConnectedAdminTest
+if [[ "${SYNMERON_ADMIN_WRITE_LAB:-0}" == 1 ]]; then
+  seeded="$(node "$root/admin-app/lab/seed-operations.mjs")"
+  read -r estimate loss property crew <<< "$seeded"
+  for id in "$estimate" "$loss" "$property" "$crew"; do [[ "$id" =~ ^[1-9][0-9]{0,15}$ ]]; done
+  export ADMIN_MOBILE_DROP_ESTIMATE="$loss"
+  tests+=,com.synmeron.admin.AdminOperationsFlowTest
+  extraArgs+=("-Pandroid.testInstrumentationRunnerArguments.ops=1"
+    "-Pandroid.testInstrumentationRunnerArguments.estimate=$estimate"
+    "-Pandroid.testInstrumentationRunnerArguments.loss=$loss"
+    "-Pandroid.testInstrumentationRunnerArguments.property=$property"
+    "-Pandroid.testInstrumentationRunnerArguments.crew=$crew")
+fi
 node "$root/admin-app/lab/mobile-gateway.mjs" &
 gateway_pid=$!
 for port in 18443 18444; do
@@ -51,8 +65,8 @@ cd "$root/admin-app"
 ca="$(openssl x509 -in "$ADMIN_MOBILE_CERT" -outform der | base64 -w0)"
 gradle --no-daemon --stacktrace :app:connectedDebugAndroidTest \
   -PlabCertificate="$ca" -PlabTenantA="$LR_TENANT_A_ID" -PlabTenantB="$LR_TENANT_B_ID" \
-  -Pandroid.testInstrumentationRunnerArguments.class=com.synmeron.admin.ConnectedAdminTest \
+  -Pandroid.testInstrumentationRunnerArguments.class="$tests" \
   -Pandroid.testInstrumentationRunnerArguments.pwA="$LR_OWNER_PW" \
   -Pandroid.testInstrumentationRunnerArguments.pwB="$LR_TENANT_B_PW" \
-  -Pandroid.testInstrumentationRunnerArguments.pwViewer="$LR_VIEWER_PW"
+  -Pandroid.testInstrumentationRunnerArguments.pwViewer="$LR_VIEWER_PW" "${extraArgs[@]}"
 echo 'Admin 1B connected Android verification PASS'
