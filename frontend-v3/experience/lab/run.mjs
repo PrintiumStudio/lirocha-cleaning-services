@@ -37,4 +37,10 @@ try{
  if(new Set([...sources,p.origin]).size!==4)throw Error('Platform origin must be distinct');
  await run(['node_modules/@playwright/test/cli.js','test','--config=experience/playwright.platform.config.ts','--reporter=line'],{...E,SYNMERON_PLATFORM:p.origin});
  console.log('SYNMERON Experience 11E real control plane: PASS');
+ await p.close();p=undefined;
+ a=await startGateway(sources[0],dist,'unified');b=await startGateway(sources[1],dist,'unified');p=await startPlatformGateway(sources[2],dist,true);
+ if(new Set([...sources,a.origin,b.origin,p.origin]).size!==6)throw Error('Unified origins must be distinct');
+ await run(['node_modules/@playwright/test/cli.js','test','--config=experience/playwright.unified.config.ts','--reporter=line'],{...E,SYNMERON_WORKSPACE_A:a.origin,SYNMERON_WORKSPACE_B:b.origin,SYNMERON_PLATFORM:p.origin});
+ console.log('SYNMERON Experience 11F unified administration: PASS');
+
 }finally{await Promise.all([a?.close(),b?.close(),p?.close()]);}
