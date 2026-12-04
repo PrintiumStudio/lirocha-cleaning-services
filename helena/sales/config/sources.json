@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "mode": "reference_only",
+  "references": [
+    {
+      "institution": "MIT",
+      "url": "https://web.mit.edu/6.102/www/sp26/",
+      "purpose": "specifications_invariants",
+      "enabled": false
+    },
+    {
+      "institution": "Harvard",
+      "url": "https://cs50.harvard.edu/web/weeks/7/",
+      "purpose": "testing_ci",
+      "enabled": false
+    },
+    {
+      "institution": "Yale",
+      "url": "https://cybersecurity.yale.edu/mss/9/3",
+      "purpose": "least_privilege",
+      "enabled": false
+    },
+    {
+      "institution": "Yale",
+      "url": "https://cybersecurity.yale.edu/data-classification",
+      "purpose": "data_minimization",
+      "enabled": false
+    },
+    {
+      "institution": "NIST",
+      "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+      "purpose": "risk_governance",
+      "enabled": false
+    },
+    {
+      "institution": "OWASP",
+      "url": "https://genai.owasp.org/llm2026/llm012026-prompt-injection/",
+      "purpose": "untrusted_input",
+      "enabled": false
+    },
+    {
+      "institution": "OWASP",
+      "url": "https://genai.owasp.org/llm2026/llm032026-excessive-agency/",
+      "purpose": "no_autonomous_actions",
+      "enabled": false
+    }
+  ]
+}

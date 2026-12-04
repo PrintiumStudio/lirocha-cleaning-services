@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "intents": {
+    "sales.intake": {
+      "en-US": [
+        "new inquiry"
+      ],
+      "pt-BR": [
+        "novo atendimento"
+      ],
+      "es-US": [
+        "nueva consulta"
+      ]
+    },
+    "sales.qualify": {
+      "en-US": [
+        "qualify lead"
+      ],
+      "pt-BR": [
+        "qualificar lead"
+      ],
+      "es-US": [
+        "calificar oportunidad"
+      ]
+    },
+    "sales.scope": {
+      "en-US": [
+        "update scope"
+      ],
+      "pt-BR": [
+        "atualizar escopo"
+      ],
+      "es-US": [
+        "actualizar alcance"
+      ]
+    },
+    "sales.estimate": {
+      "en-US": [
+        "estimate"
+      ],
+      "pt-BR": [
+        "estimativa"
+      ],
+      "es-US": [
+        "presupuesto"
+      ]
+    },
+    "sales.proposal": {
+      "en-US": [
+        "proposal"
+      ],
+      "pt-BR": [
+        "proposta"
+      ],
+      "es-US": [
+        "propuesta"
+      ]
+    },
+    "sales.review": {
+      "en-US": [
+        "review proposal"
+      ],
+      "pt-BR": [
+        "revisar proposta"
+      ],
+      "es-US": [
+        "revisar propuesta"
+      ]
+    },
+    "sales.followup": {
+      "en-US": [
+        "follow up"
+      ],
+      "pt-BR": [
+        "acompanhamento"
+      ],
+      "es-US": [
+        "seguimiento"
+      ]
+    },
+    "sales.optout": {
+      "en-US": [
+        "opt out"
+      ],
+      "pt-BR": [
+        "cancelar contato"
+      ],
+      "es-US": [
+        "cancelar contacto"
+      ]
+    },
+    "sales.status": {
+      "en-US": [
+        "sales status"
+      ],
+      "pt-BR": [
+        "status comercial"
+      ],
+      "es-US": [
+        "estado comercial"
+      ]
+    },
+    "sales.conversion": {
+      "en-US": [
+        "record outcome"
+      ],
+      "pt-BR": [
+        "registrar conversão"
+      ],
+      "es-US": [
+        "registrar resultado"
+      ]
+    },
+    "sales.metrics": {
+      "en-US": [
+        "sales metrics"
+      ],
+      "pt-BR": [
+        "métricas comerciais"
+      ],
+      "es-US": [
+        "métricas comerciales"
+      ]
+    },
+    "sales.handoff": {
+      "en-US": [
+        "human review"
+      ],
+      "pt-BR": [
+        "revisão humana"
+      ],
+      "es-US": [
+        "revisión humana"
+      ]
+    }
+  }
+}

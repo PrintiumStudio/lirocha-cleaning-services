@@ -1,0 +1,45 @@
+name: Helena HAI-07 Sales CRM Quality Gate
+on:
+  push:
+    branches: [feature/helena-hai-07-sales-crm]
+permissions:
+  contents: read
+concurrency:
+  group: helena-hai-07-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sales:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact approved additive scope
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          base='cb8c4470df3f48ae17525bb35f56e814186cf316'
+          expected=set(["helena/sales/config/intents.json","helena/sales/config/messages.json","helena/sales/config/policy.json","helena/sales/config/sources.json","helena/sales/src/Contracts.php","helena/sales/src/LocaleRegistry.php","helena/sales/src/IntentClassifier.php","helena/sales/src/HomeDnaBridge.php","helena/sales/src/ScopePolicy.php","helena/sales/src/QualificationPolicy.php","helena/sales/src/QuoteBridge.php","helena/sales/src/ProposalPolicy.php","helena/sales/src/ReviewPolicy.php","helena/sales/src/ConsentPolicy.php","helena/sales/src/FollowUpPolicy.php","helena/sales/src/ConversionPolicy.php","helena/sales/src/CrmBridge.php","helena/sales/src/FoundationBridge.php","helena/sales/src/EvidenceBridge.php","helena/sales/src/ConversationBridge.php","helena/sales/src/OperationsBridge.php","helena/sales/src/ResponseComposer.php","helena/sales/src/EvaluationPolicy.php","helena/sales/src/MetricsEngine.php","helena/sales/src/SalesStore.php","helena/sales/src/SalesEngine.php","helena/sales/migrations/001_sales.sql","helena/sales/tests/intake-qualification.php","helena/sales/tests/quote-profit.php","helena/sales/tests/proposal-review.php","helena/sales/tests/followup-consent.php","helena/sales/tests/conversion-metrics.php","helena/sales/tests/integration.php","helena/sales/tests/security-recovery.php","helena/sales/tests/adversarial.php","helena/sales/lab/compose.yml","helena/sales/lab/run.sh","docs/helena/HAI-07-SALES-CRM.md","docs/helena/ADR-HELENA-SALES-AUTHORITY.md",".github/workflows/helena-sales-quality-gate.yml"])
+          subprocess.check_call(['git','merge-base','--is-ancestor',base,'HEAD'])
+          diff=subprocess.check_output(['git','diff','--name-status',base,'HEAD'],text=True).splitlines()
+          assert len(diff)==40 and set(diff)=={'A\t'+p for p in expected}, diff
+          print('Exact 40 additive files: PASS')
+          PY
+      - name: Original HAI-01 regression
+        run: bash helena/lab/run.sh
+      - name: Original HAI-02 regression
+        run: bash helena/knowledge/lab/run.sh
+      - name: Original HAI-02A regression
+        run: bash helena/orchestration/lab/run.sh
+      - name: Original HAI-03 regression
+        run: bash helena/research/lab/run.sh
+      - name: Original HAI-04 regression
+        run: bash helena/chemical/lab/run.sh
+      - name: Original HAI-05 regression
+        run: bash helena/cleaning/lab/run.sh
+      - name: Original HAI-06 regression
+        run: bash helena/conversation/lab/run.sh
+      - name: HAI-07 isolated sales
+        run: bash helena/sales/lab/run.sh

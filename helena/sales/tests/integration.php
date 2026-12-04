@@ -1,0 +1,32 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/intake-qualification.php';
+use Synmeron\Helena\Sales\SL;
+use Synmeron\Helena\Orchestration\QuotaLedger;
+use Synmeron\Helena\Conversation\VC;
+ $s=sales();$e=saleEngine($s);$a=actor(45);$op=uid();
+ $q=saleReq($op,'new inquiry',['need'=>need()]);saleReply($e,$a,$q,'draft');
+ $p=convDb('runtime')->prepare('SELECT intent FROM helena.helena_requests WHERE id=?');$p->execute([SL::child($q['id'],'foundation')]);ck($p->fetchColumn()==='cleaning.help','actual foundation intake');
+ $q=saleReq($op,'human review',['mode'=>'conversation','payload'=>['mode'=>'greeting','topic'=>null,'assist'=>false]]);
+ $r=saleReply($e,$a,$q,'bridge');ck($r['data']['code']==='greeting'&&$r['data']['module']==='HAI-06','actual conversation');
+ $q=saleReq($op,'human review',['mode'=>'conversation','payload'=>['mode'=>'help','topic'=>null,'assist'=>true]]);
+ $r=saleReply($e,$a,$q,'pending');
+ $child=VC::child(SL::child($q['id'],'conversation_turn'),'assistance');
+ ck((new QuotaLedger(db('control')))->status($child)['state']==='queued','actual HAI02A queue');
+ $x=saleReq($op,'human review',['mode'=>'advance','payload'=>['request_id'=>$q['id']]]);saleReply($e,$a,$x,'bridge');
+ ck((new QuotaLedger(db('control')))->status($child)['state']==='complete','explicit owner tick');
+ deny(fn()=>$e->respond($a,SL::json(saleReq($op,'human review',['mode'=>'advance','payload'=>['request_id'=>$q['id']]]))),'conversation_expired');
+ $id=manualDoc();$r=saleReply($e,$a,saleReq($op,'human review',['mode'=>'evidence','payload'=>['topic'=>'manual']]),'bridge');ck(in_array($id,array_column($r['data']['references'],'document_id'),true),'actual approved RAG');
+ $ev=evidence();$r=saleReply($e,$a,saleReq($op,'human review',['mode'=>'evidence','payload'=>['topic'=>'safety']]),'bridge');ck(in_array($ev['document'],array_column($r['data']['references'],'document_id'),true),'actual research-linked RAG');
+ $pid=product(chem(),evidenceBridge(),'benign');$q=saleReq($op,'human review',['mode'=>'chemical','payload'=>chemicalSlots($pid)['chemical']]);
+ $r=saleReply($e,$a,$q,'bridge');ck($r['data']['status']==='fixture_validated','actual chemical fixture');
+ skill(cleaning(),'glass_mirrors');$q=saleReq($op,'human review',['mode'=>'cleaning','payload'=>cleaningSlots()['cleaning']]);$r=saleReply($e,$a,$q,'bridge');ck($r['data']['status']==='fixture_preview','actual cleaning preview');
+ $r=saleReply($e,$a,saleReq($op,'human review',['mode'=>'booking','payload'=>[]]),'bridge');ck($r['data']['executed']===false&&$r['data']['availability_confirmed']===false,'booking contract only');
+ $today=gmdate('Y-m-d',time()-86400);
+ $v=['from'=>$today,'through'=>$today,'metrics'=>['revenue_cents'=>1000,'expenses_cents'=>500,'profit_cents'=>500,'margin_bps'=>5000,'overdue_receivable_cents'=>0,'overdue_payable_cents'=>0],'partial'=>false];
+ $r=saleReply($e,$a,saleReq($op,'human review',['mode'=>'finance','payload'=>$v]),'bridge');ck($r['data']['shape_valid']===true&&!isset($r['data']['revenue_cents']),'redacted finance contract');
+ $b=actor(46);$op2=uid();saleReply($e,$b,saleReq($op2,'new inquiry',['need'=>need()]),'draft');
+ $x=saleEngine($s,['fixture-local'=>'unknown']);$q=saleReq($op2,'human review',['mode'=>'conversation','payload'=>['mode'=>'help','topic'=>null,'assist'=>true]]);saleReply($x,$b,$q,'pending');
+ saleReply($x,$b,saleReq($op2,'human review',['mode'=>'advance','payload'=>['request_id'=>$q['id']]]),'review');
+ echo "Actual HAI01, HAI02/03 evidence, HAI02A queue and explicit tick, HAI06 conversation, HAI04/05 preview and contract-only operations: PASS\n";
+

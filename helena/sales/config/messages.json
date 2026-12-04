@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "messages": {
+    "draft": {
+      "en-US": "Synthetic inquiry recorded.",
+      "pt-BR": "Atendimento simulado registrado.",
+      "es-US": "Consulta simulada registrada."
+    },
+    "qualified": {
+      "en-US": "The structured request is ready for a simulated estimate.",
+      "pt-BR": "A solicitação estruturada está pronta para estimativa simulada.",
+      "es-US": "La solicitud estructurada está lista para un presupuesto simulado."
+    },
+    "clarify": {
+      "en-US": "More explicit information or coverage review is required.",
+      "pt-BR": "São necessárias mais informações explícitas ou revisão de cobertura.",
+      "es-US": "Se requieren más datos explícitos o revisión de cobertura."
+    },
+    "review": {
+      "en-US": "Qualified human review is required. No external action was taken.",
+      "pt-BR": "É necessária revisão humana qualificada. Nenhuma ação externa foi executada.",
+      "es-US": "Se requiere revisión humana cualificada. No se realizó ninguna acción externa."
+    },
+    "estimate_ready": {
+      "en-US": "Synthetic estimate available for internal review only.",
+      "pt-BR": "Estimativa simulada disponível somente para revisão interna.",
+      "es-US": "Presupuesto simulado disponible solo para revisión interna."
+    },
+    "requires_revision": {
+      "en-US": "The simulated estimate requires revision; no proposal or booking is authorized.",
+      "pt-BR": "A estimativa simulada requer revisão; nenhuma proposta ou reserva está autorizada.",
+      "es-US": "El presupuesto simulado requiere revisión; no se autoriza propuesta ni reserva."
+    },
+    "proposal_review": {
+      "en-US": "Draft proposal preview; independent approval is required.",
+      "pt-BR": "Prévia de proposta; aprovação independente é necessária.",
+      "es-US": "Vista previa de propuesta; se requiere aprobación independiente."
+    },
+    "reviewed": {
+      "en-US": "Independent synthetic review recorded. No agreement or booking exists.",
+      "pt-BR": "Revisão independente simulada registrada. Não existe contrato ou reserva.",
+      "es-US": "Revisión independiente simulada registrada. No existe contrato ni reserva."
+    },
+    "rejected": {
+      "en-US": "The proposal is not eligible for use.",
+      "pt-BR": "A proposta não está apta para uso.",
+      "es-US": "La propuesta no es apta para uso."
+    },
+    "consent": {
+      "en-US": "Synthetic follow-up consent recorded. No contact was made.",
+      "pt-BR": "Consentimento simulado de acompanhamento registrado. Nenhum contato foi feito.",
+      "es-US": "Consentimiento simulado de seguimiento registrado. No se realizó contacto."
+    },
+    "followup": {
+      "en-US": "Local follow-up review suggestion only. Nothing will be sent automatically.",
+      "pt-BR": "Sugestão local de acompanhamento para revisão. Nada será enviado automaticamente.",
+      "es-US": "Sugerencia local de seguimiento para revisión. No se enviará nada automáticamente."
+    },
+    "optout": {
+      "en-US": "Follow-up consent withdrawn. Future suggestions are suppressed.",
+      "pt-BR": "Consentimento retirado. Sugestões futuras estão suprimidas.",
+      "es-US": "Consentimiento retirado. Se suprimen futuras sugerencias."
+    },
+    "status": {
+      "en-US": "Current synthetic sales status.",
+      "pt-BR": "Status comercial simulado atual.",
+      "es-US": "Estado comercial simulado actual."
+    },
+    "outcome": {
+      "en-US": "Synthetic outcome recorded; no actual sale or revenue is claimed.",
+      "pt-BR": "Resultado simulado registrado; nenhuma venda ou receita real é declarada.",
+      "es-US": "Resultado simulado registrado; no se declara venta ni ingreso real."
+    },
+    "metrics": {
+      "en-US": "Synthetic cohort metrics only; not a forecast or actual revenue.",
+      "pt-BR": "Métricas da coorte simulada; não são previsão nem receita real.",
+      "es-US": "Métricas de cohorte simulada; no son previsión ni ingresos reales."
+    },
+    "unsupported": {
+      "en-US": "This request is outside the controlled sales vocabulary.",
+      "pt-BR": "Esta solicitação está fora do vocabulário comercial controlado.",
+      "es-US": "Esta solicitud está fuera del vocabulario comercial controlado."
+    },
+    "replay": {
+      "en-US": "This request was already admitted. Inspect current status; no operation was repeated.",
+      "pt-BR": "Esta solicitação já foi admitida. Consulte o status atual; nenhuma operação foi repetida.",
+      "es-US": "Esta solicitud ya fue admitida. Consulte el estado actual; no se repitió ninguna operación."
+    },
+    "bridge": {
+      "en-US": "A synthetic read-only module preview is available.",
+      "pt-BR": "Uma prévia simulada de módulo está disponível somente para leitura.",
+      "es-US": "Hay una vista previa simulada del módulo de solo lectura."
+    },
+    "pending": {
+      "en-US": "Simulated assistance is pending explicit owner review.",
+      "pt-BR": "Assistência simulada pendente de revisão explícita do responsável.",
+      "es-US": "Asistencia simulada pendiente de revisión explícita del responsable."
+    },
+    "blocked": {
+      "en-US": "Stop and obtain qualified review. No unsafe operation is authorized.",
+      "pt-BR": "Interrompa e procure avaliação qualificada. Nenhuma operação insegura está autorizada.",
+      "es-US": "Detenga la actividad y solicite revisión cualificada. No se autoriza ninguna operación insegura."
+    },
+    "emergency_911": {
+      "en-US": "For a serious emergency in the United States, call 911 now.",
+      "pt-BR": "Em emergência grave nos Estados Unidos, ligue 911 agora.",
+      "es-US": "En una emergencia grave en Estados Unidos, llame al 911 ahora."
+    },
+    "emergency_poison": {
+      "en-US": "For possible chemical exposure in the United States, contact Poison Control at 1-800-222-1222; call 911 for serious emergencies.",
+      "pt-BR": "Para possível exposição química nos Estados Unidos, contate Poison Control pelo 1-800-222-1222; em emergência grave, ligue 911.",
+      "es-US": "Para posible exposición química en Estados Unidos, contacte Poison Control al 1-800-222-1222; en emergencia grave, llame al 911."
+    }
+  }
+}

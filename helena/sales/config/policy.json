@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "mode": "fixture_only",
+  "pricing_version": 1,
+  "canonical_estimator_blob_sha1": "b408029cef23f2d184e5f415c972a46083e34829",
+  "max_actor_active": 20,
+  "max_tenant_active": 100,
+  "opportunity_ttl_days": 30,
+  "quote_ttl_hours": 24,
+  "max_versions": 5,
+  "max_followups": 3,
+  "followup_spacing_hours": 72,
+  "followup_timezone": "America/New_York",
+  "max_request_bytes": 8192,
+  "max_response_bytes": 8192,
+  "synthetic_price_policy": {
+    "hourly_cents": 2200,
+    "burden_bps": 2000,
+    "materials_cents": 1500,
+    "mile_cents": 100,
+    "overhead_cents": 2000,
+    "contingency_bps": 0,
+    "fee_bps": 0,
+    "fee_fixed_cents": 0,
+    "margin_bps": 3000,
+    "minimum_cents": 12000,
+    "discount_bps": {
+      "onetime": 0,
+      "monthly": 500,
+      "biweekly": 1000,
+      "weekly": 1500
+    },
+    "extras": {
+      "oven": {
+        "price_cents": 3500,
+        "person_minutes": 30,
+        "materials_cents": 100
+      },
+      "refrigerator": {
+        "price_cents": 3500,
+        "person_minutes": 30,
+        "materials_cents": 100
+      },
+      "interior_windows": {
+        "price_cents": 3500,
+        "person_minutes": 30,
+        "materials_cents": 100
+      },
+      "inside_cabinets": {
+        "price_cents": 3500,
+        "person_minutes": 30,
+        "materials_cents": 100
+      },
+      "bed_linen": {
+        "price_cents": 3500,
+        "person_minutes": 30,
+        "materials_cents": 100
+      },
+      "baseboards": {
+        "price_cents": 3500,
+        "person_minutes": 30,
+        "materials_cents": 100
+      }
+    }
+  }
+}
