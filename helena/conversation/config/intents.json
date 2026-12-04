@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "intents": {
+    "greeting": {
+      "en-US": [
+        "hello",
+        "hi"
+      ],
+      "pt-BR": [
+        "olá",
+        "ola",
+        "oi"
+      ],
+      "es-US": [
+        "hola"
+      ]
+    },
+    "help": {
+      "en-US": [
+        "help",
+        "what can you do"
+      ],
+      "pt-BR": [
+        "ajuda",
+        "o que você faz"
+      ],
+      "es-US": [
+        "ayuda",
+        "qué puedes hacer"
+      ]
+    },
+    "knowledge.lookup": {
+      "en-US": [
+        "knowledge lookup",
+        "cleaning knowledge"
+      ],
+      "pt-BR": [
+        "consultar conhecimento",
+        "conhecimento de limpeza"
+      ],
+      "es-US": [
+        "consultar conocimiento",
+        "conocimiento de limpieza"
+      ]
+    },
+    "research.request": {
+      "en-US": [
+        "research",
+        "research request"
+      ],
+      "pt-BR": [
+        "pesquisar",
+        "solicitar pesquisa"
+      ],
+      "es-US": [
+        "investigar",
+        "solicitar investigación"
+      ]
+    },
+    "chemical.safety": {
+      "en-US": [
+        "chemical safety",
+        "chemical check"
+      ],
+      "pt-BR": [
+        "segurança química",
+        "verificar produto"
+      ],
+      "es-US": [
+        "seguridad química",
+        "verificar producto"
+      ]
+    },
+    "cleaning.sop": {
+      "en-US": [
+        "cleaning sop",
+        "cleaning procedure"
+      ],
+      "pt-BR": [
+        "procedimento de limpeza",
+        "sop de limpeza"
+      ],
+      "es-US": [
+        "procedimiento de limpieza",
+        "protocolo de limpieza"
+      ]
+    },
+    "cleaning.equipment": {
+      "en-US": [
+        "equipment check",
+        "cleaning equipment"
+      ],
+      "pt-BR": [
+        "verificar equipamento",
+        "equipamentos de limpeza"
+      ],
+      "es-US": [
+        "verificar equipo",
+        "equipos de limpieza"
+      ]
+    },
+    "cleaning.productivity": {
+      "en-US": [
+        "productivity",
+        "estimate cleaning time"
+      ],
+      "pt-BR": [
+        "produtividade",
+        "estimar tempo de limpeza"
+      ],
+      "es-US": [
+        "productividad",
+        "estimar tiempo de limpieza"
+      ]
+    },
+    "academy.training": {
+      "en-US": [
+        "academy training",
+        "training"
+      ],
+      "pt-BR": [
+        "treinamento",
+        "treinamento academy"
+      ],
+      "es-US": [
+        "capacitación",
+        "formación academy"
+      ]
+    },
+    "quality.inspect": {
+      "en-US": [
+        "quality inspection",
+        "inspection"
+      ],
+      "pt-BR": [
+        "inspeção de qualidade",
+        "inspeção"
+      ],
+      "es-US": [
+        "inspección de calidad",
+        "inspección"
+      ]
+    },
+    "conversation.clarify": {
+      "en-US": [
+        "continue",
+        "clarify"
+      ],
+      "pt-BR": [
+        "continuar",
+        "esclarecer"
+      ],
+      "es-US": [
+        "continuar conversación",
+        "aclarar"
+      ]
+    },
+    "handoff.request": {
+      "en-US": [
+        "human review",
+        "supervisor"
+      ],
+      "pt-BR": [
+        "revisão humana",
+        "supervisor humano"
+      ],
+      "es-US": [
+        "revisión humana",
+        "supervisor humano"
+      ]
+    }
+  }
+}

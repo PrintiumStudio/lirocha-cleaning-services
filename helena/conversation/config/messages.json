@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "messages": {
+    "greeting": {
+      "en-US": "Hello! This is the HELENA laboratory. I can help explore cleaning workflows.",
+      "pt-BR": "Olá! Este é o laboratório HELENA. Posso ajudar a explorar processos de limpeza.",
+      "es-US": "¡Hola! Este es el laboratorio HELENA. Puedo ayudar a explorar procesos de limpieza."
+    },
+    "help": {
+      "en-US": "I can preview knowledge, safety, cleaning, equipment, productivity, training and inspection. All results are simulated.",
+      "pt-BR": "Posso apresentar prévias de conhecimento, segurança, limpeza, equipamentos, produtividade, treinamento e inspeção. Todos os resultados são simulados.",
+      "es-US": "Puedo mostrar vistas previas de conocimiento, seguridad, limpieza, equipos, productividad, capacitación e inspección. Todos los resultados son simulados."
+    },
+    "clarify": {
+      "en-US": "Please provide a supported intent and the required fresh structured information.",
+      "pt-BR": "Informe uma intenção suportada e os dados estruturados atuais necessários.",
+      "es-US": "Indique una intención admitida y los datos estructurados actuales necesarios."
+    },
+    "unsupported": {
+      "en-US": "I cannot interpret this request in the controlled laboratory vocabulary.",
+      "pt-BR": "Não consigo interpretar este pedido no vocabulário controlado do laboratório.",
+      "es-US": "No puedo interpretar esta solicitud en el vocabulario controlado del laboratorio."
+    },
+    "references": {
+      "en-US": "Reviewed synthetic knowledge references are available. They are not operational advice.",
+      "pt-BR": "Há referências sintéticas de conhecimento revisadas. Não são instruções operacionais.",
+      "es-US": "Hay referencias sintéticas de conocimiento revisadas. No son instrucciones operativas."
+    },
+    "research_pending": {
+      "en-US": "A synthetic research request is queued for explicit owner collection and independent review. No live research was performed.",
+      "pt-BR": "Uma pesquisa sintética está na fila para coleta explícita pelo responsável e revisão independente. Nenhuma pesquisa real foi realizada.",
+      "es-US": "Una investigación sintética está en cola para recopilación explícita y revisión independiente. No se realizó investigación real."
+    },
+    "insufficient": {
+      "en-US": "Current reviewed evidence is insufficient. Request human review.",
+      "pt-BR": "As evidências revisadas atuais são insuficientes. Solicite revisão humana.",
+      "es-US": "La evidencia revisada actual es insuficiente. Solicite revisión humana."
+    },
+    "chemical_preview": {
+      "en-US": "The fictional chemical fixture passed its defined checks. This does not authorize real chemical use.",
+      "pt-BR": "O cenário químico fictício passou nas verificações definidas. Isso não autoriza uso real de produtos.",
+      "es-US": "El escenario químico ficticio pasó las verificaciones definidas. Esto no autoriza el uso real de productos."
+    },
+    "cleaning_preview": {
+      "en-US": "A reviewed synthetic cleaning preview is available. It does not authorize work.",
+      "pt-BR": "Uma prévia sintética de limpeza revisada está disponível. Não autoriza a execução do serviço.",
+      "es-US": "Hay una vista previa sintética de limpieza revisada. No autoriza el trabajo."
+    },
+    "productivity": {
+      "en-US": "This estimate uses fictional capacity assumptions; it is not a labor standard.",
+      "pt-BR": "A estimativa utiliza hipóteses fictícias de capacidade; não é um padrão de produtividade laboral.",
+      "es-US": "Esta estimación utiliza supuestos ficticios de capacidad; no es una norma laboral."
+    },
+    "training": {
+      "en-US": "This is internal synthetic course information, not a qualification or certificate.",
+      "pt-BR": "Estas são informações de curso interno simulado, não uma qualificação ou certificado.",
+      "es-US": "Esta es información de un curso interno simulado, no una cualificación ni certificado."
+    },
+    "inspection": {
+      "en-US": "This is a simulated inspection result, not verification of actual work.",
+      "pt-BR": "Este é um resultado de inspeção simulado, não uma verificação de trabalho real.",
+      "es-US": "Este es un resultado de inspección simulado, no una verificación de trabajo real."
+    },
+    "blocked": {
+      "en-US": "Stop and obtain qualified review. No chemical mixture or unsafe operation is authorized.",
+      "pt-BR": "Interrompa e procure avaliação qualificada. Nenhuma mistura ou operação insegura está autorizada.",
+      "es-US": "Detenga la actividad y busque revisión cualificada. No se autoriza ninguna mezcla ni operación insegura."
+    },
+    "emergency_911": {
+      "en-US": "If this is a serious emergency in the United States, call 911 now.",
+      "pt-BR": "Se for uma emergência grave nos Estados Unidos, ligue 911 agora.",
+      "es-US": "Si es una emergencia grave en Estados Unidos, llame al 911 ahora."
+    },
+    "emergency_poison": {
+      "en-US": "For possible chemical exposure in the United States, contact Poison Control at 1-800-222-1222. Call 911 for a serious emergency.",
+      "pt-BR": "Para possível exposição química nos Estados Unidos, contate o Poison Control pelo 1-800-222-1222. Em emergência grave, ligue 911.",
+      "es-US": "Para una posible exposición química en Estados Unidos, contacte Poison Control al 1-800-222-1222. En una emergencia grave, llame al 911."
+    },
+    "review": {
+      "en-US": "A qualified human review is required. No action was authorized or dispatched.",
+      "pt-BR": "É necessária revisão humana qualificada. Nenhuma ação foi autorizada ou encaminhada automaticamente.",
+      "es-US": "Se requiere revisión humana cualificada. No se autorizó ni envió ninguna acción."
+    },
+    "assistance_pending": {
+      "en-US": "Simulated assistance is pending. Only an explicit owner worker tick may advance it.",
+      "pt-BR": "A assistência simulada está pendente. Somente uma execução explícita pelo responsável pode avançá-la.",
+      "es-US": "La asistencia simulada está pendiente. Solo una ejecución explícita del responsable puede avanzarla."
+    },
+    "assistance_complete": {
+      "en-US": "Simulated assistance completed. Submit a fresh request for current evidence.",
+      "pt-BR": "A assistência simulada foi concluída. Envie um novo pedido para obter evidências atuais.",
+      "es-US": "La asistencia simulada terminó. Envíe una solicitud nueva para obtener evidencia actual."
+    },
+    "replay_review": {
+      "en-US": "This turn was already admitted. To avoid replaying actions or relying on stale evidence, submit a new request.",
+      "pt-BR": "Esta interação já foi admitida. Para evitar repetir ações ou reutilizar evidências desatualizadas, envie um novo pedido.",
+      "es-US": "Esta interacción ya fue admitida. Para evitar repetir acciones o reutilizar evidencia desactualizada, envíe una solicitud nueva."
+    }
+  }
+}

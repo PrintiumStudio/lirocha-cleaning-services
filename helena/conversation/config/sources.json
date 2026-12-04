@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "mode": "reference_only",
+  "references": [
+    {
+      "institution": "MIT",
+      "url": "https://web.mit.edu/6.102/www/sp26/",
+      "purpose": "contracts_and_invariants",
+      "enabled": false
+    },
+    {
+      "institution": "MIT EHS",
+      "url": "https://ehs.mit.edu/workplace-safety-program/hazard-communication/",
+      "purpose": "safety",
+      "enabled": false
+    },
+    {
+      "institution": "Harvard",
+      "url": "https://cs50.harvard.edu/web/weeks/7/",
+      "purpose": "testing_ci",
+      "enabled": false
+    },
+    {
+      "institution": "Yale",
+      "url": "https://ehs.yale.edu/safety-data-sheets",
+      "purpose": "safety_handoff",
+      "enabled": false
+    },
+    {
+      "institution": "NIST",
+      "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+      "purpose": "risk_governance",
+      "enabled": false
+    },
+    {
+      "institution": "OWASP",
+      "url": "https://genai.owasp.org/llm-top-10/",
+      "purpose": "untrusted_context",
+      "enabled": false
+    }
+  ]
+}

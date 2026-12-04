@@ -1,0 +1,43 @@
+name: Helena HAI-06 Conversation Quality Gate
+on:
+  push:
+    branches: [feature/helena-hai-06-conversation]
+permissions:
+  contents: read
+concurrency:
+  group: helena-hai-06-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  conversation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact approved additive scope
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          base='9cde4ef55bb49ee66346206edc5b99635b28a133'
+          expected=set(["helena/conversation/config/intents.json","helena/conversation/config/messages.json","helena/conversation/config/policy.json","helena/conversation/config/sources.json","helena/conversation/src/Contracts.php","helena/conversation/src/LocaleRegistry.php","helena/conversation/src/IntentClassifier.php","helena/conversation/src/SlotPolicy.php","helena/conversation/src/DialoguePolicy.php","helena/conversation/src/MemoryPolicy.php","helena/conversation/src/PrivacyPolicy.php","helena/conversation/src/SafetyRouter.php","helena/conversation/src/FoundationBridge.php","helena/conversation/src/OrchestrationBridge.php","helena/conversation/src/EvidencePolicy.php","helena/conversation/src/ResearchBridge.php","helena/conversation/src/KnowledgeBridge.php","helena/conversation/src/ChemicalBridge.php","helena/conversation/src/CleaningBridge.php","helena/conversation/src/HandoffPolicy.php","helena/conversation/src/ResponseComposer.php","helena/conversation/src/EvaluationPolicy.php","helena/conversation/src/SessionStore.php","helena/conversation/src/ConversationEngine.php","helena/conversation/migrations/001_conversation.sql","helena/conversation/tests/intent-locale.php","helena/conversation/tests/dialogue-memory.php","helena/conversation/tests/grounded-response.php","helena/conversation/tests/integration.php","helena/conversation/tests/security-recovery.php","helena/conversation/tests/adversarial.php","helena/conversation/lab/compose.yml","helena/conversation/lab/run.sh","docs/helena/HAI-06-CONVERSATION-ENGINE.md","docs/helena/ADR-HELENA-CONVERSATION-TRUST.md",".github/workflows/helena-conversation-quality-gate.yml"])
+          subprocess.check_call(['git','merge-base','--is-ancestor',base,'HEAD'])
+          diff=subprocess.check_output(['git','diff','--name-status',base,'HEAD'],text=True).splitlines()
+          assert len(diff)==36 and set(diff)=={'A\t'+p for p in expected}, diff
+          print('Exact 36 additive files: PASS')
+          PY
+      - name: Original HAI-01 regression
+        run: bash helena/lab/run.sh
+      - name: Original HAI-02 regression
+        run: bash helena/knowledge/lab/run.sh
+      - name: Original HAI-02A regression
+        run: bash helena/orchestration/lab/run.sh
+      - name: Original HAI-03 regression
+        run: bash helena/research/lab/run.sh
+      - name: Original HAI-04 regression
+        run: bash helena/chemical/lab/run.sh
+      - name: Original HAI-05 regression
+        run: bash helena/cleaning/lab/run.sh
+      - name: HAI-06 isolated conversation
+        run: bash helena/conversation/lab/run.sh
