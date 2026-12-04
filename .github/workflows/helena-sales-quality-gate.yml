@@ -1,7 +1,7 @@
 name: Helena HAI-07 Sales CRM Quality Gate
 on:
   push:
-    branches: [feature/helena-hai-07-sales-crm]
+    branches: [feature/helena-hai-07-sales-crm, security/phpmailer-7.4.1-hai07]
 permissions:
   contents: read
 concurrency:
@@ -19,13 +19,52 @@ jobs:
       - name: Exact approved additive scope
         run: |
           python3 - <<'PY'
-          import subprocess
+          import json, os, subprocess
           base='cb8c4470df3f48ae17525bb35f56e814186cf316'
           expected=set(["helena/sales/config/intents.json","helena/sales/config/messages.json","helena/sales/config/policy.json","helena/sales/config/sources.json","helena/sales/src/Contracts.php","helena/sales/src/LocaleRegistry.php","helena/sales/src/IntentClassifier.php","helena/sales/src/HomeDnaBridge.php","helena/sales/src/ScopePolicy.php","helena/sales/src/QualificationPolicy.php","helena/sales/src/QuoteBridge.php","helena/sales/src/ProposalPolicy.php","helena/sales/src/ReviewPolicy.php","helena/sales/src/ConsentPolicy.php","helena/sales/src/FollowUpPolicy.php","helena/sales/src/ConversionPolicy.php","helena/sales/src/CrmBridge.php","helena/sales/src/FoundationBridge.php","helena/sales/src/EvidenceBridge.php","helena/sales/src/ConversationBridge.php","helena/sales/src/OperationsBridge.php","helena/sales/src/ResponseComposer.php","helena/sales/src/EvaluationPolicy.php","helena/sales/src/MetricsEngine.php","helena/sales/src/SalesStore.php","helena/sales/src/SalesEngine.php","helena/sales/migrations/001_sales.sql","helena/sales/tests/intake-qualification.php","helena/sales/tests/quote-profit.php","helena/sales/tests/proposal-review.php","helena/sales/tests/followup-consent.php","helena/sales/tests/conversion-metrics.php","helena/sales/tests/integration.php","helena/sales/tests/security-recovery.php","helena/sales/tests/adversarial.php","helena/sales/lab/compose.yml","helena/sales/lab/run.sh","docs/helena/HAI-07-SALES-CRM.md","docs/helena/ADR-HELENA-SALES-AUTHORITY.md",".github/workflows/helena-sales-quality-gate.yml"])
           subprocess.check_call(['git','merge-base','--is-ancestor',base,'HEAD'])
-          diff=subprocess.check_output(['git','diff','--name-status',base,'HEAD'],text=True).splitlines()
-          assert len(diff)==40 and set(diff)=={'A\t'+p for p in expected}, diff
-          print('Exact 40 additive files: PASS')
+          def changes(start,end):
+              return subprocess.check_output(['git','diff','--no-renames','--name-status',start,end],text=True).splitlines()
+          def exact(start,end,wanted):
+              actual=changes(start,end)
+              if len(actual)!=len(wanted) or set(actual)!=wanted:
+                  raise SystemExit(f'Unauthorized scope {start}..{end}: {actual}')
+          additive={'A\t'+p for p in expected}
+          if len(additive)!=40:
+              raise SystemExit('Expected exactly 40 approved additions')
+          ref=os.environ['GITHUB_REF']
+          if ref=='refs/heads/feature/helena-hai-07-sales-crm':
+              exact(base,'HEAD',additive)
+              print('Exact 40 additive files: PASS')
+          elif ref=='refs/heads/security/phpmailer-7.4.1-hai07':
+              sales='49fec35a094bcb472373e5ec06723a4258c1b51f'
+              security='cd344a0c8c95d342669cdada0c11b27b404a14c0'
+              composer={'M\tbackend/composer.json','M\tbackend/composer.lock'}
+              workflow={'M\t.github/workflows/helena-sales-quality-gate.yml'}
+              for parent,child in [(base,sales),(sales,security),(security,'HEAD')]:
+                  subprocess.check_call(['git','merge-base','--is-ancestor',parent,child])
+              exact(base,sales,additive)
+              exact(sales,security,composer)
+              exact(security,'HEAD',workflow)
+              exact(base,'HEAD',additive|composer)
+              def load(revision,path):
+                  return json.loads(subprocess.check_output(['git','show',revision+':'+path],text=True))
+              manifest=load('HEAD','backend/composer.json')
+              lock=load('HEAD','backend/composer.lock')
+              previous=load(sales,'backend/composer.json')
+              previous['require']['phpmailer/phpmailer']='7.4.1'
+              if manifest!=previous:
+                  raise SystemExit('Unexpected Composer manifest changes')
+              packages=lock['packages']
+              if len(packages)!=1 or packages[0]['name']!='phpmailer/phpmailer' or packages[0]['version']!='v7.4.1' or packages[0]['source']['reference']!='4ddb1d8485a4216f8a97beaf185361669c619dc2':
+                  raise SystemExit('Unapproved PHPMailer lock')
+              prior_lock=load(sales,'backend/composer.lock')
+              if {k:v for k,v in lock.items() if k not in ('content-hash','packages')}!={k:v for k,v in prior_lock.items() if k not in ('content-hash','packages')}:
+                  raise SystemExit('Other dependencies or lock metadata changed')
+              print('Original 40 additions + exactly two approved Composer modifications: PASS')
+              print('Integrated validation workflow only; approved dependency and prior lock entries preserved: PASS')
+          else:
+              raise SystemExit('Unapproved branch for HAI-07 validation')
           PY
       - name: Original HAI-01 regression
         run: bash helena/lab/run.sh
