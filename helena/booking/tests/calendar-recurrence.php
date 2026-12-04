@@ -18,5 +18,14 @@ $cal=['date'=>'2027-03-07','complete'=>true,'as_of'=>'2027-03-01T00:00:00Z','int
 ck(CalendarPolicy::blocked(CalendarPolicy::validate($cal),$b['slots'][0],true),'shared conflict');
 deny(fn()=>CalendarPolicy::fresh($cal,'2027-03-01T00:15:00Z'),'booking_calendar');
 $cal['complete']=false;deny(fn()=>CalendarPolicy::fresh($cal,'2027-03-01T00:00:01Z'),'booking_calendar');
-echo "Actual recurrence/DST/month-end/round-trip/break logic and explicit fresh calendar: PASS\n";
+$s=bookings();$e=bookEngine($s);$a=actor(77);$b=actor(78);$sale=sold($a,$b,'weekly');$sp=spec(12,540,2);$rid=requestBooking($e,$a,$sale,$sp);
+$res=setupResource($e,$a,$sp['date']);$second=BookingPlanner::dates($sp['date'],'weekly',2)[1];calendar($e,$a,$res,$second);
+$other=setupResource($e,$a,$sp['date'],2,null,[],false);
+$r=br($e,$a,bq($rid,'recurring booking',['mode'=>'preview','candidates'=>[candidate($res),candidate($other)]]),'options')['data'];
+ck(count($r['options'])===1&&$r['options'][0]['visits']===2&&count($r['rejected'])===1,'all recurring dates must have complete snapshots');
+$q=bq($rid,'recurring booking',['mode'=>'save','candidate'=>candidate($res),'sha256'=>$r['options'][0]['sha256'],'reviewer'=>$b->id]);$p=br($e,$a,$q,'proposed')['data'];
+ck((int)$s->q('SELECT count(*) FROM booking.booking_slots WHERE proposal_id=?',[$p['proposal']])->fetchColumn()===2,'two immutable slots saved');
+calendar($e,$a,$res,$second,1,[],false);
+deny(fn()=>reviewBooking($e,$b,$rid,$p),'booking_calendar');
+echo "Actual recurrence/DST/month-end/round-trip/break logic and explicit fresh complete calendars for every visit: PASS\n";
 

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/contracts-locale.php';
 use Synmeron\Helena\Booking\{BK,SalesBridge,FinancePolicy,RouteBridge};
-$s=bookings();$e=bookEngine($s);$a=actor(63);$b=actor(64);$p=sold($a,$b);$bridge=new SalesBridge(bookingDb());$proof=$bridge->proof($a->id,$p['op'],$p['proposal'],$s->now());
+$s=bookings();$e=bookEngine($s);$a=actor(63);$b=actor(64);$p=sold($a,$b,'onetime',false);$bridge=new SalesBridge(bookingDb());deny(fn()=>$bridge->proof($a->id,$p['op'],$p['proposal'],$s->now()),'booking_sales_stale');winSale($a,$p);$proof=$bridge->proof($a->id,$p['op'],$p['proposal'],$s->now());
 ck($proof['price_cents']===16036&&$proof['quote']['result']['onsite_minutes']===43,'actual HAI07 accepted cents and duration');
 $r=RouteBridge::units(candidate(uid())['route']);$f=FinancePolicy::check($proof,cap(),$r);ck($f['travel_minutes']===24&&$f['distance_hundredths']===100,'actual units and quote budget');
 deny(fn()=>FinancePolicy::check($proof,cap(['crew'=>1]),$r),'booking_finance');

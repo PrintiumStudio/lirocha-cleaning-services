@@ -83,7 +83,7 @@ final class BookingStore{
    $n=$this->version('booking_coverage','owner_id=? AND resource_id IS NOT DISTINCT FROM CAST(? AS uuid)',[$owner,$v['resource']],$v['expected']);
    $this->q("INSERT INTO booking.booking_coverage(owner_id,resource_id,version,payload,sha256,expires_at) VALUES (?,?,?,?,?,CAST(? AS timestamptz)+interval '24 hours')",[$owner,$v['resource'],$n,BK::json($v['config']),BK::digest($v['config']),$now]);$this->audit($owner,null,'coverage');
   }else{
-   $this->resource($owner,$v['resource']);$cal=$v['config'];CalendarPolicy::fresh($cal,$now);
+   $this->resource($owner,$v['resource']);$cal=$v['config'];CalendarPolicy::evidenceTime($cal,$now);
    $n=$this->version('booking_calendar','resource_id=? AND local_date=?',[$v['resource'],$cal['date']],$v['expected']);
    $this->q("INSERT INTO booking.booking_calendar(resource_id,local_date,version,payload,sha256,expires_at) VALUES (?,?,?,?,?,CAST(? AS timestamptz)+interval '15 minutes')",[$v['resource'],$cal['date'],$n,BK::json($cal),BK::digest($cal),$cal['as_of']]);$this->audit($owner,null,'calendar');
   }
@@ -110,7 +110,9 @@ final class BookingStore{
    if($cv['date']!==$slot['date']||CalendarPolicy::blocked($cv,$slot))throw new Denied('booking_conflict');
    $refs[]=['date'=>$slot['date'],'version'=>(int)$cal['version'],'sha256'=>$cal['sha256']];
    // Shared busy intervals are conservative, even when another owner's evidence expires.
-   foreach($this->q('SELECT DISTINCT ON (resource_id) resource_id,payload,sha256 FROM booking.booking_calendar WHERE local_date=? ORDER BY resource_id,version DESC',[$slot['date']])->fetchAll(PDO::FETCH_ASSOC) as $shared)if(CalendarPolicy::blocked($this->saved($shared),$slot,true))throw new Denied('booking_conflict');
+   foreach($this->q('SELECT DISTINCT ON (resource_id) resource_id,payload,sha256 FROM booking.booking_calendar WHERE local_date=? ORDER BY resource_id,version DESC',[$slot['date']])->fetchAll(PDO::FETCH_ASSOC) as $shared){
+    $sc=$this->saved($shared);if(!$sc['complete']||CalendarPolicy::blocked($sc,$slot,true))throw new Denied('booking_conflict');
+   }
    $args=[$exclude,$resource,$req['property_key'],$slot['occupied_until'],$slot['occupied_from']];
    if($this->q("SELECT 1 FROM booking.booking_slots s JOIN booking.booking_proposals p ON p.id=s.proposal_id JOIN booking.booking_requests r ON r.id=p.request_id WHERE p.id IS DISTINCT FROM CAST(? AS uuid) AND p.state IN ('proposed','reviewed') AND p.expires_at>clock_timestamp() AND (p.resource_id=? OR r.property_key=?) AND s.occupied_from<CAST(? AS timestamptz) AND s.occupied_until>CAST(? AS timestamptz) LIMIT 1",$args)->fetchColumn())throw new Denied('booking_conflict');
    $affinity+=(int)$this->q("SELECT count(*) FROM booking.booking_slots s JOIN booking.booking_proposals p ON p.id=s.proposal_id WHERE p.id IS DISTINCT FROM CAST(? AS uuid) AND p.resource_id=? AND p.city=? AND s.local_date=? AND p.state IN ('proposed','reviewed') AND p.expires_at>clock_timestamp()",[$exclude,$resource,$proof['city'],$slot['date']])->fetchColumn();
@@ -123,7 +125,13 @@ final class BookingStore{
   if(!LifecyclePolicy::current($p,$now))throw new Denied('booking_expired');
   $snapshot=$this->saved($p);$proof=$this->proof($req,$now);
   $fresh=$this->candidate($req,$proof,$snapshot['spec'],['resource'=>$p['resource_id'],'route'=>$snapshot['route_input']],$now,$p['id']);
-  if(!hash_equals($p['sha256'],$fresh['sha256']))throw new Denied('booking_stale');return $snapshot;
+  if(!hash_equals($p['sha256'],$fresh['sha256']))throw new Denied('booking_stale');
+  $persisted=$this->q('SELECT ordinal,local_date,starts_at,ends_at,occupied_from,occupied_until FROM booking.booking_slots WHERE proposal_id=? ORDER BY ordinal',[$p['id']])->fetchAll(PDO::FETCH_ASSOC);
+  if(count($persisted)!==count($snapshot['slots']))throw new Denied('booking_integrity');
+  foreach($persisted as $i=>$row){
+   $slot=$snapshot['slots'][$i];if((int)$row['ordinal']!==$slot['ordinal']||$row['local_date']!==$slot['date'])throw new Denied('booking_integrity');
+   foreach(['starts_at','ends_at','occupied_from','occupied_until'] as $k)if(strtotime($row[$k])!==strtotime($slot[$k]))throw new Denied('booking_integrity');
+  }return $snapshot;
  }
  private function options(array $req,array $spec,array $candidates,string $now,?string $exclude=null):array{
   $proof=$this->proof($req,$now);$good=[];$bad=[];
@@ -194,9 +202,28 @@ final class BookingStore{
    if(in_array($state,LifecyclePolicy::ACTIVE,true)){if(!LifecyclePolicy::current($p,$now))$state='expired';else try{$plan=$this->current($req,$p,$now);$fresh=true;}catch(Denied){$fresh=false;}}
    if($i==='booking.status')return ['code'=>'status','data'=>['proposal'=>$p['id'],'state'=>$state,'current'=>$fresh]];
    if(!$fresh||$state!=='reviewed')return ['code'=>'review','data'=>[]];
-   return ['code'=>'dispatch','data'=>['checklist'=>['verify_actual_calendar','verify_actual_crew','review_safety','obtain_separate_dispatch_approval'],'eta'=>\LiRocha\Core\SmartETA::unavailable(),'insertion'=>$v['insertion']===null?null:RouteBridge::insertion($v['insertion'])]];
+   return ['code'=>'dispatch','data'=>['checklist'=>['verify_actual_calendar','verify_actual_crew','review_safety','obtain_separate_dispatch_approval'],'eta'=>\LiRocha\Core\SmartETA::unavailable(),'insertion'=>$v['insertion']===null?null:$this->dispatchInsertion($req,$plan,$v['insertion'],$now)]];
   }
   throw new Denied('booking_invalid');
+ }
+ private function dispatchInsertion(array $req,array $plan,array $input,string $now):array{
+  // Optional insertion is a separate hypothetical preview, never a reservation or alternate saved plan.
+  $v=RouteBridge::insertionInput($input);$proof=$this->proof($req,$now);$c=$v['context']['candidate'];
+  if($c['duration_minutes']!==$plan['finance']['onsite_minutes']||$c['price_cents']!==$proof['price_cents'])throw new Denied('booking_stale');
+  $cap=CapacityPolicy::validate($this->saved($this->row('SELECT * FROM booking.booking_capacity WHERE resource_id=? ORDER BY version DESC LIMIT 1',[$plan['resource']])));
+  $i=$v['input'];foreach(['work_start'=>'work_start','work_end'=>'work_end','lunch_start'=>'break_start','lunch_end'=>'break_end','buffer_minutes'=>'buffer_minutes'] as $a=>$b)if($i[$a]!==$cap[$b])throw new Denied('booking_stale');
+  if($i['cost_cents_per_mile']!==\Synmeron\Helena\Sales\SL::policy()['synthetic_price_policy']['mile_cents'])throw new Denied('booking_finance');
+  $dates=array_column($plan['slots'],'date');
+  foreach($v['context']['days'] as $day){
+   if(!in_array($day['date'],$dates,true)||$day['blocked'])throw new Denied('booking_calendar');
+   $row=$this->row('SELECT * FROM booking.booking_calendar WHERE resource_id=? AND local_date=? ORDER BY version DESC LIMIT 1',[$plan['resource'],$day['date']]);$cal=$this->saved($row);CalendarPolicy::fresh($cal,$now);
+   $expected=[];foreach($cal['intervals'] as $interval){if($interval['kind']!=='busy')throw new Denied('booking_calendar');$expected[]=[$interval['start'],$interval['end']];}
+   $supplied=array_map(fn($j)=>[$j['start'],$j['end']],$day['visits']);if($supplied!==$expected)throw new Denied('booking_calendar');
+   // Existing simulated proposals on this resource are not represented by arbitrary job IDs.
+   // Do not produce an insertion result if the context cannot account for them.
+   if($this->q("SELECT 1 FROM booking.booking_slots s JOIN booking.booking_proposals p ON p.id=s.proposal_id WHERE p.resource_id=? AND s.local_date=? AND p.state IN ('proposed','reviewed') AND p.expires_at>clock_timestamp() AND p.request_id<>? LIMIT 1",[$plan['resource'],$day['date'],$req['id']])->fetchColumn())throw new Denied('booking_calendar');
+  }
+  $r=RouteBridge::insertion($v);return $r+['requires_separate_planning_review'=>true,'current_proposal_unchanged'=>true,'availability_confirmed'=>false];
  }
  private function optionView(array $r):array{
   // Return only bounded summaries; reviewer may inspect complete selected slots after save.

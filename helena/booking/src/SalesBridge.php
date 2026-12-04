@@ -20,7 +20,7 @@ final class SalesBridge{
   $quote=BK::decode($e['payload']);if(!hash_equals($e['sha256'],SL::digest($quote)))throw new Denied('booking_sales_integrity');
   try{$quote=QuoteBridge::verify($quote,$need,(int)$o['revision']);}catch(\Throwable){throw new Denied('booking_sales_stale');}
   $p=$this->row('SELECT id,opportunity_id,version,estimate_id,estimate_sha256,author_id,reviewer_id,payload,sha256,expires_at FROM sales.sales_proposals WHERE opportunity_id=? ORDER BY version DESC LIMIT 1',[$op]);
-  if($p['id']!==$proposal||$p['estimate_id']!==$e['id']||!hash_equals($p['estimate_sha256'],$e['sha256'])||$p['author_id']===$p['reviewer_id']||strtotime($p['expires_at'])<=strtotime($now))throw new Denied('booking_sales_stale');
+  if($p['id']!==$proposal||$p['estimate_id']!==$e['id']||!hash_equals($p['estimate_sha256'],$e['sha256'])||(int)$p['author_id']===(int)$p['reviewer_id']||strtotime($p['expires_at'])<=strtotime($now))throw new Denied('booking_sales_stale');
   $preview=BK::decode($p['payload']);if(!hash_equals($p['sha256'],SL::digest($preview))||!hash_equals(SL::digest($preview),SL::digest(ProposalPolicy::preview($quote,$need,BK::stamp($p['expires_at'])))))throw new Denied('booking_sales_integrity');
   $r=$this->row('SELECT proposal_id,seq,reviewer_id,decision FROM sales.sales_reviews WHERE proposal_id=? ORDER BY seq DESC LIMIT 1',[$proposal]);
   if($r['decision']!=='approve'||(int)$r['seq']!==1||(int)$r['reviewer_id']!==(int)$p['reviewer_id'])throw new Denied('booking_sales_stale');

@@ -20,12 +20,13 @@ function spec(int $days=2,int $minute=540,int $count=1):array{return ['date'=>(n
 function cap(array $x=[]):array{return array_replace(['crew'=>2,'weekdays'=>[1,2,3,4,5,6,7],'work_start'=>420,'work_end'=>1080,'break_start'=>720,'break_end'=>780,'buffer_minutes'=>2],$x);}
 function cov(array $x=[]):array{return array_replace(['mode'=>'road','max_tenths_mile'=>100,'max_minutes'=>60,'included'=>['Manchester'],'excluded'=>[]],$x);}
 function candidate(string $res,array $x=[]):array{return ['resource'=>$res,'route'=>array_replace(['out_seconds'=>600,'in_seconds'=>600,'out_meters'=>800,'in_meters'=>800,'air_tenths'=>4],$x)];}
-function sold(Actor $a,Actor $reviewer,string $freq='onetime'):array{
+function sold(Actor $a,Actor $reviewer,string $freq='onetime',bool $convert=true):array{
  $s=saleEngine(sales());$op=uid();saleReply($s,$a,saleReq($op,'new inquiry',['need'=>need(['frequency'=>$freq])]),'draft');
  saleReply($s,$a,saleReq($op,'qualify lead',['expected_revision'=>1]),'qualified');
  $q=saleReq($op,'estimate',quoteInput());saleReply($s,$a,$q,'estimate_ready');$est=$q['id'];$q=saleReq($op,'proposal',['estimate_id'=>$est,'reviewer_id'=>$reviewer->id]);$r=saleReply($s,$a,$q,'proposal_review');$p=['op'=>$op,'estimate'=>$est,'proposal'=>$q['id'],'price'=>$r['data']['price_cents']];approve($s,$reviewer,$p);
- saleReply($s,$a,saleReq($op,'record outcome',['proposal_id'=>$p['proposal'],'outcome'=>'won','evidence'=>'synthetic_acceptance']),'outcome');return $p;
+ if($convert)winSale($a,$p);return $p;
 }
+function winSale(Actor $a,array $p):void{saleReply(saleEngine(sales()),$a,saleReq($p['op'],'record outcome',['proposal_id'=>$p['proposal'],'outcome'=>'won','evidence'=>'synthetic_acceptance']),'outcome');}
 function setupResource(BookingEngine $e,Actor $a,string $date,int $code=1,?int $staff=null,array $busy=[],bool $company=true):string{
  $res=uid();br($e,$a,bq(null,'availability',['mode'=>'resource','resource'=>$res,'code'=>'FIXTURE-'.$code]),'configured',$staff);
  br($e,$a,bq(null,'availability',['mode'=>'capacity','resource'=>$res,'expected'=>0,'config'=>cap()]),'configured');
@@ -33,7 +34,7 @@ function setupResource(BookingEngine $e,Actor $a,string $date,int $code=1,?int $
  br($e,$a,bq(null,'coverage',['mode'=>'coverage','resource'=>$res,'expected'=>0,'config'=>cov()]),'configured');
  calendar($e,$a,$res,$date,0,$busy);return $res;
 }
-function calendar(BookingEngine $e,Actor $a,string $res,string $date,int $version=0,array $busy=[]):void{br($e,$a,bq(null,'availability',['mode'=>'calendar','resource'=>$res,'expected'=>$version,'config'=>['date'=>$date,'complete'=>true,'as_of'=>gmdate('Y-m-d\TH:i:s\Z'),'intervals'=>$busy]]),'configured');}
+function calendar(BookingEngine $e,Actor $a,string $res,string $date,int $version=0,array $busy=[],bool $complete=true):void{br($e,$a,bq(null,'availability',['mode'=>'calendar','resource'=>$res,'expected'=>$version,'config'=>['date'=>$date,'complete'=>$complete,'as_of'=>gmdate('Y-m-d\TH:i:s\Z'),'intervals'=>$busy]]),'configured');}
 function requestBooking(BookingEngine $e,Actor $a,array $sale,array $spec,?string $property=null,?string $rid=null):string{$rid??=uid();br($e,$a,bq($rid,'booking request',['opportunity'=>$sale['op'],'proposal'=>$sale['proposal'],'property'=>$property??uid(),'spec'=>$spec]),'request');return $rid;}
 function previewBooking(BookingEngine $e,Actor $a,string $rid,array $c):array{return br($e,$a,bq($rid,'booking preview',['mode'=>'preview','candidates'=>[$c]]),'options')['data'];}
 function saveBooking(BookingEngine $e,Actor $a,Actor $b,string $rid,array $c,string $sha):array{$q=bq($rid,'booking preview',['mode'=>'save','candidate'=>$c,'sha256'=>$sha,'reviewer'=>$b->id]);return br($e,$a,$q,'proposed')['data'];}

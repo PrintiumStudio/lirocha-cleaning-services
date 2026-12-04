@@ -50,6 +50,9 @@ dc run --rm -T test-a sh -ec 'find src tests -name "*.php" -exec php -l {} \;'
 for side in a b; do
  for t in contracts-locale sales-finance calendar-recurrence coverage-routing capacity-conflicts proposal-lifecycle integration-turnover security-recovery; do dc run --rm -T "test-$side" php "tests/$t.php"; done
 done
+# Administrator-only adversarial synthetic mutation in disposable lab; no previous schema or role changed.
+ts a -c "INSERT INTO sales.sales_reviews(proposal_id,seq,reviewer_id,decision) SELECT p.id,2,p.reviewer_id,'revoke' FROM sales.sales_proposals p JOIN booking.booking_requests r ON r.sales_proposal_id=p.id WHERE r.owner_id=63" >/dev/null
+dc run --rm -T test-a php tests/security-recovery.php sales-revoked
 id=55555555-5555-4555-a555-555555555555
 r1=55555555-5555-4555-a555-555555555556
 r2=55555555-5555-4555-a555-555555555557
@@ -79,7 +82,7 @@ for side in a b; do
  [[ "$(digest "$side" quarantine)" == "$orig" && "$(digest "$peer" helena_lab)" == "$before" ]]
  [[ "$(ts "$side" -Atc "SELECT has_database_privilege('booking_runtime','quarantine','CONNECT')")" == f ]]
 done
-control_digest(){ dc exec -T control psql -X -v ON_ERROR_STOP=1 -U control_admin -d "$1" -Atc "SELECT table_name FROM information_schema.tables WHERE table_schema='orchestration' AND table_type='BASE TABLE' ORDER BY table_name" | while read -r t; do dc exec -T control psql -X -v ON_ERROR_STOP=1 -U control_admin -d "$1" -Atc "SELECT md5(COALESCE(string_agg(row_to_json(t)::text,E'\\n' ORDER BY row_to_json(t)::text),'')) FROM orchestration.$t t"; done; }
+control_digest(){ dc exec -T control psql -X -v ON_ERROR_STOP=1 -U control_admin -d "$1" -Atc "SELECT table_name FROM information_schema.tables WHERE table_schema='orchestration' AND table_type='BASE TABLE' ORDER BY table_name" | while read -r t; do dc exec -T control psql -X -v ON_ERROR_STOP=1 -U control_admin -d "$1" -Atc "SELECT md5(COALESCE(string_agg(row_to_json(t)::text,E'\\n' ORDER BY row_to_json(t)::text),'')) FROM orchestration.$t t" </dev/null; done; }
 orig="$(control_digest helena_control)"
 dc exec -T control pg_dump -U control_admin --no-owner -Fc helena_control > "$BOOKING_SECRET_DIR/control.dump"
 dc exec -T control createdb -U control_admin quarantine

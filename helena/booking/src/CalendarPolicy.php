@@ -16,8 +16,11 @@ final class CalendarPolicy{
   usort($out,fn($a,$b)=>[$a['start'],$a['end'],$a['kind']]<=>[$b['start'],$b['end'],$b['kind']]);$v['intervals']=$out;return $v;
  }
  private static function day(mixed $v):void{RecurrencePolicy::day($v);}
+ public static function evidenceTime(array $v,string $now):int{
+  $v=self::validate($v);$a=strtotime($v['as_of']);$n=strtotime(BK::instant($now));if($a>$n||$a+900<=$n)throw new Denied('booking_calendar');return $a+900;
+ }
  public static function fresh(array $v,string $now):int{
-  $v=self::validate($v);$a=strtotime($v['as_of']);$n=strtotime(BK::instant($now));if(!$v['complete']||$a>$n||$a+900<=$n)throw new Denied('booking_calendar');return $a+900;
+  $until=self::evidenceTime($v,$now);if(!$v['complete'])throw new Denied('booking_calendar');return $until;
  }
  public static function blocked(array $cal,array $slot,bool $sharedOnly=false):bool{
   foreach($cal['intervals'] as $i){if($sharedOnly&&$i['kind']!=='shared')continue;$s=BookingPlanner::local($cal['date'],$i['start'])->getTimestamp();$e=BookingPlanner::local($cal['date'],$i['end'])->getTimestamp();

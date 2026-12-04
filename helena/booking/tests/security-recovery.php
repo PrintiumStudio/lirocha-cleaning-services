@@ -24,6 +24,11 @@ if($mode==='race-check'){
  echo "Concurrent conflicting saves: PASS\n";exit;
 }
 if($mode==='peer-absent'){ck((int)$s->q('SELECT count(*) FROM booking.booking_requests WHERE id=?',[$argv[2]])->fetchColumn()===0,'peer absent');echo "Independent tenant: PASS\n";exit;}
+if($mode==='sales-revoked'){
+ $r=$s->q('SELECT opportunity_id,sales_proposal_id FROM booking.booking_requests WHERE owner_id=63')->fetch(PDO::FETCH_ASSOC);
+ deny(fn()=>(new \Synmeron\Helena\Booking\SalesBridge(bookingDb()))->proof(63,$r['opportunity_id'],$r['sales_proposal_id'],$s->now()),'booking_sales_stale');
+ echo "Revoked upstream approval suppresses booking proof: PASS\n";exit;
+}
 if($mode==='expired'){
  $r=br($e,$a,bq($argv[2],'booking status',['mode'=>'status','proposal'=>$argv[3]]),'status');ck($r['data']['state']==='expired'&&!$r['data']['current'],'expiry suppressed');echo "Expiry suppression: PASS\n";exit;
 }
