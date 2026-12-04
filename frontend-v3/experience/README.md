@@ -34,3 +34,6 @@ Fourth opt-in entry advanced.html and isolated advanced gateway. The preceding t
 
 ## 11E — isolated Super Admin & White Label
 Fifth entry platform.html; separate platform-only loopback gateway, 23 exact POST routes, admin/auditor separation, typed forms, current-record review, explicit confirmation, server readback/audit, terminal-action typed acknowledgement. No tenant impersonation, provisioning CLI, billing, database changes, storage or external services. Existing API lacks module revisions: verified manual revision required; do not guess. Mandatory Core lab runs 36 new scenarios after 11D. See ../../docs/experience/STAGE-11E-SUPER-ADMIN-WHITE-LABEL.md. Candidate pending exact-SHA CI; no deployment.
+
+## 11F — unified administration (initial candidate)
+Two optional entries reuse existing verified company and platform workflows with separate origins and action catalogs. No new API, dependency or storage. The initial candidate is incomplete and not homologated; the full 40-scenario regression suite, exact seven-job CI and review are required before acceptance. See ../../docs/experience/STAGE-11F-UNIFIED-ADMINISTRATIVE-EXPERIENCE.md.

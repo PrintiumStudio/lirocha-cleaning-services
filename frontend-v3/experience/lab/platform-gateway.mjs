@@ -6,11 +6,11 @@ export const platformPaths=new Set('auth/login auth/logout me organizations/crea
 const bodyLimit=16384,responseLimit=1048576;
 function reply(res,status,v){if(res.headersSent){res.destroy();return;}const b=Buffer.from(JSON.stringify(v));res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Content-Length':b.length});res.end(b);}
 async function bounded(req,max){const parts=[];let n=0;for await(const chunk of req){n+=chunk.length;if(n>max)return null;parts.push(Buffer.from(chunk));}return Buffer.concat(parts);}
-export async function startPlatformGateway(upstream,dist){
+export async function startPlatformGateway(upstream,dist,unified=false){
  upstream=loopback(upstream);const root=await realpath(dist),assets=join(root,'assets'),files=new Map();
  if((await lstat(assets)).isSymbolicLink())throw Error('Invalid assets');
  const load=async(name,mime)=>{const p=join(root,name);if(!(await lstat(p)).isFile()||await realpath(p)!==p)throw Error('Invalid static file');const b=await readFile(p);if(b.length>2097152)throw Error('Static file too large');return {b,mime};};
- const page=await load('platform.html','text/html; charset=utf-8');files.set('/',page);files.set('/platform.html',page);
+ const entry=unified?'unified-platform.html':'platform.html';const page=await load(entry,'text/html; charset=utf-8');files.set('/',page);files.set('/'+entry,page);
  for(const name of await readdir(assets)){if(!/^[A-Za-z0-9_-]+\.(js|css)$/.test(name))throw Error('Invalid asset');files.set('/assets/'+name,await load('assets/'+name,name.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8'));}
  let origin='';const server=http.createServer({requestTimeout:18000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'; frame-ancestors 'none'");

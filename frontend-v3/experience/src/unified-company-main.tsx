@@ -1,0 +1,13 @@
+import {StrictMode} from 'react';
+import {createRoot} from 'react-dom/client';
+import {Workspace} from './workspace/Workspace';
+import {AdvancedPanel} from './workspace/advanced/AdvancedPanel';
+import {UnifiedCommand} from './unified/UnifiedCommand';
+import './unified/unified.css';
+import './theme.css';
+import './workspace/workspace.css';
+import './workspace/operations/operations.css';
+import './workspace/advanced/advanced.css';
+const root=document.getElementById('root');
+if(!root)throw Error('Missing advanced admin root');
+createRoot(root).render(<StrictMode><Workspace operational advanced unified renderAdvanced={props=><AdvancedPanel key={props.module+':'+(props.selection?.seq??0)} {...props}/>} renderCommand={props=><UnifiedCommand key={props.context.organization_id+':'+props.actor.id+':'+props.actor.role+':'+props.context.effective_modules.join(',')} {...props}/>}/></StrictMode>);

@@ -1,0 +1,3 @@
+import {Card} from '../components';
+import type {CompanyHomeProps} from './contracts';
+export function AccessSummary({context,actor}:Pick<CompanyHomeProps,'context'|'actor'>){return <Card title="Verified company access"><dl className="unified-facts"><div><dt>Company</dt><dd>{context.branding.name}</dd></div><div><dt>Role</dt><dd>{actor.role}</dd></div><div><dt>Plan</dt><dd>{context.plan_id??'Not available'}</dd></div><div><dt>Administrative seat limit</dt><dd>{context.seats??'Not available'}</dd></div><div><dt>Licensed modules</dt><dd>{context.effective_modules.length}</dd></div><div><dt>Brand revision</dt><dd>{context.branding.version}</dd></div></dl><p>Customer and professional portal administration remains outside this workspace.</p></Card>;}

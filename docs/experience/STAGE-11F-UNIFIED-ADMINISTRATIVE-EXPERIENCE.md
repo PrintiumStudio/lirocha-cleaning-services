@@ -1,0 +1,9 @@
+# 11F — Unified Administrative Experience
+
+Initial implementation checkpoint, not homologated. Owner approved the 22-path scope from SentinelX revision 237 and expressly authorized public repository development on 2026-12-04. No secrets, customer records or production access may be included. Base 11E 9f8feedd2cdc3c89b584bd97bd0ec12e1acd45e7, Quality Gate 47221698076 seven successful jobs. Branch isolated. Public source is not access authorization: all runtime controls remain mandatory.
+
+## Design
+Separate company and platform entries and origins. Company catalog derived from existing 89 operation registry and verified tenant license/role; platform from existing 23 routes including identity. Existing review, confirmation, service-flow prefill and gateway allowlists reused; no new API, DB, migration, dependencies, external service, cross-company identity or automated business write. Local catalog search only. No changes to Dot, Helena, website, Android, protected branches or production.
+
+## Status and limitations
+Initial UI and build/gateway integration only. The planned 40 dedicated browser scenarios and mandatory new lab execution remain pending; 290 total browser cases is a target, not a result. Existing 250 cases remain unchanged. No technical acceptance, no deployment. Platform dashboard reads require explicit existing form action. Module revision remains manually verified. Verify session clearing, focus, all workflows, accessibility, origin isolation, source-to-practice evidence, recovery and latency before 10/10. MIT software construction specifications/testing and Harvard CS50 Web testing/security inform contracts, regression and least privilege; evidence pending. Rollback discard isolated branch or reviewed revert of its changes, never reverse accepted business events or live DB.

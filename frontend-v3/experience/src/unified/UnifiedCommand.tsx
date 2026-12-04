@@ -1,0 +1,6 @@
+import {Card,Metric} from '../components';
+import {AccessSummary} from './AccessSummary';
+import {ActionCatalog} from './ActionCatalog';
+import {JourneyBoard} from './JourneyBoard';
+import {sumCounts,type CompanyHomeProps} from './contracts';
+export function UnifiedCommand(props:CompanyHomeProps){const {overview}=props;return <section className="unified-home" aria-label="Unified company administration"><Card title="Unified administrative experience" description="Work in the verified company only. Every write uses the existing review and confirmation workflow."/><div className="metric-grid ws-metrics"><Metric label="Leads" value={sumCounts(overview?.leads)} detail="All lead statuses" icon="grid"/><Metric label="Clients" value={String(overview?.clients??'Not loaded')} detail="Current overview" icon="briefcase"/><Metric label="Estimates" value={sumCounts(overview?.estimates)} detail="All estimate statuses" icon="chart"/><Metric label="Jobs" value={sumCounts(overview?.jobs)} detail="All job statuses" icon="briefcase"/><Metric label="Upcoming" value={String(overview?.upcoming??'Not loaded')} detail="Scheduled jobs" icon="clock"/></div><AccessSummary {...props}/><JourneyBoard {...props}/><ActionCatalog {...props}/><p>Quote and booking proposals are not service authorizations. No automatic transactions.</p></section>;}

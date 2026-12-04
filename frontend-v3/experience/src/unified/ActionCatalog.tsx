@@ -1,0 +1,6 @@
+import {useState} from 'react';
+import {Card,Button,Field} from '../components';
+import {navigation} from '../workspace/navigation';
+import {companyCatalog} from './registry';
+import type {CompanyHomeProps} from './contracts';
+export function ActionCatalog({context,actor,go}:CompanyHomeProps){const [query,setQuery]=useState('');const [mode,setMode]=useState('all');const list=companyCatalog(context,actor,query).filter(x=>mode==='all'||(mode==='write'?!!x.write:!x.write));return <Card title="Authorized action catalog" description="Local catalog only. No record search across companies."><Field label="Search unified actions" type="search" maxLength={100} value={query} onChange={e=>setQuery(e.target.value)}/><label className="unified-filter">Action type<select value={mode} onChange={e=>setMode(e.target.value)}><option value="all">All actions</option><option value="read">Read / preview</option><option value="write">Requires confirmation</option></select></label><p role="status">{list.length} matching actions</p><div className="unified-grid">{list.map(o=><Button key={o.id} variant="secondary" onClick={()=>go(o.module,o.id)}>{navigation.find(n=>n.id===o.module)?.name} · {o.label} · {o.write?'Confirm':'Read / preview'}</Button>)}</div></Card>;}

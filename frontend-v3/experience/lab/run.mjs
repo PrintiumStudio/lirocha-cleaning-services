@@ -16,7 +16,7 @@ let a,b,p;
 try{
  await run(['node_modules/typescript/bin/tsc','-p','experience/tsconfig.json']);
  await run(['node_modules/vite/bin/vite.js','build','--config','experience/vite.config.ts']);
- const files=['index.html','workspace.html','operational.html','advanced.html','platform.html',...(await readdir(join(dist,'assets'))).sort().map(n=>'assets/'+n)];
+ const files=['index.html','workspace.html','operational.html','advanced.html','platform.html','unified-company.html','unified-platform.html',...(await readdir(join(dist,'assets'))).sort().map(n=>'assets/'+n)];
  for(const name of files){const hash=createHash('sha256').update(await readFile(join(dist,name))).digest('hex');console.log('11B build SHA256 '+hash+' '+name);}
  a=await startGateway(sources[0],dist);b=await startGateway(sources[1],dist);
  if(new Set([...sources,a.origin,b.origin]).size!==5)throw Error('Workspace origins must be distinct');
