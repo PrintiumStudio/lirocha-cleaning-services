@@ -47,14 +47,22 @@ for side in a b; do
  for t in intent-locale dialogue-memory grounded-response integration security-recovery adversarial; do dc run --rm -T "test-$side" php "tests/$t.php"; done
 done
 id=55555555-5555-4555-a555-555555555555
-dc run --rm -T test-a php tests/security-recovery.php peer-create "$id"
+dc run --rm -T test-a php tests/security-recovery.php open-only "$id"
+turn=55555555-5555-4555-a555-555555555556
+dc run --rm -T test-a php tests/security-recovery.php race "$id" "$turn" &
+first=$!
+dc run --rm -T test-a php tests/security-recovery.php race "$id" "$turn" &
+second=$!
+wait "$first"
+wait "$second"
+dc run --rm -T test-a php tests/security-recovery.php race-check "$id" "$turn"
 dc run --rm -T test-b php tests/security-recovery.php peer-absent "$id"
 ts a -c "UPDATE conversation.conversation_sessions SET last_at=statement_timestamp()-interval '31 minutes' WHERE id='$id'" >/dev/null
 dc run --rm -T test-a php tests/security-recovery.php expiry "$id"
 dc run --rm -T test-a php tests/security-recovery.php withdraw research
 dc run --rm -T test-b php tests/security-recovery.php withdraw knowledge
 id=66666666-6666-4666-a666-666666666666
-dc run --rm -T test-a php tests/security-recovery.php peer-create "$id"
+dc run --rm -T test-a php tests/security-recovery.php open-only "$id"
 for side in a b; do ts "$side" -c 'UPDATE helena.helena_settings SET kill_switch=true,revision=3' >/dev/null; done
 dc run --rm -T test-a php tests/security-recovery.php paused "$id"
 dc run --rm -T test-b php tests/security-recovery.php paused

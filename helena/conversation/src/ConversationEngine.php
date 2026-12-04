@@ -24,7 +24,7 @@ final class ConversationEngine{
   // Durable start committed before crossing module boundaries; never blind retry an unknown.
   $this->store->route($a,$q['session'],$q['id'],$module,'admitted',$child);
   try{$r=$run();}
-  catch(Denied $e){$this->store->route($a,$q['session'],$q['id'],$module,'denied',$child);throw $e;}
+  catch(Denied $e){$uncertain=preg_match('/(?:storage|unavailable|unknown|duplicate_request)/',$e->reason)===1;$this->store->route($a,$q['session'],$q['id'],$module,$uncertain?'unknown':'denied',$child);throw $e;}
   catch(\Throwable){$this->store->route($a,$q['session'],$q['id'],$module,'unknown',$child);throw new Denied('conversation_route_unknown');}
   $this->store->route($a,$q['session'],$q['id'],$module,$event?$event($r):'complete',$child);return $r;
  }

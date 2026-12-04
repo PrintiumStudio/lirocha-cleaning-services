@@ -10,7 +10,19 @@ if($mode==='paused'){
  if(isset($argv[2]))ck($s->delete($a,$argv[2]),'own deletion while paused');
  echo "Pause and static emergency: PASS\n";exit;
 }
-if($mode==='peer-create'){$sid=newSession($s,$a,'en-US',$argv[2]);reply($d,$a,turnReq($sid,1,'hello'),'greeting');exit;}
+if($mode==='open-only'){newSession($s,$a,'en-US',$argv[2]);exit;}
+if($mode==='race'){
+ $q=turnReq($argv[2],1,'hello',[],['id'=>$argv[3]]);
+ $r=$d->respond($a,VC::json($q));ck(in_array($r['code'],['greeting','replay_review'],true)&&!$r['action_authorized'],'race safe response');exit;
+}
+if($mode==='race-check'){
+ $sid=$argv[2];$id=$argv[3];
+ ck((int)$s->q('SELECT count(*) FROM conversation.conversation_turns WHERE session_id=?',[$sid])->fetchColumn()===1,'single durable admission');
+ ck((int)$s->q("SELECT count(*) FROM conversation.conversation_routes WHERE turn_id=? AND module='foundation' AND event='admitted'",[$id])->fetchColumn()===1,'single route');
+ $p=convDb('runtime')->prepare('SELECT count(*) FROM helena.helena_requests WHERE id=?');$p->execute([VC::child($id,'foundation')]);ck((int)$p->fetchColumn()===1,'single foundation charge');
+ ck($s->q('SELECT code FROM conversation.conversation_responses WHERE turn_id=?',[$id])->fetchColumn()==='greeting','one completed response');
+ echo "Concurrent semantic replay: PASS\n";exit;
+}
 if($mode==='peer-absent'){ck((int)$s->q('SELECT count(*) FROM conversation.conversation_sessions WHERE id=?',[$argv[2]])->fetchColumn()===0,'peer session absent');echo "Independent tenant session: PASS\n";exit;}
 if($mode==='expiry'){deny(fn()=>$d->respond($a,VC::json(turnReq($argv[2],2,'help'))),'conversation_expired');ck($s->purge($a,50)>=1,'bounded expiry purge');echo "Expiry and purge: PASS\n";exit;}
 if($mode==='withdraw'){

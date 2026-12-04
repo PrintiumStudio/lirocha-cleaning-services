@@ -12,7 +12,7 @@ $q=turnReq($sid,1,'consultar conhecimento',['topic'=>'manual'],['locale'=>'pt-BR
  reply($d,$a,$q,'replay_review');
  reply($d,$a,turnReq($sid,2,'consultar conhecimento',['topic'=>'manual'],['locale'=>'pt-BR']),'insufficient');
  reply($d,$a,turnReq($sid,3,'consultar conocimiento',['topic'=>'manual'],['locale'=>'es-US']),'insufficient');
- $b=actor(15);$sid=newSession($s,$b);$ev=evidence();
+ $b=actor(15);$sid=newSession($s,$b);$s->consent($b,$sid,true);$ev=evidence();
  $q=turnReq($sid,1,'knowledge lookup',['topic'=>'safety']);$r=reply($d,$b,$q,'references');
  ck($r['references'][0]['document_id']===$ev['document'],'actual linked research proof');
  echo "Same-locale approved RAG, exact citation metadata, revoked evidence and untrusted-content isolation: PASS\n";
