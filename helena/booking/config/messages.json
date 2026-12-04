@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "messages": {
+    "unsupported": {
+      "en-US": "Use a supported planning intent.",
+      "pt-BR": "Use uma intenção de planejamento suportada.",
+      "es-US": "Use una intención de planificación admitida."
+    },
+    "request": {
+      "en-US": "Synthetic planning request recorded.",
+      "pt-BR": "Solicitação de planejamento simulada registrada.",
+      "es-US": "Solicitud de planificación simulada registrada."
+    },
+    "configured": {
+      "en-US": "Synthetic evidence version recorded.",
+      "pt-BR": "Versão de evidência simulada registrada.",
+      "es-US": "Versión de evidencia simulada registrada."
+    },
+    "options": {
+      "en-US": "Synthetic options for human review; no availability confirmed.",
+      "pt-BR": "Opções simuladas para revisão humana; disponibilidade não confirmada.",
+      "es-US": "Opciones simuladas para revisión humana; disponibilidad no confirmada."
+    },
+    "review": {
+      "en-US": "Human review required; no real reservation.",
+      "pt-BR": "Revisão humana necessária; nenhuma reserva real.",
+      "es-US": "Se requiere revisión humana; ninguna reserva real."
+    },
+    "proposed": {
+      "en-US": "Local synthetic proposal saved for independent review.",
+      "pt-BR": "Proposta simulada local salva para revisão independente.",
+      "es-US": "Propuesta simulada local guardada para revisión independiente."
+    },
+    "reviewed": {
+      "en-US": "Independent synthetic review recorded; no reservation authorized.",
+      "pt-BR": "Revisão independente simulada registrada; nenhuma reserva autorizada.",
+      "es-US": "Revisión independiente simulada registrada; ninguna reserva autorizada."
+    },
+    "cancelled": {
+      "en-US": "Synthetic proposal cancelled.",
+      "pt-BR": "Proposta simulada cancelada.",
+      "es-US": "Propuesta simulada cancelada."
+    },
+    "rejected": {
+      "en-US": "Synthetic proposal rejected or revoked.",
+      "pt-BR": "Proposta simulada rejeitada ou revogada.",
+      "es-US": "Propuesta simulada rechazada o revocada."
+    },
+    "status": {
+      "en-US": "Synthetic planning status.",
+      "pt-BR": "Status do planejamento simulado.",
+      "es-US": "Estado de planificación simulada."
+    },
+    "dispatch": {
+      "en-US": "Local preparation preview only; no dispatch or live ETA.",
+      "pt-BR": "Prévia local de preparação; sem despacho ou ETA real.",
+      "es-US": "Vista local de preparación; sin despacho ni ETA real."
+    },
+    "turnover": {
+      "en-US": "Synthetic turnover and readiness assessment.",
+      "pt-BR": "Avaliação simulada de turnover e preparação.",
+      "es-US": "Evaluación simulada de preparación del inmueble."
+    },
+    "metrics": {
+      "en-US": "Synthetic operational cohort, not actual performance.",
+      "pt-BR": "Coorte operacional simulada, não desempenho real.",
+      "es-US": "Cohorte operativa simulada, no desempeño real."
+    },
+    "bridge": {
+      "en-US": "Read-only synthetic module preview.",
+      "pt-BR": "Prévia simulada de módulo, somente leitura.",
+      "es-US": "Vista simulada de módulo, solo lectura."
+    },
+    "pending": {
+      "en-US": "Fixture assistance pending explicit owner review.",
+      "pt-BR": "Assistência simulada pendente de revisão explícita do responsável.",
+      "es-US": "Asistencia simulada pendiente de revisión explícita."
+    },
+    "replay": {
+      "en-US": "Already admitted; no operation repeated.",
+      "pt-BR": "Já admitido; nenhuma operação repetida.",
+      "es-US": "Ya admitido; ninguna operación repetida."
+    },
+    "blocked": {
+      "en-US": "Stop and obtain qualified review.",
+      "pt-BR": "Interrompa e procure revisão qualificada.",
+      "es-US": "Detenga la actividad y solicite revisión cualificada."
+    },
+    "emergency_911": {
+      "en-US": "For a serious emergency in the United States, call 911 now.",
+      "pt-BR": "Em emergência grave nos Estados Unidos, ligue 911 agora.",
+      "es-US": "En una emergencia grave en Estados Unidos, llame al 911 ahora."
+    },
+    "emergency_poison": {
+      "en-US": "For possible chemical exposure in the United States, call Poison Control at 1-800-222-1222; call 911 for serious emergencies.",
+      "pt-BR": "Para possível exposição química nos Estados Unidos, ligue para Poison Control 1-800-222-1222; em emergência grave, ligue 911.",
+      "es-US": "Para posible exposición química en Estados Unidos, llame a Poison Control 1-800-222-1222; en emergencia grave, llame al 911."
+    }
+  }
+}

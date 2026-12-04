@@ -1,0 +1,50 @@
+name: Helena HAI-08 Booking Operations Quality Gate
+on:
+  push:
+    branches: [feature/helena-hai-08-booking-operations]
+permissions:
+  contents: read
+concurrency:
+  group: helena-hai-08-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  booking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact approved additive scope and security baseline
+        run: |
+          python3 - <<'PY'
+          import subprocess,json
+          base='83c0df6a6e173dbb991a59774f84ea1291fc2d34'
+          expected=set(["helena/booking/config/intents.json","helena/booking/config/messages.json","helena/booking/config/policy.json","helena/booking/config/sources.json","helena/booking/src/Contracts.php","helena/booking/src/LocaleRegistry.php","helena/booking/src/IntentClassifier.php","helena/booking/src/SalesBridge.php","helena/booking/src/CapacityPolicy.php","helena/booking/src/CoverageBridge.php","helena/booking/src/RouteBridge.php","helena/booking/src/RecurrencePolicy.php","helena/booking/src/CalendarPolicy.php","helena/booking/src/ConflictPolicy.php","helena/booking/src/FinancePolicy.php","helena/booking/src/BookingPlannerBridge.php","helena/booking/src/RankingPolicy.php","helena/booking/src/ProposalPolicy.php","helena/booking/src/ReviewPolicy.php","helena/booking/src/LifecyclePolicy.php","helena/booking/src/TurnoverBridge.php","helena/booking/src/SafetyBridge.php","helena/booking/src/FoundationBridge.php","helena/booking/src/ConversationBridge.php","helena/booking/src/MetricsEngine.php","helena/booking/src/ResponseComposer.php","helena/booking/src/BookingStore.php","helena/booking/src/BookingEngine.php","helena/booking/migrations/001_booking.sql","helena/booking/tests/contracts-locale.php","helena/booking/tests/sales-finance.php","helena/booking/tests/calendar-recurrence.php","helena/booking/tests/coverage-routing.php","helena/booking/tests/capacity-conflicts.php","helena/booking/tests/proposal-lifecycle.php","helena/booking/tests/integration-turnover.php","helena/booking/tests/security-recovery.php","helena/booking/lab/compose.yml","helena/booking/lab/run.sh","docs/helena/HAI-08-BOOKING-OPERATIONS.md","docs/helena/ADR-HELENA-BOOKING-AUTHORITY.md",".github/workflows/helena-booking-quality-gate.yml"])
+          subprocess.check_call(['git','merge-base','--is-ancestor',base,'HEAD'])
+          diff=subprocess.check_output(['git','diff','--no-renames','--name-status',base,'HEAD'],text=True).splitlines()
+          if len(diff)!=42 or set(diff)!={'A\t'+p for p in expected}: raise SystemExit(diff)
+          with open('backend/composer.json') as f: manifest=json.load(f)
+          with open('backend/composer.lock') as f: lock=json.load(f)
+          if manifest['require']['phpmailer/phpmailer']!='7.4.1' or lock['packages'][0]['version']!='v7.4.1': raise SystemExit('Security baseline changed')
+          print('Exact 42 additive files; integrated PHPMailer 7.4.1 preserved: PASS')
+          PY
+      - name: Original HAI-01 regression
+        run: bash helena/lab/run.sh
+      - name: Original HAI-02 regression
+        run: bash helena/knowledge/lab/run.sh
+      - name: Original HAI-02A regression
+        run: bash helena/orchestration/lab/run.sh
+      - name: Original HAI-03 regression
+        run: bash helena/research/lab/run.sh
+      - name: Original HAI-04 regression
+        run: bash helena/chemical/lab/run.sh
+      - name: Original HAI-05 regression
+        run: bash helena/cleaning/lab/run.sh
+      - name: Original HAI-06 regression
+        run: bash helena/conversation/lab/run.sh
+      - name: Original HAI-07 regression
+        run: bash helena/sales/lab/run.sh
+      - name: HAI-08 isolated booking
+        run: bash helena/booking/lab/run.sh

@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "mode": "reference_only",
+  "references": [
+    {
+      "institution": "MIT",
+      "url": "https://ocw.mit.edu/courses/6-005-software-construction-spring-2016/",
+      "purpose": "contracts_testing_review",
+      "enabled": false
+    },
+    {
+      "institution": "MIT",
+      "url": "https://ocw.mit.edu/courses/6-5830-database-systems-fall-2023/",
+      "purpose": "transactions_recovery",
+      "enabled": false
+    },
+    {
+      "institution": "Harvard",
+      "url": "https://cs50.harvard.edu/web/notes/7/",
+      "purpose": "ci_testing",
+      "enabled": false
+    },
+    {
+      "institution": "Harvard",
+      "url": "https://cs50.harvard.edu/sql/weeks/5/",
+      "purpose": "query_bounds",
+      "enabled": false
+    },
+    {
+      "institution": "Yale",
+      "url": "https://cybersecurity.yale.edu/data-classification",
+      "purpose": "privacy",
+      "enabled": false
+    },
+    {
+      "institution": "Yale",
+      "url": "https://ehs.yale.edu/safety-data-sheets",
+      "purpose": "safety_escalation",
+      "enabled": false
+    },
+    {
+      "institution": "NIST",
+      "url": "https://www.nist.gov/itl/ai-risk-management-framework",
+      "purpose": "risk_governance",
+      "enabled": false
+    },
+    {
+      "institution": "OWASP",
+      "url": "https://genai.owasp.org/llm-top-10/",
+      "purpose": "injection_excessive_agency",
+      "enabled": false
+    }
+  ]
+}

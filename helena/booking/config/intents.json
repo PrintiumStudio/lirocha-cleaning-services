@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "intents": {
+    "booking.request": {
+      "en-US": [
+        "booking request"
+      ],
+      "pt-BR": [
+        "solicitar agendamento"
+      ],
+      "es-US": [
+        "solicitar reserva"
+      ]
+    },
+    "booking.coverage": {
+      "en-US": [
+        "coverage"
+      ],
+      "pt-BR": [
+        "cobertura"
+      ],
+      "es-US": [
+        "zona de servicio"
+      ]
+    },
+    "booking.availability": {
+      "en-US": [
+        "availability"
+      ],
+      "pt-BR": [
+        "disponibilidade"
+      ],
+      "es-US": [
+        "disponibilidad"
+      ]
+    },
+    "booking.preview": {
+      "en-US": [
+        "booking preview"
+      ],
+      "pt-BR": [
+        "prévia de agendamento"
+      ],
+      "es-US": [
+        "vista de reserva"
+      ]
+    },
+    "booking.review": {
+      "en-US": [
+        "booking review"
+      ],
+      "pt-BR": [
+        "revisar agendamento"
+      ],
+      "es-US": [
+        "revisar reserva"
+      ]
+    },
+    "booking.reschedule": {
+      "en-US": [
+        "reschedule"
+      ],
+      "pt-BR": [
+        "reagendar"
+      ],
+      "es-US": [
+        "reprogramar"
+      ]
+    },
+    "booking.cancel": {
+      "en-US": [
+        "cancel proposal"
+      ],
+      "pt-BR": [
+        "cancelar proposta"
+      ],
+      "es-US": [
+        "cancelar propuesta"
+      ]
+    },
+    "booking.recurring": {
+      "en-US": [
+        "recurring booking"
+      ],
+      "pt-BR": [
+        "agendamento recorrente"
+      ],
+      "es-US": [
+        "reserva recurrente"
+      ]
+    },
+    "booking.dispatch": {
+      "en-US": [
+        "dispatch preview"
+      ],
+      "pt-BR": [
+        "prévia de despacho"
+      ],
+      "es-US": [
+        "vista de despacho"
+      ]
+    },
+    "booking.turnover": {
+      "en-US": [
+        "turnover"
+      ],
+      "pt-BR": [
+        "preparação de imóvel"
+      ],
+      "es-US": [
+        "preparación de inmueble"
+      ]
+    },
+    "booking.status": {
+      "en-US": [
+        "booking status"
+      ],
+      "pt-BR": [
+        "status de agendamento"
+      ],
+      "es-US": [
+        "estado de reserva"
+      ]
+    },
+    "booking.handoff": {
+      "en-US": [
+        "human review"
+      ],
+      "pt-BR": [
+        "revisão humana"
+      ],
+      "es-US": [
+        "revisión humana"
+      ]
+    }
+  }
+}
