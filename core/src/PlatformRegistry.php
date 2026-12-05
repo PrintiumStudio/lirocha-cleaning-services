@@ -14,6 +14,9 @@ final class PlatformRegistry{
  static function plan(string $id):array{return match($id){'starter'=>self::BASE,'professional'=>[...self::BASE,...self::PRO],'business'=>[...self::BASE,...self::PRO,...self::BIZ],'enterprise'=>self::MODULES,default=>throw new \InvalidArgumentException()};}
  // Exact route family + method registry. Unknown routes never reach a tenant Core.
  static function route(string $path,string $method):?array{
+  if($path==='/v1/admin/helena/command-center'){
+   return $method==='GET'&&getenv('CORE_LAB')==='1'&&getenv('SYNMERON_HELENA_COMMAND_PILOT')==='1'?['smart-ai']:null;
+  }
   if($method==='GET'&&in_array($path,['/health','/v1/me','/v1/tenant/context'],true))return [];
   if($method==='POST'&&in_array($path,['/v1/auth/login','/v1/auth/logout','/v1/customer-portal/logout','/v1/professional-portal/logout','/v1/tenant/members/list','/v1/tenant/members/invite','/v1/tenant/members/redeem','/v1/tenant/members/revoke-invite','/v1/tenant/members/deactivate'],true))return [];
   $id='[1-9][0-9]{0,17}';

@@ -28,6 +28,34 @@ const submit=(page:Page)=>page.getByRole('button',{name:'Confirm administrative 
 async function signIn(page:Page,base=B,email=owner,pw=base===A?pwA:pwB){
  await page.goto(base);await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeEnabled();await page.getByLabel('Email',{exact:false}).fill(email);await page.getByLabel('Password',{exact:false}).fill(pw);await page.getByRole('button',{name:'Sign in',exact:true}).click();await expect(verified(page)).toBeVisible();
 }
+test('HELENA authenticated readonly panel and tenant token boundaries',async({page,request})=>{
+ const path='admin/helena/command-center';
+ await signIn(page,A);
+ await expect(page.getByRole('heading',{name:'HELENA Command Center',exact:true})).toBeVisible();
+ await expect(page.getByText('Read-only pilot · Synthetic data',{exact:true})).toBeVisible();
+ await expect(page.getByText('Inventory source is unavailable in this pilot.',{exact:true})).toBeVisible();
+ await using(request,async aToken=>using(request,async bToken=>{
+  const a=await get(request,A,path,aToken),b=await get(request,B,path,bToken);
+  expect(a.organization_id).toBe(E.LR_TENANT_A_ID);expect(b.organization_id).toBe(E.LR_TENANT_B_ID);
+  expect(a.synthetic).toBe(true);expect(b.synthetic).toBe(true);
+  await get(request,A,path,bToken,401);await get(request,B,path,aToken,401);
+  await post(request,A,path,{},aToken,405);
+ },UB),UA);
+ const revoked=await token(request,UA);
+ await post(request,UA,'auth/logout',{},revoked);
+ await get(request,A,path,revoked,401);
+ await page.getByRole('button',{name:'Sign out'}).click();
+ await expect(page.getByRole('heading',{name:'HELENA Command Center',exact:true})).toHaveCount(0);
+});
+
+test('HELENA staff rejected server-side and panel hidden',async({page,request})=>{
+ await signIn(page,A,'staff@example.invalid',E.LR_STAFF_PW!);
+ await expect(page.getByRole('heading',{name:'HELENA Command Center',exact:true})).toHaveCount(0);
+ const staff=await token(request,UA,'staff@example.invalid',E.LR_STAFF_PW!);
+ try{await get(request,A,'admin/helena/command-center',staff,403);}
+ finally{await post(request,UA,'auth/logout',{},staff);}
+});
+
 async function nav(page:Page,name:string){const menu=page.getByRole('button',{name:'Open navigation'});if(await menu.isVisible())await menu.click();await page.getByRole('navigation',{name:'Module navigation'}).getByRole('button',{name,exact:true}).click();await expect(page.getByRole('heading',{name,level:1,exact:true})).toBeVisible();await expect(verified(page)).toBeVisible();}
 async function choose(page:Page,id:string,values:Record<string,string>={}){
  const op=advancedOperation(id)!;const module=navigation.find(n=>n.id===op.module)!.name;await nav(page,module);await page.getByRole('button',{name:op.label,exact:true}).click();
@@ -318,4 +346,17 @@ test('33 terminal typed confirmation and irreversible guards',async({page,reques
 
 test('35 bounded audit and measured read latency',async({request})=>{await using(request,async t=>{const timings:number[]=[];for(let i=0;i<20;i++){const start=performance.now();const x=await api(request,'audit/list',{after_id:0,limit:50},t);expect(rows(x.items,50).length).toBeLessThanOrEqual(50);timings.push(performance.now()-start);}timings.sort((a,b)=>a-b);const q=(p:number)=>Math.round(timings[Math.ceil(p*timings.length)-1]);console.log('11F platform audit read baseline: n=20 p50_ms='+q(.5)+' p95_ms='+q(.95)+' p99_ms='+q(.99)+' error_rate=0');expect(q(.99)).toBeLessThan(14000);});});
 
+test('HELENA route follows active module licensing',async({request})=>{
+ await using(request,async platformToken=>{
+  const ownerToken=await tenantToken(request,A);
+  const path='admin/helena/command-center';
+  try{
+   await tenant(request,A,path,ownerToken);
+   const disabled=await api(request,'modules/event',w({organization_id:aid,module:'smart-ai',expected_version:0,enabled:false}),platformToken,201);
+   try{await tenant(request,A,path,ownerToken,403);}
+   finally{await api(request,'modules/event',w({organization_id:aid,module:'smart-ai',expected_version:disabled.version,enabled:true}),platformToken,201);}
+   await tenant(request,A,path,ownerToken);
+  }finally{await tenantLogout(request,A,ownerToken);}
+ });
+});
 });

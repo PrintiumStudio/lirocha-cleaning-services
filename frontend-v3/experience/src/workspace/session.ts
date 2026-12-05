@@ -1,11 +1,11 @@
-import {api,ApiError,executeOperation,executeAdvanced} from './api';
+import {api,ApiError,executeOperation,executeAdvanced,type HelenaPreview} from './api';
 import {advancedOperation,resolveOperation} from './advanced/registry';
 import {prepareAdvanced,previewValues,reviewEvidence} from './advanced/contracts';
 import {prepare,InputError,type FormValues,type RecordData} from './operations/schemas';
 import {ContractError,type TenantContext,type Actor,type Overview} from './contracts';
 import {allowedDestination,type Destination} from './navigation';
-export type State={phase:'loading'|'signed-out'|'authenticating'|'ready'|'blocked'|'unavailable';context:TenantContext|null;actor:Actor|null;overview:Overview|null;busy:boolean;message:string;updated:number|null;destination:Destination};
-const initial:State={phase:'loading',context:null,actor:null,overview:null,busy:true,message:'Checking tenant access…',updated:null,destination:'dashboard'};
+export type State={phase:'loading'|'signed-out'|'authenticating'|'ready'|'blocked'|'unavailable';context:TenantContext|null;actor:Actor|null;overview:Overview|null;helena:HelenaPreview|null;busy:boolean;message:string;updated:number|null;destination:Destination};
+const initial:State={phase:'loading',context:null,actor:null,overview:null,helena:null,busy:true,message:'Checking tenant access…',updated:null,destination:'dashboard'};
 export class Session{
  private state:State=initial;
  private listeners=new Set<()=>void>();
@@ -17,7 +17,7 @@ export class Session{
  private expiryTimer:ReturnType<typeof setTimeout>|undefined;
  private live=false;
  private operationEpoch:number|null=null;
- constructor(private readonly operational=false,private readonly advanced=false){}
+ constructor(private readonly operational=false,private readonly advanced=false,private readonly unified=false){}
  canNavigate(){return this.operationEpoch===null&&this.state.phase==='ready'&&!this.state.busy;}
  getSnapshot=()=>this.state;
  subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
@@ -47,7 +47,7 @@ export class Session{
   if(this.token&&Date.now()>=this.expires){this.clear('signed-out','Session expired. Sign in again.',this.state.context);return;}
   const token=this.token,previous=this.state,dest=requested??previous.destination;
   const op=this.begin();
-  this.set({...previous,busy:true,overview:null,updated:null,message:'Checking tenant access…'});
+  this.set({...previous,busy:true,overview:null,helena:null,updated:null,message:'Checking tenant access…'});
   let context:TenantContext|null=null;
   try{
    const raw=await api.context(op.signal);if(!this.current(op.epoch))return;context=this.bind(raw);
@@ -61,7 +61,17 @@ export class Session{
    }
    if(!this.current(op.epoch))return;
    if(Date.now()>=this.expires){this.clear('signed-out','Session expired. Sign in again.',context);return;}
-   this.set({phase:'ready',context,actor,overview,busy:false,updated:Date.now(),message:'Access verified.',destination:allowedDestination(dest,context.active,context.effective_modules)?dest:'dashboard'});
+   let helena:HelenaPreview|null=null;
+   if(this.unified&&dest==='dashboard'&&actor.role==='owner'&&context.effective_modules.includes('smart-ai')){
+    try{
+     helena=await api.helena(token,op.signal);
+     if(!this.current(op.epoch))return;
+     if(helena.organization_id!==context.organization_id)throw new ContractError();
+    }catch(e){if(!(e instanceof ApiError&&e.status===404))throw e;}
+   }
+   if(!this.current(op.epoch))return;
+   if(Date.now()>=this.expires){this.clear('signed-out','Session expired. Sign in again.',context);return;}
+   this.set({phase:'ready',context,actor,overview,helena,busy:false,updated:Date.now(),message:'Access verified.',destination:allowedDestination(dest,context.active,context.effective_modules)?dest:'dashboard'});
   }catch(e){if(this.current(op.epoch))this.error(e,context);}
  }
  async login(email:string,password:string){

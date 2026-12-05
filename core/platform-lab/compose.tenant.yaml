@@ -19,6 +19,7 @@ services:
     environment: &tenant
       CORE_LAB: '1'
       SYNMERON_MODE: tenant
+      SYNMERON_HELENA_COMMAND_PILOT: ${SYNMERON_HELENA_COMMAND_PILOT:-0}
       SYNMERON_ORGANIZATION_ID: ${TENANT_ID:?immutable organization required}
       SYNMERON_GUARD_ROLE: ${TENANT_GUARD_ROLE:?scoped guard required}
       LR_ROAD_ROUTING: '1'
@@ -34,6 +35,7 @@ services:
     environment:
       CORE_LAB: '1'
       SYNMERON_MODE: tenant
+      SYNMERON_HELENA_COMMAND_PILOT: ${SYNMERON_HELENA_COMMAND_PILOT:-0}
       LR_LOCAL_MAP: '1'
       LR_MAP_ATTRIBUTION: US Census Bureau TIGER/Line 2026 - All Roads
     networks: [tenant_private, tenant_edge]

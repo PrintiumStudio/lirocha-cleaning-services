@@ -80,6 +80,7 @@ if(preg_match('~^/v1/admin/airbnb/(profile-create|profile-revise|profile-get|pro
 if(preg_match('~^/v1/admin/automation/(catalog|rule-create|rule-version|rule-state|rule-list|preview|prepare|evaluate|approve|execute|cancel|resolve|run-get|run-list)$~D',$target))$allowed=['POST'];
 if(preg_match('~^/v1/admin/academy/(seed|course|version|path|enroll|enroll-path|curriculum|practical|certify|revoke|report|verify|get)$~D',$target)||preg_match('~^/v1/professional-portal/academy/(list|get|lesson|review|attempt)$~D',$target))$allowed=['POST'];
 if($tenantMode&&$target==='/v1/tenant/context')$allowed=['GET'];
+if($tenantMode&&getenv('CORE_LAB')==='1'&&getenv('SYNMERON_HELENA_COMMAND_PILOT')==='1'&&$target==='/v1/admin/helena/command-center')$allowed=['GET'];
 if($tenantMode&&preg_match('~^/v1/tenant/members/(list|invite|redeem|revoke-invite|deactivate)$~D',$target))$allowed=['POST'];
 if($allowed===null)reply(404,['error'=>'Not found']);
 if(!in_array($method,$allowed,true))reply(405,['error'=>'Method not allowed']);

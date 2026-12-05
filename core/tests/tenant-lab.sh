@@ -101,6 +101,31 @@ pc up -d --wait control-db
 cd "$root/frontend-v3"
 npx playwright test --config=tests/admin-lab/playwright.tenant.config.ts --reporter=line
 # Mandatory 11B workspace validation on the same isolated real tenants.
+# The existing Core and proxy services are disposable and opt in here only.
+export SYNMERON_HELENA_COMMAND_PILOT=1
+for t in ta tb; do "$t" up -d api admin; done
+export LR_TENANT_A_URL="$(port_url ta admin)" LR_TENANT_B_URL="$(port_url tb admin)"
+wait_url "$LR_TENANT_A_URL"; wait_url "$LR_TENANT_B_URL"
+ta exec -T tenant-cli php <<'PHP'
+<?php
+require 'src/Database.php';
+$p = LiRocha\Core\Database::connect('migrator');
+$token = bin2hex(random_bytes(32));
+$id = $p->query("SELECT id FROM core.users WHERE email='owner@example.invalid'")->fetchColumn();
+$insert = $p->prepare("INSERT INTO core.auth_sessions(user_id,token_hash,expires_at) VALUES (?,?,now()-interval '1 second') RETURNING id");
+$insert->execute([$id,hash('sha256',$token)]);
+$sid = $insert->fetchColumn();
+try {
+    $ctx = stream_context_create(['http'=>['ignore_errors'=>true,'timeout'=>5,'header'=>'Authorization: Bearer '.$token]]);
+    file_get_contents('http://api:8080/v1/admin/helena/command-center', false, $ctx);
+    if (!preg_match('/ 401 /', $http_response_header[0] ?? '')) {
+        throw new RuntimeException('Expired pilot session was not rejected');
+    }
+    echo "HELENA expired Core session: PASS\n";
+} finally {
+    $p->prepare('DELETE FROM core.auth_sessions WHERE id=?')->execute([$sid]);
+}
+PHP
 node experience/lab/run.mjs
 cd "$root/core"
 # Back up each company separately, test wrong-tenant archive rejection and
