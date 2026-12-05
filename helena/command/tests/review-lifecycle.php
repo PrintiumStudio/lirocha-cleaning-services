@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/contracts-locale.php';
-use Synmeron\Helena\Command\CM;
+use Synmeron\Helena\Command\{CM,CommandStore};
 use Synmeron\Helena\Denied;
 
 function reviewRaceWorker(string $recommendation, string $digest, string $decision): void
@@ -52,7 +52,7 @@ try {
     $barrier->query('SELECT pg_advisory_xact_lock(771209)');
     foreach (['approve', 'reject'] as $decision) {
         $worker = proc_open(
-            [PHP_BINARY, __FILE__, 'review-race-worker', $recommendation['recommendation'], $recommendation['sha256'], $decision],
+            [PHP_BINARY, '-d', 'display_errors=stderr', __FILE__, 'review-race-worker', $recommendation['recommendation'], $recommendation['sha256'], $decision],
             [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => STDERR],
             $pipes,
         );
