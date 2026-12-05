@@ -76,7 +76,22 @@ async function bookingFixture(request:APIRequestContext,t:string,day:string){
 const schedule=(id:number,day:string)=>({id:String(id),starts_at:day+'T09:00:00-05:00',ends_at:day+'T10:00:00-05:00'});
 function nyTime(date:Date){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'longOffset'}).formatToParts(date);const p=(k:string)=>parts.find(x=>x.type===k)!.value;return p('year')+'-'+p('month')+'-'+p('day')+'T'+p('hour')+':'+p('minute')+':'+p('second')+p('timeZoneName').replace('GMT','');}
 async function qualityFixture(request:APIRequestContext,t:string,offsetMinutes:number){
- const j=await job(request,t),p=await property(request,t,j.client),tid=await team(request,t);const start=new Date(Date.now()+offsetMinutes*60000),end=new Date(start.getTime()+3600000);
+ // Run 47566034324: the tenant scheduler excludes overlaps globally, even for distinct teams.
+ // Read its real schedule before allocating a disposable fixture, never retry an uncertain write.
+ const occupied:{start:number;end:number}[]=[];
+ for(let offset=0;offset<=1000;offset+=50){
+  const batch=await get(request,UB,'admin/schedules?limit=50&offset='+offset,t);expect(Array.isArray(batch.items)).toBe(true);
+  for(const item of batch.items){const start=Date.parse(item.starts_at),end=Date.parse(item.ends_at);expect(Number.isFinite(start)&&Number.isFinite(end)&&end>start).toBe(true);occupied.push({start,end});}
+  if(batch.items.length<50)break;
+  if(offset===1000)throw Error('Disposable schedule scan exceeded bound');
+ }
+ const now=Math.floor(Date.now()/60000)*60000;
+ // Past candidates remain inside the professional event window (end + 24h); future candidates are separate from 11D fixtures.
+ const candidates=offsetMinutes<0?Array.from({length:10},(_,i)=>now-(12+i)*3600000):Array.from({length:12},(_,i)=>now+offsetMinutes*60000+i*12*3600000);
+ const slot=candidates.find(s=>occupied.every(x=>s+3600000<=x.start||s>=x.end));
+ if(slot===undefined)throw Error('No unoccupied disposable inspection slot within bounded window');
+ const start=new Date(slot),end=new Date(slot+3600000);
+ const j=await job(request,t),p=await property(request,t,j.client),tid=await team(request,t);
  await post(request,UB,'admin/jobs/'+j.job+'/schedule',{expected_status:'pending',starts_at:nyTime(start),ends_at:nyTime(end),timezone:'America/New_York'},t);
  await post(request,UB,'admin/governance/assignments',{job_id:j.job,team_id:tid,expected_team_id:null},t,201);return {job:j.job,property:p.property,team:tid};
 }
@@ -189,7 +204,7 @@ test('11F active company license suspension blocks the prepared write and leaves
  }finally{const now=await state();if(now.state==='suspended')await post(request,P,'platform/licenses/event',{license_id:license,expected_version:now.version,state:'active',confirmed:true,request_key:randomUUID()},pt,201);await post(request,P,'platform/auth/logout',{},pt);}
 });
 
-test('16 create real inspection from assigned scheduled service',async({page,request})=>using(request,async t=>{const f=await qualityFixture(request,t,5*24*60);await signIn(page);const v=await load(page,'quality.create',{job_id:String(f.job),property_id:String(f.property)},201);const i=await post(request,UB,'admin/quality/get',{inspection_id:v.id},t);expect(i.phase).toBe('open');expect(i.property_id).toBe(f.property);}));
+test('16 create real inspection from assigned scheduled service',async({page,request})=>using(request,async t=>{const f=await qualityFixture(request,t,7*24*60);await signIn(page);const v=await load(page,'quality.create',{job_id:String(f.job),property_id:String(f.property)},201);const i=await post(request,UB,'admin/quality/get',{inspection_id:v.id},t);expect(i.phase).toBe('open');expect(i.property_id).toBe(f.property);}));
 test('22 staff and viewer RBAC, server denies prohibited writes',async({page,request})=>{
  for(const [email,pw,role] of [['staff@example.invalid',E.LR_STAFF_PW!,'staff'],['viewer@example.invalid',E.LR_VIEWER_PW!,'viewer']]){
  await signIn(page,A,email,pw);await nav(page,'CRM');await expect(page.getByRole('button',{name:'Create service estimate',exact:true})).toHaveCount(role==='staff'?1:0);
@@ -357,7 +372,7 @@ test('Smart AI: real catalog and activity, respects paused engine',async({page})
 test('11F enterprise read-only journey uses the real account, site, contract and ticket endpoints',async({page})=>{
  await signIn(page);await nav(page,'Enterprise');
  for(const id of ['enterprise.dashboard','enterprise.account-list','enterprise.site-list','enterprise.contract-list','enterprise.ticket-list']){
-  expect(operation(id).write).toBe(false);await load(page,id);
+  const op=operation(id);expect(Boolean(op.write)).toBe(false);const data=await load(page,id);for(const key of op.required)expect(data).toHaveProperty(key);
  }
  await noStorage(page);
 });
