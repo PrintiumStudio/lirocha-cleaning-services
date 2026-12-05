@@ -12,7 +12,7 @@ function routeAllowed(raw,method,operational){
  if(!operational)return 404;
  const [path,query,...rest]=raw.split('?');if(rest.length)return 404;
  let matched=false;
- for(const route of operational==='advanced'?[...operationalRoutes,...advancedRoutes]:operationalRoutes){
+ for(const route of (operational==='advanced'||operational==='unified')?[...operationalRoutes,...advancedRoutes]:operationalRoutes){
   const pattern='^/api/v1/'+route.path.replace('{id}','[1-9][0-9]{0,15}')+'$';
   if(!new RegExp(pattern).test(path))continue;matched=true;
   if(route.method!==method)continue;
@@ -48,7 +48,7 @@ export async function startGateway(upstream,dist,operational=false){
  upstream=loopback(upstream);const root=await realpath(dist),assets=join(root,'assets');if((await lstat(assets)).isSymbolicLink())throw Error('Invalid asset directory');
  const files=new Map();
  const load=async(name,mime)=>{const path=join(root,name);if(!(await lstat(path)).isFile()||await realpath(path)!==path)throw Error('Invalid static file');const bytes=await readFile(path);if(bytes.length>2097152)throw Error('Static file too large');return {bytes,mime};};
- const entry=operational==='advanced'?'advanced.html':operational?'operational.html':'workspace.html';const html=await load(entry,'text/html; charset=utf-8');files.set('/',html);files.set('/'+entry,html);
+ const entry=operational==='unified'?'unified-company.html':operational==='advanced'?'advanced.html':operational?'operational.html':'workspace.html';const html=await load(entry,'text/html; charset=utf-8');files.set('/',html);files.set('/'+entry,html);
  for(const name of await readdir(assets)){if(!/^[A-Za-z0-9_-]+\.(?:js|css)$/.test(name))throw Error('Unexpected workspace asset');files.set('/assets/'+name,await load('assets/'+name,name.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8'));}
  let origin='';
  const server=http.createServer({requestTimeout:18000,headersTimeout:5000,maxHeaderSize:8192},async(req,res)=>{
@@ -68,7 +68,7 @@ export async function startGateway(upstream,dist,operational=false){
    let body;
    if(method==='POST'){
     if(typeof req.headers['content-type']!=='string'||!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'])){reply(res,415,{error:'JSON required'});return;}
-    body=await bodyOf(req);if(body===null){reply(res,413,{error:'Request too large'});return;}if(operational==='advanced'&&path==='/api/v1/admin/quality/event'){let event;try{event=JSON.parse(body.toString('utf8'));}catch{reply(res,400,{error:'Invalid request'});return;}if(!event||!['assess','verify','finalize'].includes(event.kind)){reply(res,403,{error:'Quality operation denied'});return;}}forward['Content-Type']='application/json';
+    body=await bodyOf(req);if(body===null){reply(res,413,{error:'Request too large'});return;}if((operational==='advanced'||operational==='unified')&&path==='/api/v1/admin/quality/event'){let event;try{event=JSON.parse(body.toString('utf8'));}catch{reply(res,400,{error:'Invalid request'});return;}if(!event||!['assess','verify','finalize'].includes(event.kind)){reply(res,403,{error:'Quality operation denied'});return;}}forward['Content-Type']='application/json';
    }else if(req.headers['content-length']||req.headers['transfer-encoding']){reply(res,400,{error:'Unexpected body'});return;}
    const response=await fetch(upstream+path,{method,headers:forward,body,redirect:'manual',signal:AbortSignal.timeout(13000)});
    if(response.status>=300&&response.status<400){await response.body?.cancel();reply(res,502,{error:'Unexpected redirect'});return;}
