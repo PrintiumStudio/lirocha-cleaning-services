@@ -61,7 +61,10 @@ second=$!
 wait "$first";wait "$second"
 dc run --rm -T test-a php tests/security-recovery.php race-check "$id"
 dc run --rm -T test-b php tests/security-recovery.php peer "$id"
-for side in a b; do ts "$side" -c 'UPDATE helena.helena_settings SET kill_switch=true,revision=3' >/dev/null; dc run --rm -T "test-$side" php tests/security-recovery.php paused; done
+read -r sid rec hash <<< "$(dc run --rm -T test-a php tests/security-recovery.php prepare-protection | tail -n1)"
+for side in a b; do ts "$side" -c 'UPDATE helena.helena_settings SET kill_switch=true,revision=3' >/dev/null; done
+dc run --rm -T test-a php tests/security-recovery.php paused "$sid" "$rec" "$hash"
+dc run --rm -T test-b php tests/security-recovery.php paused
 digest(){ local service="$1" db="$2"; for tab in command_sources command_policies command_snapshots command_metrics command_alerts command_recommendations command_reviews command_events command_scenarios command_briefings command_routes command_audit; do dc exec -T "$service" psql -X -v ON_ERROR_STOP=1 -U helena_admin -d "$db" -Atc "SELECT md5(COALESCE(string_agg(row_to_json(t)::text,E'\\n' ORDER BY row_to_json(t)::text),'')) FROM command.$tab t"; done; }
 for side in a b; do
  peer=a; [[ "$side" == a ]] && peer=b

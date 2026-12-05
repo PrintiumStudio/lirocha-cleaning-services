@@ -22,7 +22,7 @@ final class CommandEngine{
   $generic=$i==='command.handoff';if(!$generic||($q['slots']['mode']??null)!=='human')CM::owner($a);
   $v=$this->typed($a,$q,$i,$l,$this->s->now());$m=$v['mode'];$sid=$q['snapshot'];$id=$q['id'];$protect=in_array($m,['dismiss','revoke'],true);
   if(in_array($m,['show','briefing','list','assess','recommend','acknowledge','dismiss','compare','save'],true))CM::id($sid);elseif($sid!==null)throw new Denied('command_invalid');
-  $ad=$this->s->admit($a,$q,$i,$l,$v,!$protect);if($ad['replay'])return $this->result($i,$l,'replay');$rev=$ad['revision'];
+  $ad=$this->s->admit($a,$q,$i,$l,$v,!$protect);if($ad['replay']){if(!$protect)$this->f->check($a,$ad['revision'],$generic);return $this->result($i,$l,'replay');}$rev=$ad['revision'];
   try{if(!$protect)$this->f->check($a,$rev,$generic);if(in_array($m,['capture','assess','briefing','compare','save','human'],true))$this->f->admit($a,$id,$l,$rev,$generic);
    if($generic){if($m==='advance'&&!$this->s->tx($a,fn()=>$this->s->pending($a,$v['prior'])))throw new Denied('command_assistance');
     $d=match($m){'human'=>[],'knowledge'=>['references'=>$this->e->lookup($a,$v['topic'],$l)],'conversation'=>$this->c->preview($a,$id,$l,$v['payload']),'advance'=>$this->c->advance($a,$v['prior']),'chemical','cleaning'=>$this->safe->preview($a,$m,$v['payload'])};$code=match($d['code']??null){'assistance_pending'=>'pending','blocked'=>'blocked','emergency_911'=>'emergency_911','emergency_poison'=>'emergency_poison',default=>'handoff'};$this->f->check($a,$rev,true);$r=$this->result($i,$l,$code,$d);$this->s->tx($a,fn()=>$this->s->terminal($a,$id,$code==='pending'?'pending':'complete'));return $r;}
