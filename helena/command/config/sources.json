@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "mode": "reference_only",
+  "references": [
+    {
+      "url": "https://web.mit.edu/6.102/www/sp26/",
+      "enabled": false
+    },
+    {
+      "url": "https://cs50.harvard.edu/web/weeks/7/",
+      "enabled": false
+    },
+    {
+      "url": "https://cybersecurity.yale.edu/data-classification",
+      "enabled": false
+    },
+    {
+      "url": "https://airc.nist.gov/airmf-resources/airmf/5-sec-core/",
+      "enabled": false
+    },
+    {
+      "url": "https://genai.owasp.org/llm2026/llm012026-prompt-injection/",
+      "enabled": false
+    },
+    {
+      "url": "https://genai.owasp.org/llm2026/llm032026-excessive-agency/",
+      "enabled": false
+    },
+    {
+      "url": "https://genai.owasp.org/agentic-applications-2026/asi02-tool-misuse-and-exploitation/",
+      "enabled": false
+    }
+  ]
+}

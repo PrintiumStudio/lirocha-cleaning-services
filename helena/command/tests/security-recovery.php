@@ -1,0 +1,12 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/contracts-locale.php';
+use Synmeron\Helena\Actor;
+use Synmeron\Helena\Command\CM;
+$s=commandStore();$e=commandEngine($s);$a=actor(113);$mode=$argv[1]??'main';
+if($mode==='paused'){deny(fn()=>$e->respond($a,CM::json(cq('command center',['mode'=>'configure_policy','policy'=>['expected'=>0,'confirmed'=>true,'rules'=>[],'min_sample'=>1]]))),'paused');cr($e,actor(3,'viewer'),cq('cannot breathe'),'emergency_911');echo "Pause and static safety: PASS\n";exit;}
+if($mode==='prepare'){configPolicy($e,$a);echo windowFixture()['as_of']."\n";exit;}
+if($mode==='race'){$q=cq('command center',['mode'=>'capture','window'=>windowFixture($argv[3]),'domains'=>['sales','booking']],null,['id'=>$argv[2]]);$r=$e->respond($a,CM::json($q));ck(in_array($r['code'],['captured','replay'],true),'race response');exit;}
+if($mode==='race-check'){ck((int)$s->q('SELECT count(*) FROM command.command_snapshots WHERE id=?',[$argv[2]])->fetchColumn()===1,'single snapshot');ck((int)$s->q("SELECT count(*) FROM command.command_routes WHERE request_id=? AND event='admitted'",[$argv[2]])->fetchColumn()===1,'single admission');echo "Concurrent duplicate snapshot: PASS\n";exit;}
+if($mode==='peer'){ck((int)$s->q('SELECT count(*) FROM command.command_snapshots WHERE id=?',[$argv[2]])->fetchColumn()===0,'tenant isolated');echo "Independent tenant: PASS\n";exit;}
+$a=actor(114);configPolicy($e,$a);$q=cq('command center',['mode'=>'capture','window'=>windowFixture(),'domains'=>['sales','booking']]);cr($e,$a,$q,'captured');cr($e,$a,$q,'replay');$z=$q;$z['slots']['domains']=['sales'];deny(fn()=>$e->respond($a,CM::json($z)),'command_replay_conflict');deny(fn()=>$e->respond(actor(115),CM::json(cq('command center',['mode'=>'show'],$q['id']))),'command_not_found');deny(fn()=>$e->respond(new Actor(getenv('OTHER_TENANT'),114,'owner'),CM::json(cq('command center',['mode'=>'show'],$q['id']))),'tenant_mismatch');foreach([[commandDb(),'DELETE FROM command.command_snapshots'],[commandDb(),'UPDATE sales.sales_opportunities SET owner_id=owner_id'],[bookingDb(),'SELECT * FROM command.command_snapshots'],[commandDb(),'SELECT * FROM chemical.chemical_products']] as [$pdo,$sql]){try{$pdo->query($sql);throw new RuntimeException('expected ACL');}catch(PDOException $e){ck($e->getCode()==='42501','ACL');}}echo "Replay conflict, tenant and owner isolation, append-only and prior schema ACL: PASS\n";

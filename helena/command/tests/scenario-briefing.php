@@ -1,0 +1,5 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/contracts-locale.php';
+use Synmeron\Helena\Command\CM;
+$s=commandStore();$e=commandEngine($s);$a=actor(108);configPolicy($e,$a);publishFixture($e,$a,financeFixture());$x=captureFixture($e,$a,['finance','booking']);$r=cr($e,$a,cq('scenario',['mode'=>'save','sha256'=>$x['sha256'],'scenario'=>['type'=>'finance','revenue_delta_cents'=>50000,'expense_delta_cents'=>0]],$x['snapshot']),'scenario');ck($r['variant']['profit_cents']===30000&&$r['variant']['margin_bps']===2000&&!$r['forecast'],'exact scenario');$r=cr($e,$a,cq('scenario',['mode'=>'compare','sha256'=>$x['sha256'],'scenario'=>['type'=>'booking','visits'=>2,'minutes_per_visit'=>60]],$x['snapshot']),'scenario');ck($r['variant']['simulated_occupied_minutes']===120&&!$r['availability_verified'],'no availability inference');$r=cr($e,$a,cq('central de comando',['mode'=>'briefing'],$x['snapshot'],['locale'=>'pt-BR']),'overview');ck($r['locale']==='pt-BR'&&$r['coverage']['finance']['kind']==='synthetic_core_contract_fixture','briefing');echo "Bounded finance and booking what-if, multilingual briefing and source provenance: PASS\n";

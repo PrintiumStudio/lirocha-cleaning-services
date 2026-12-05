@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "intents": {
+    "command.overview": {
+      "en-US": [
+        "command center"
+      ],
+      "pt-BR": [
+        "central de comando"
+      ],
+      "es-US": [
+        "centro de mando"
+      ]
+    },
+    "command.sales": {
+      "en-US": [
+        "sales metrics"
+      ],
+      "pt-BR": [
+        "indicadores de vendas"
+      ],
+      "es-US": [
+        "indicadores de ventas"
+      ]
+    },
+    "command.operations": {
+      "en-US": [
+        "operations metrics"
+      ],
+      "pt-BR": [
+        "indicadores de operações"
+      ],
+      "es-US": [
+        "indicadores de operaciones"
+      ]
+    },
+    "command.finance": {
+      "en-US": [
+        "finance metrics"
+      ],
+      "pt-BR": [
+        "indicadores financeiros"
+      ],
+      "es-US": [
+        "indicadores financieros"
+      ]
+    },
+    "command.quality": {
+      "en-US": [
+        "quality metrics"
+      ],
+      "pt-BR": [
+        "indicadores de qualidade"
+      ],
+      "es-US": [
+        "indicadores de calidad"
+      ]
+    },
+    "command.inventory": {
+      "en-US": [
+        "inventory metrics"
+      ],
+      "pt-BR": [
+        "indicadores de estoque"
+      ],
+      "es-US": [
+        "indicadores de inventario"
+      ]
+    },
+    "command.academy": {
+      "en-US": [
+        "academy metrics"
+      ],
+      "pt-BR": [
+        "indicadores de treinamento"
+      ],
+      "es-US": [
+        "indicadores de formación"
+      ]
+    },
+    "command.enterprise": {
+      "en-US": [
+        "enterprise metrics"
+      ],
+      "pt-BR": [
+        "indicadores empresariais"
+      ],
+      "es-US": [
+        "indicadores empresariales"
+      ]
+    },
+    "command.alerts": {
+      "en-US": [
+        "alerts"
+      ],
+      "pt-BR": [
+        "alertas"
+      ],
+      "es-US": [
+        "avisos"
+      ]
+    },
+    "command.scenario": {
+      "en-US": [
+        "scenario"
+      ],
+      "pt-BR": [
+        "cenário"
+      ],
+      "es-US": [
+        "escenario"
+      ]
+    },
+    "command.review": {
+      "en-US": [
+        "review recommendation"
+      ],
+      "pt-BR": [
+        "revisar recomendação"
+      ],
+      "es-US": [
+        "revisar recomendación"
+      ]
+    },
+    "command.handoff": {
+      "en-US": [
+        "human review"
+      ],
+      "pt-BR": [
+        "revisão humana"
+      ],
+      "es-US": [
+        "revisión humana"
+      ]
+    }
+  }
+}

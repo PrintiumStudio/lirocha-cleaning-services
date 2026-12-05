@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "mode": "fixture_only",
+  "snapshot_owner_day": 20,
+  "snapshot_tenant_day": 100,
+  "versions": 5,
+  "metrics": 64,
+  "alerts": 20,
+  "recommendations": 10,
+  "scenarios": 5,
+  "events": 20,
+  "ttl": 86400,
+  "fresh": 900
+}

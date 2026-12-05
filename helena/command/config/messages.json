@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "messages": {
+    "configured": {
+      "en-US": "Synthetic configuration recorded.",
+      "pt-BR": "Configuração sintética registrada.",
+      "es-US": "Configuración sintética registrada."
+    },
+    "captured": {
+      "en-US": "Synthetic snapshot captured.",
+      "pt-BR": "Snapshot sintético registrado.",
+      "es-US": "Instantánea sintética registrada."
+    },
+    "overview": {
+      "en-US": "Synthetic metrics only. Review source coverage.",
+      "pt-BR": "Somente métricas simuladas. Revise a cobertura.",
+      "es-US": "Solo métricas simuladas. Revise la cobertura."
+    },
+    "alerts": {
+      "en-US": "Review evidence and limitations.",
+      "pt-BR": "Revise evidências e limitações.",
+      "es-US": "Revise evidencia y limitaciones."
+    },
+    "scenario": {
+      "en-US": "Illustrative arithmetic, not a forecast.",
+      "pt-BR": "Aritmética ilustrativa, não uma previsão.",
+      "es-US": "Aritmética ilustrativa, no una previsión."
+    },
+    "review": {
+      "en-US": "Review only; no action authorized.",
+      "pt-BR": "Somente revisão; nenhuma ação autorizada.",
+      "es-US": "Solo revisión; ninguna acción autorizada."
+    },
+    "handoff": {
+      "en-US": "Qualified human review is recommended.",
+      "pt-BR": "Recomenda-se revisão humana qualificada.",
+      "es-US": "Se recomienda revisión humana cualificada."
+    },
+    "pending": {
+      "en-US": "Synthetic assistance pending.",
+      "pt-BR": "Assistência sintética pendente.",
+      "es-US": "Asistencia sintética pendiente."
+    },
+    "unsupported": {
+      "en-US": "Unsupported controlled intent.",
+      "pt-BR": "Intenção controlada não reconhecida.",
+      "es-US": "Intención controlada no reconocida."
+    },
+    "replay": {
+      "en-US": "Already admitted; no repeated execution.",
+      "pt-BR": "Já admitido; sem repetição de execução.",
+      "es-US": "Ya admitido; sin ejecución repetida."
+    },
+    "emergency_911": {
+      "en-US": "Serious US emergency: call 911 now.",
+      "pt-BR": "Emergência grave nos EUA: ligue 911 agora.",
+      "es-US": "Emergencia grave en EE. UU.: llame al 911 ahora."
+    },
+    "emergency_poison": {
+      "en-US": "US Poison Control: 1-800-222-1222. Serious emergency: 911.",
+      "pt-BR": "Poison Control nos EUA: 1-800-222-1222. Emergência grave: 911.",
+      "es-US": "Poison Control en EE. UU.: 1-800-222-1222. Emergencia grave: 911."
+    },
+    "blocked": {
+      "en-US": "Stop and seek qualified review.",
+      "pt-BR": "Interrompa e procure revisão qualificada.",
+      "es-US": "Deténgase y solicite revisión cualificada."
+    }
+  }
+}

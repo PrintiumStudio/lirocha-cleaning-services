@@ -1,0 +1,50 @@
+name: Helena HAI-09 Command Center Quality Gate
+on:
+  push:
+    branches: [feature/helena-hai-09-command-center]
+permissions:
+  contents: read
+concurrency:
+  group: helena-hai-09-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  command:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Exact approved additive scope and preserved PHPMailer
+        run: |
+          python3 - <<'PY'
+          import subprocess,json
+          base='4da699e3381081ee6706ccb39ee037d6b9cb0368'
+          expected=set(["helena/command/config/intents.json","helena/command/config/messages.json","helena/command/config/policy.json","helena/command/config/sources.json","helena/command/src/Contracts.php","helena/command/src/LocaleRegistry.php","helena/command/src/IntentClassifier.php","helena/command/src/WindowPolicy.php","helena/command/src/MetricRegistry.php","helena/command/src/SalesBridge.php","helena/command/src/BookingBridge.php","helena/command/src/CoreFixtureBridge.php","helena/command/src/SnapshotPolicy.php","helena/command/src/MetricEngine.php","helena/command/src/RiskPolicy.php","helena/command/src/PriorityPolicy.php","helena/command/src/AlertPolicy.php","helena/command/src/RecommendationPolicy.php","helena/command/src/ScenarioEngine.php","helena/command/src/BriefingComposer.php","helena/command/src/ReviewPolicy.php","helena/command/src/LifecyclePolicy.php","helena/command/src/EvidenceBridge.php","helena/command/src/SafetyBridge.php","helena/command/src/FoundationBridge.php","helena/command/src/ConversationBridge.php","helena/command/src/ResponseComposer.php","helena/command/src/CommandStore.php","helena/command/src/CommandEngine.php","helena/command/migrations/001_command.sql","helena/command/tests/contracts-locale.php","helena/command/tests/sales-booking-metrics.php","helena/command/tests/core-fixtures.php","helena/command/tests/snapshots-freshness.php","helena/command/tests/alerts-priority.php","helena/command/tests/scenario-briefing.php","helena/command/tests/review-lifecycle.php","helena/command/tests/integration.php","helena/command/tests/security-recovery.php","helena/command/lab/compose.yml","helena/command/lab/run.sh","docs/helena/HAI-09-COMMAND-CENTER.md","docs/helena/ADR-HELENA-COMMAND-AUTHORITY.md",".github/workflows/helena-command-quality-gate.yml"])
+          subprocess.check_call(['git','merge-base','--is-ancestor',base,'HEAD'])
+          diff=subprocess.check_output(['git','diff','--name-status',base,'HEAD'],text=True).splitlines()
+          assert len(diff)==44 and set(diff)=={'A\t'+p for p in expected}, diff
+          assert next(p['version'] for p in json.load(open('backend/composer.lock'))['packages'] if p['name']=='phpmailer/phpmailer')=='v7.4.1'
+          print('Exact 44 additions, prior files and PHPMailer 7.4.1 preserved: PASS')
+          PY
+      - name: Original HAI-01 regression
+        run: bash helena/lab/run.sh
+      - name: Original HAI-02 regression
+        run: bash helena/knowledge/lab/run.sh
+      - name: Original HAI-02A regression
+        run: bash helena/orchestration/lab/run.sh
+      - name: Original HAI-03 regression
+        run: bash helena/research/lab/run.sh
+      - name: Original HAI-04 regression
+        run: bash helena/chemical/lab/run.sh
+      - name: Original HAI-05 regression
+        run: bash helena/cleaning/lab/run.sh
+      - name: Original HAI-06 regression
+        run: bash helena/conversation/lab/run.sh
+      - name: Original HAI-07 regression
+        run: bash helena/sales/lab/run.sh
+      - name: Original HAI-08 regression
+        run: bash helena/booking/lab/run.sh
+      - name: HAI-09 isolated command center
+        run: bash helena/command/lab/run.sh

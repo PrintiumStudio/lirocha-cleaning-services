@@ -1,0 +1,6 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/contracts-locale.php';
+use Synmeron\Helena\Command\{MetricRegistry as M,CoreFixtureBridge as C};
+$a=actor(105);$n=gmdate('Y-m-d\TH:i:s\Z');$v=financeFixture();ck(C::input($a,$v,$n)['metrics']['margin_bps']===-2000,'margin exact');$v['metrics']['profit_cents']=0;deny(fn()=>C::input($a,$v,$n),'command_metric');ck(M::nearest(-1,3)===-3333&&M::nearest(1,0)===null,'ratio/null');
+$t=['priority'=>'normal','created_at'=>gmdate('Y-m-d\TH:i:s\Z',time()-7200),'sla'=>['response_minutes'=>10,'resolution_minutes'=>20],'events'=>[]];$r=C::enterprise([$t,array_replace($t,['sla'=>null])],$n);ck($r['known_sla']===1&&$r['unknown_sla']===1&&$r['response_breaches']===1&&$r['resolution_breaches']===1,'actual SLA known vs unknown');$s=commandStore();$e=commandEngine($s);configPolicy($e,$a);publishFixture($e,$a,financeFixture());$r=captureFixture($e,$a,['finance','quality','inventory','academy','enterprise']);ck($r['coverage']['finance']['kind']==='synthetic_core_contract_fixture'&&$r['coverage']['quality']['status']==='unavailable','source labels');echo "Synthetic Core contract, integer margins, null, actual EnterpriseSLA and unavailable data: PASS\n";
