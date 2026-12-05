@@ -159,6 +159,46 @@ test('32 registry integrity, bounded transport, command search and measured lab 
  const html=await request.get(B);expect(html.headers()['cache-control']).toBe('no-store');expect(html.headers()['content-security-policy']).toContain("frame-ancestors 'none'");await noStorage(page);
 }));
 
+
+test('11F confirmed property to quote to booking handoff preserves identifiers and requires new intent',async({page,request})=>using(request,async t=>{
+ const l=await lead(request,t);const policy=(await post(request,UB,'admin/smart-quote/policy',{},t)).policy;
+ await signIn(page);const propertyRecord=await load(page,'home-dna.create',{client_id:String(l.client),'profile.label':'Synthetic 11F journey'},201);
+ await page.getByRole('button',{name:'Prepare quote',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Smart Quote',level:1,exact:true})).toBeVisible();
+ await expect(page.getByLabel('Property ID *',{exact:true})).toHaveValue(String(propertyRecord.id));
+ await expect(page.getByLabel('Property revision *',{exact:true})).toHaveValue(String(propertyRecord.revision));
+ await page.getByLabel('Policy version *',{exact:true}).fill(String(policy.version));
+ await review(page);const q=await execute(page,'quote.save',201);
+ expect(q.result.booking_authorized).toBe(false);
+ await page.getByRole('button',{name:'Prepare booking proposal',exact:true}).click();
+ await expect(page.getByLabel('Quote ID *',{exact:true})).toHaveValue(String(q.id));
+ await expect(submit(page)).toBeDisabled();
+ expect((await post(request,UB,'admin/smart-quote/get',{id:q.id},t)).property_id).toBe(propertyRecord.id);
+}));
+test('11F active company license suspension blocks the prepared write and leaves B active',async({page,request})=>{
+ const pt=await platform(request),license=E.LR_TENANT_A_LICENSE!;
+ const state=()=>post(request,P,'platform/licenses/get',{license_id:license},pt);
+ try{
+  const before=await state();expect(before.state).toBe('active');
+  await signIn(page,A);await choose(page,'inventory.product',{sku:'DENIED-'+suffix(),label:'Synthetic suspended company'});
+  let attempts=0;page.on('request',r=>{if(r.method()==='POST'&&new URL(r.url()).pathname===root+'admin/inventory/product')attempts++;});
+  await post(request,P,'platform/licenses/event',{license_id:license,expected_version:before.version,state:'suspended',confirmed:true,request_key:randomUUID()},pt,201);
+  await confirm(page).check();await submit(page).click();
+  await expect(page.locator('.ws-message[role=status]')).toContainText('Access changed');await expect(result(page)).toHaveCount(0);expect(attempts).toBe(0);
+  expect((await get(request,UB,'tenant/context')).active).toBe(true);
+ }finally{const now=await state();if(now.state==='suspended')await post(request,P,'platform/licenses/event',{license_id:license,expected_version:now.version,state:'active',confirmed:true,request_key:randomUUID()},pt,201);await post(request,P,'platform/auth/logout',{},pt);}
+});
+
+test('16 create real inspection from assigned scheduled service',async({page,request})=>using(request,async t=>{const f=await qualityFixture(request,t,5*24*60);await signIn(page);const v=await load(page,'quality.create',{job_id:String(f.job),property_id:String(f.property)},201);const i=await post(request,UB,'admin/quality/get',{inspection_id:v.id},t);expect(i.phase).toBe('open');expect(i.property_id).toBe(f.property);}));
+test('22 staff and viewer RBAC, server denies prohibited writes',async({page,request})=>{
+ for(const [email,pw,role] of [['staff@example.invalid',E.LR_STAFF_PW!,'staff'],['viewer@example.invalid',E.LR_VIEWER_PW!,'viewer']]){
+ await signIn(page,A,email,pw);await nav(page,'CRM');await expect(page.getByRole('button',{name:'Create service estimate',exact:true})).toHaveCount(role==='staff'?1:0);
+ await nav(page,'Governance');await expect(page.getByRole('button',{name:'Update team member',exact:true})).toHaveCount(0);
+ const t=await token(request,UA,email,pw);try{await post(request,A,'admin/governance/team/1/update',{expected_active:true,active:true,display_name:'Denied',work_role:'Contractor'},t,403);if(role==='viewer')await post(request,A,'admin/jobs',{estimate_id:1},t,403);}finally{await post(request,UA,'auth/logout',{},t);}
+ await page.getByRole('button',{name:'Sign out'}).click();await expect(page.getByRole('button',{name:'Sign in'})).toBeEnabled();}
+});
+
+test('28 ambiguous write no automatic replay, private view cleared',async({page})=>{await signIn(page);await choose(page,'inventory.supplier',{code:'SYN-'+suffix(),label:'Ambiguous fixture'});await confirm(page).check();let attempts=0;await page.route(B+root+'admin/inventory/supplier',route=>{attempts++;return route.abort();});await submit(page).click();await expect(page.locator('.ws-message[role=status]')).toContainText('Write outcome may be unknown');expect(attempts).toBe(1);await expect(result(page)).toHaveCount(0);});
 });
 test.describe('Unified company existing operations profile',()=>{
 const E=process.env,A=E.SYNMERON_WORKSPACE_A!,B=E.SYNMERON_WORKSPACE_B!,UA=E.LR_TENANT_A_URL!,UB=E.LR_TENANT_B_URL!,P=E.LR_PLATFORM_URL!,root='/api/v1/';
@@ -264,6 +304,15 @@ test('Smart AI: real catalog and activity, respects paused engine',async({page})
  await signIn(page);await nav(page,'Smart AI');const v=await load(page,'smart-ai.catalog');expect(v.intents).toHaveLength(17);expect(v.generative_model).toBe(false);await load(page,'smart-ai.run-list');await load(page,'smart-ai.dashboard');const preview=await load(page,'smart-ai.preview',{},v.policy.enabled?200:409);if(preview)expect(preview.dry_run).toBe(true);
 });
 
+
+test('11F enterprise read-only journey uses the real account, site, contract and ticket endpoints',async({page})=>{
+ await signIn(page);await nav(page,'Enterprise');
+ for(const id of ['enterprise.dashboard','enterprise.account-list','enterprise.site-list','enterprise.contract-list','enterprise.ticket-list']){
+  expect(operation(id).write).toBe(false);await load(page,id);
+ }
+ await noStorage(page);
+});
+
 });
 test.describe('Unified platform profile',()=>{
 const E=process.env,P=E.SYNMERON_PLATFORM!,U=E.LR_PLATFORM_URL!,A=E.LR_TENANT_A_URL!,B=E.LR_TENANT_B_URL!,aid=E.LR_TENANT_A_ID!,bid=E.LR_TENANT_B_ID!,al=E.LR_TENANT_A_LICENSE!,root='/api/v1/';
@@ -317,5 +366,21 @@ test('24 logout and reload clear session storage',async({page})=>{await login(pa
 test('33 terminal typed confirmation and irreversible guards',async({page,request})=>{await using(request,async t=>{const o=await fixtureOrg(request,t),p=await fixturePlan(request,t);const l=await api(request,'licenses/issue',w({organization_id:o.organization_id,plan_version_id:p.id,kind:'trial',starts_at:utc(Date.now()-60000),ends_at:utc(Date.now()+86400000)}),t,201);await login(page);await write(page,'licenses/event',{license_id:str(l.id),expected_version:'1',state:'revoked'});await api(request,'licenses/event',w({license_id:l.id,expected_version:2,state:'active'}),t,409);await write(page,'organizations/event',{organization_id:str(o.organization_id),expected_version:'1',state:'archived'});await api(request,'organizations/event',w({organization_id:o.organization_id,expected_version:2,state:'active'}),t,409);});});
 
 test('35 bounded audit and measured read latency',async({request})=>{await using(request,async t=>{const timings:number[]=[];for(let i=0;i<20;i++){const start=performance.now();const x=await api(request,'audit/list',{after_id:0,limit:50},t);expect(rows(x.items,50).length).toBeLessThanOrEqual(50);timings.push(performance.now()-start);}timings.sort((a,b)=>a-b);const q=(p:number)=>Math.round(timings[Math.ceil(p*timings.length)-1]);console.log('11F platform audit read baseline: n=20 p50_ms='+q(.5)+' p95_ms='+q(.95)+' p99_ms='+q(.99)+' error_rate=0');expect(q(.99)).toBeLessThan(14000);});});
+
+test('25 revoked session is rejected',async({page,request})=>{const response=page.waitForResponse(r=>new URL(r.url()).pathname===root+'platform/auth/login');await login(page);const t=str(obj(await (await response).json()).token);await api(request,'auth/logout',{},t);await page.getByRole('button',{name:'Load data'}).click();await expect(page.getByRole('button',{name:'Sign in'})).toBeVisible();});
+test('26 offline clears identity',async({page,context})=>{await login(page);await context.setOffline(true);await expect(page.getByRole('button',{name:'Sign in'})).toBeVisible();await context.setOffline(false);await expect(page.getByRole('button',{name:'Sign in'})).toBeVisible();});
+test('27 malformed response rejected',async({page})=>{await login(page);await page.route('**/api/v1/platform/dashboard',r=>r.fulfill({status:200,contentType:'application/json',headers:{'Cache-Control':'no-store'},body:'{"organizations":"bad","commercial_billing_enabled":false}'}));await page.getByRole('button',{name:'Load data'}).click();await expect(status(page)).toContainText('Invalid');await expect(page.getByTestId('result')).toHaveCount(0);});
+test('28 duplicate click single dispatch and server idempotency',async({page,request})=>{await login(page);const slug='lab-'+suffix();await review(page,'organizations/create',{slug,name:'Synthetic Duplicate',segment:'cleaning'});let count=0;page.on('request',r=>{if(new URL(r.url()).pathname===root+'platform/organizations/create')count++;});const pending=page.waitForResponse(r=>new URL(r.url()).pathname===root+'platform/organizations/create');await submit(page).evaluate(el=>{(el as HTMLButtonElement).click();(el as HTMLButtonElement).click();});const res=await pending;expect(res.status()).toBe(201);await expect(status(page)).toContainText('confirmed by server and audit');expect(count).toBe(1);await using(request,async t=>{const b=w({slug:'lab-'+suffix(),name:'Synthetic Replay',segment:'cleaning'});const x=await api(request,'organizations/create',b,t,201);const y=await api(request,'organizations/create',b,t,200);expect(y.organization_id).toBe(x.organization_id);await api(request,'organizations/create',{...b,name:'Different intent'},t,409);});});
+test('29 stale review conflict no write',async({page,request})=>{await using(request,async t=>{const p=await fixturePlan(request,t);await login(page);await review(page,'plans/version',{plan_id:str(p.plan_id),expected_version:'1',seats:'6'});await api(request,'plans/version',w({plan_id:p.plan_id,expected_version:1,seats:7,price_cents:null,modules:['crm','home-dna','quote']}),t,201);await submit(page).click();await expect(status(page)).toContainText('Conflict');await expect(page.getByTestId('result')).toHaveCount(0);});});
+test('30 dependency closure and unlicensed module denial',async({request})=>{await using(request,async t=>{const c=await api(request,'catalog',{},t);expect(strings(obj(c.dependencies).quote)).toContain('home-dna');const o=await fixtureOrg(request,t),p=await fixturePlan(request,t);await api(request,'licenses/issue',w({organization_id:o.organization_id,plan_version_id:p.id,kind:'trial',starts_at:utc(Date.now()-60000),ends_at:utc(Date.now()+86400000)}),t,201);await api(request,'modules/event',w({organization_id:o.organization_id,module:'smart-ai',expected_version:0,enabled:true}),t,409);await api(request,'plans/version',w({plan_id:p.plan_id,expected_version:1,seats:5,price_cents:null,modules:['crm','home-dna','quote','smart-ai']}),t,400);});});
+
+test('11F platform unknown write is never automatically replayed',async({page})=>{
+ await login(page);const slug='lab-'+suffix();await review(page,'organizations/create',{slug,name:'Synthetic uncertain company',segment:'cleaning'});
+ let attempts=0;await page.route('**/api/v1/platform/organizations/create',async route=>{attempts++;await route.abort();});
+ await submit(page).click();await expect(status(page)).toContainText('Outcome uncertain');await expect(page.getByRole('heading',{name:'Uncertain outcome'})).toBeVisible();
+ await expect(submit(page)).toBeDisabled();expect(attempts).toBe(1);await expect(page.getByTestId('result')).toHaveCount(0);
+ await page.getByRole('button',{name:'Read affected record'}).click();
+ await expect(page.getByRole('button',{name:'I reviewed the affected record'})).toBeVisible();expect(attempts).toBe(1);
+});
 
 });
