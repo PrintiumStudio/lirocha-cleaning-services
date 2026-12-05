@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "repository": "PrintiumStudio/lirocha-cleaning-services",
+  "base": "463e84acaf18b831abe426891f78f82dd0d36523",
+  "mode": "synthetic_lab",
+  "previous_stages": [
+    {
+      "id": "HAI-01",
+      "commit": "1b4b3e9fe2ae7014eb190eaac18130b687766aa2",
+      "criterion": "Core policy, quota, role binding and isolated restore",
+      "dedicated_run": 47191129874,
+      "general_run": 47191129673
+    },
+    {
+      "id": "HAI-02",
+      "commit": "3279571bd1a3966c0ec75f37f3e9c153de49db77",
+      "criterion": "Reviewed multilingual retrieval and provenance",
+      "dedicated_run": 47196965366,
+      "general_run": 47196965293
+    },
+    {
+      "id": "HAI-02A",
+      "commit": "437841b64f92d125c23e8d22b687f0cf58872b69",
+      "criterion": "Fixture routing, quota reconciliation and reviewed learning",
+      "dedicated_run": 47215525911,
+      "general_run": 47215525882
+    },
+    {
+      "id": "HAI-03",
+      "commit": "bc1af558cc3528f9243bcd91e80369b5ad46e427",
+      "criterion": "Bounded research fixtures and source review",
+      "dedicated_run": 47232230216,
+      "general_run": 47232230112
+    },
+    {
+      "id": "HAI-04",
+      "commit": "d117d6351495e5378e0de29246f65ea73661cb0f",
+      "criterion": "Typed chemical evidence and static safety guard",
+      "dedicated_run": 47238746495,
+      "general_run": 47238746396
+    },
+    {
+      "id": "HAI-05",
+      "commit": "9cde4ef55bb49ee66346206edc5b99635b28a133",
+      "criterion": "Versioned cleaning skills, safety integration and recovery",
+      "dedicated_run": 47245249313,
+      "general_run": 47245249237
+    },
+    {
+      "id": "HAI-06",
+      "commit": "cb8c4470df3f48ae17525bb35f56e814186cf316",
+      "criterion": "Synthetic trilingual conversation, consent, retention and tenant scope",
+      "dedicated_run": 47350793074,
+      "general_run": 47350793233
+    },
+    {
+      "id": "HAI-07",
+      "commit": "83c0df6a6e173dbb991a59774f84ea1291fc2d34",
+      "criterion": "Synthetic leads and commercial workflow with isolation",
+      "dedicated_run": 47397370910,
+      "general_run": 47397370435
+    },
+    {
+      "id": "HAI-08",
+      "commit": "4da699e3381081ee6706ccb39ee037d6b9cb0368",
+      "criterion": "Synthetic booking, independent review and recovery",
+      "dedicated_run": 47407788437,
+      "general_run": 47407788491
+    },
+    {
+      "id": "HAI-09",
+      "commit": "aec6b74134034d0a656abd330f9de11abeaae2a9",
+      "criterion": "Executive snapshots, competing review decisions and quarantine restore",
+      "dedicated_run": 47527054122,
+      "general_run": 47527054173
+    },
+    {
+      "id": "HAI-10",
+      "commit": "f2005b9a856d272206812eb9c413c5de9449574e",
+      "criterion": "Local multilingual read-only display and source validity",
+      "dedicated_run": 47530102527,
+      "general_run": 47530102576
+    },
+    {
+      "id": "HAI-11",
+      "commit": "463e84acaf18b831abe426891f78f82dd0d36523",
+      "criterion": "Server-bound synthetic owner session, expiry and tenant enforcement",
+      "dedicated_run": 47532465174,
+      "general_run": 47532465085
+    }
+  ],
+  "closure": {
+    "id": "HAI-12",
+    "required_gates": [
+      "Helena HAI-12 Closure Quality Gate",
+      "Quality Gate"
+    ]
+  }
+}

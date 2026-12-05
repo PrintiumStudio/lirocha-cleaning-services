@@ -1,0 +1,26 @@
+name: Helena HAI-12 Closure Quality Gate
+on:
+  push:
+    branches: [feature/helena-hai-12-technical-closure]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  closure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify scope, ancestry and historical CI evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 helena/closure/verify.py --verify-runs
+      - name: HAI-11 authorization and HAI-10 read-only view
+        run: |
+          php helena/admin-access-pilot/tests/admin-flow.php
+          php helena/command-pilot/tests/pilot-render.php
+      - name: HAI-09 command and recovery regression
+        run: bash helena/command/lab/run.sh

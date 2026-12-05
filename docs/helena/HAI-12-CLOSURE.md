@@ -1,0 +1,30 @@
+# HAI-12 · Integrated technical closure
+
+The closure audits twelve previously approved stages, including HAI-02A, and evaluates HAI-12 on the isolated candidate. The manifest pairs each earlier commit with a dedicated run and the general gate for the same SHA. The dedicated HAI-12 gate verifies the Git history and the 24 run records, and reruns the HAI-11 access, HAI-10 rendering, and HAI-09 PostgreSQL isolation and recovery suites. Its own final result and the general gate are recorded against the candidate SHA after both complete.
+
+| Stage | Scope validated | Tested commit | Dedicated | General |
+|---|---|---|---|---|
+| HAI-01 | Core policy, quota, role binding and isolated restore | [`1b4b3e9f`](https://github.com/PrintiumStudio/lirocha-cleaning-services/commit/1b4b3e9fe2ae7014eb190eaac18130b687766aa2) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47191129874) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47191129673) |
+| HAI-02 | Reviewed multilingual retrieval and provenance | [`3279571b`](https://github.com/PrintiumStudio/lirocha-cleaning-services/commit/3279571bd1a3966c0ec75f37f3e9c153de49db77) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47196965366) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47196965293) |
+| HAI-02A | Fixture routing, quota reconciliation and reviewed learning | [`437841b6`](https://github.com/PrintiumStudio/lirocha-cleaning-services/commit/437841b64f92d125c23e8d22b687f0cf58872b69) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47215525911) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47215525882) |
+| HAI-03 | Bounded research fixtures and source review | [`bc1af558`](https://github.com/PrintiumStudio/lirocha-cleaning-services/commit/bc1af558cc3528f9243bcd91e80369b5ad46e427) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47232230216) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47232230112) |
+| HAI-04 | Typed chemical evidence and static safety guard | [`d117d635`](https://github.com/PrintiumStudio/lirocha-cleaning-services/commit/d117d6351495e5378e0de29246f65ea73661cb0f) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47238746495) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47238746396) |
+| HAI-05 | Versioned cleaning skills, safety integration and recovery | [`9cde4ef5`](https://github.com/PrintiumStudio/lirocha-cleaning-services/commit/9cde4ef55bb49ee66346206edc5b99635b28a133) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47245249313) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47245249237) |
+| HAI-06 | Synthetic trilingual conversation, consent, retention and tenant scope | [`cb8c4470`](https://github.com/PrintiumStudio/lirocha-cleaning-services/commit/cb8c4470df3f48ae17525bb35f56e814186cf316) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47350793074) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47350793233) |
+| HAI-07 | Synthetic leads and commercial workflow with isolation | [`83c0df6a`](https://github.com/PrintiumStudio/lirocha-cleaning-services/commit/83c0df6a6e173dbb991a59774f84ea1291fc2d34) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47397370910) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47397370435) |
+| HAI-08 | Synthetic booking, independent review and recovery | [`4da699e3`](https://github.com/PrintiumStudio/lirocha-cleaning-services/commit/4da699e3381081ee6706ccb39ee037d6b9cb0368) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47407788437) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47407788491) |
+| HAI-09 | Executive snapshots, competing review decisions and quarantine restore | [`aec6b741`](https://github.com/PrintiumStudio/lirocha-cleaning-services/commit/aec6b74134034d0a656abd330f9de11abeaae2a9) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47527054122) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47527054173) |
+| HAI-10 | Local multilingual read-only display and source validity | [`f2005b9a`](https://github.com/PrintiumStudio/lirocha-cleaning-services/commit/f2005b9a856d272206812eb9c413c5de9449574e) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47530102527) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47530102576) |
+| HAI-11 | Server-bound synthetic owner session, expiry and tenant enforcement | [`463e84ac`](https://github.com/PrintiumStudio/lirocha-cleaning-services/commit/463e84acaf18b831abe426891f78f82dd0d36523) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47532465174) | [Run](https://github.com/PrintiumStudio/lirocha-cleaning-services/actions/runs/47532465085) |
+| HAI-12 | Manifest, authorized diff and integrated regressions | Isolated closure candidate | HAI-12 Closure Quality Gate | Quality Gate |
+
+## Scope and deployment conditions
+
+Technical closure concerns the versioned synthetic laboratories. The repository remains on an isolated branch. Production release would require separate scope and owner approval, integration with verified Admin authentication and tenant selection, data privacy review, acceptance against authorized staging data, operational monitoring and a rehearsed rollback. To abandon the closure candidate, stop its disposable labs and discard the isolated branch. The closure adds no database migrations or runtime dependencies.
+
+## Exact additions
+
+- `.github/workflows/helena-closure-quality-gate.yml`
+- `docs/helena/HAI-12-CLOSURE.md`
+- `helena/closure/acceptance.json`
+- `helena/closure/verify.py`
