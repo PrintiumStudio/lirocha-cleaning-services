@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d37597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -32,5 +32,18 @@ jobs:
         run: |
           find helena/command-pilot -name '*.php' -print0 | xargs -0 -n 1 php -l
           php helena/command-pilot/tests/pilot-render.php
+      - name: Smoke test local HTTP preview
+        shell: bash
+        run: |
+          php -S 127.0.0.1:8100 -t helena/command-pilot/lab > "$RUNNER_TEMP/helena-pilot.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/helena-pilot.log"' EXIT
+          url=http://127.0.0.1:8100
+          curl --fail --retry 5 --retry-connrefused --retry-delay 1 -sS -D "$RUNNER_TEMP/helena-pilot.headers" "$url/?lang=pt-BR" > "$RUNNER_TEMP/helena-pilot.html"
+          grep -qi '^cache-control: no-store' "$RUNNER_TEMP/helena-pilot.headers"
+          grep -qi "^content-security-policy: default-src 'none'" "$RUNNER_TEMP/helena-pilot.headers"
+          grep -q 'Resumo executivo' "$RUNNER_TEMP/helena-pilot.html"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/?lang=invalid")" = 400
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$url/")" = 405
       - name: HAI-09 command center regression
         run: bash helena/command/lab/run.sh
