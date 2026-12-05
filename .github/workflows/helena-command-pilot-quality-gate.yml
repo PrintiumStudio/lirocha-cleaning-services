@@ -1,0 +1,36 @@
+name: Helena HAI-10 Command Pilot Quality Gate
+on:
+  push:
+    branches: [feature/helena-hai-10-admin-read-pilot]
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d37597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify seven additive paths
+        shell: bash
+        run: |
+          base=aec6b74134034d0a656abd330f9de11abeaae2a9
+          git merge-base --is-ancestor "$base" HEAD
+          diff -u <(cat <<'PATHS'
+          A	.github/workflows/helena-command-pilot-quality-gate.yml
+          A	docs/helena/HAI-10-COMMAND-PILOT.md
+          A	helena/command-pilot/lab/index.php
+          A	helena/command-pilot/lab/pilot.css
+          A	helena/command-pilot/src/ReadModel.php
+          A	helena/command-pilot/tests/pilot-render.php
+          A	helena/command-pilot/tests/read-model.php
+          PATHS
+          ) <(git diff --no-renames --name-status "$base" HEAD)
+      - name: Lint and test the pilot
+        run: |
+          find helena/command-pilot -name '*.php' -print0 | xargs -0 -n 1 php -l
+          php helena/command-pilot/tests/pilot-render.php
+      - name: HAI-09 command center regression
+        run: bash helena/command/lab/run.sh
