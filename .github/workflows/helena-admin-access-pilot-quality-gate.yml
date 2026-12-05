@@ -1,0 +1,55 @@
+name: Helena HAI-11 Admin Access Pilot Quality Gate
+on:
+  push:
+    branches: [feature/helena-hai-11-admin-access-pilot]
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify six additive paths
+        shell: bash
+        run: |
+          base=f2005b9a856d272206812eb9c413c5de9449574e
+          git merge-base --is-ancestor "$base" HEAD
+          diff -u <(cat <<'PATHS'
+          A	.github/workflows/helena-admin-access-pilot-quality-gate.yml
+          A	docs/helena/HAI-11-ADMIN-ACCESS-PILOT.md
+          A	helena/admin-access-pilot/lab/index.php
+          A	helena/admin-access-pilot/src/AccessPolicy.php
+          A	helena/admin-access-pilot/tests/access-policy.php
+          A	helena/admin-access-pilot/tests/admin-flow.php
+          PATHS
+          ) <(git diff --no-renames --name-status "$base" HEAD)
+      - name: Access policy and read-only flow
+        run: |
+          find helena/admin-access-pilot -name '*.php' -print0 | xargs -0 -n 1 php -l
+          php helena/admin-access-pilot/tests/admin-flow.php
+      - name: Validate local HTTP with synthetic session
+        shell: bash
+        run: |
+          export HELENA_HAI11_SESSION_TOKEN="$(php -r 'echo bin2hex(random_bytes(32));')"
+          export HELENA_HAI11_SESSION_ISSUED="$(date +%s)"
+          php -S 127.0.0.1:8111 -t helena/admin-access-pilot/lab helena/admin-access-pilot/lab/index.php > "$RUNNER_TEMP/hai11.log" 2>&1 &
+          pilot_pid=$!
+          trap 'kill "$pilot_pid" 2>/dev/null || true; cat "$RUNNER_TEMP/hai11.log"' EXIT
+          url=http://127.0.0.1:8111
+          cookie="helena_admin_fixture=$HELENA_HAI11_SESSION_TOKEN"
+          test "$(curl --retry 5 --retry-connrefused --retry-delay 1 -sS -o /dev/null -w '%{http_code}' "$url/?role=owner")" = 401
+          curl --fail -sS --cookie "$cookie" -D "$RUNNER_TEMP/hai11.headers" "$url/?lang=es-US" > "$RUNNER_TEMP/hai11.html"
+          grep -q 'Resumen ejecutivo' "$RUNNER_TEMP/hai11.html"
+          grep -qi '^cache-control: no-store' "$RUNNER_TEMP/hai11.headers"
+          grep -qi "^content-security-policy: default-src 'none'" "$RUNNER_TEMP/hai11.headers"
+          curl --fail -sS --cookie "$cookie" "$url/pilot.css" > "$RUNNER_TEMP/hai11.css"
+          cmp "$RUNNER_TEMP/hai11.css" helena/command-pilot/lab/pilot.css
+          test "$(curl -sS --cookie "$cookie" -o /dev/null -w '%{http_code}' -X POST "$url/")" = 405
+      - name: HAI-10 and HAI-09 regressions
+        run: |
+          php helena/command-pilot/tests/pilot-render.php
+          bash helena/command/lab/run.sh
