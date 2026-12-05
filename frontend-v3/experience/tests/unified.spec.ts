@@ -199,6 +199,55 @@ test('22 staff and viewer RBAC, server denies prohibited writes',async({page,req
 });
 
 test('28 ambiguous write no automatic replay, private view cleared',async({page})=>{await signIn(page);await choose(page,'inventory.supplier',{code:'SYN-'+suffix(),label:'Ambiguous fixture'});await confirm(page).check();let attempts=0;await page.route(B+root+'admin/inventory/supplier',route=>{attempts++;return route.abort();});await submit(page).click();await expect(page.locator('.ws-message[role=status]')).toContainText('Write outcome may be unknown');expect(attempts).toBe(1);await expect(result(page)).toHaveCount(0);});
+
+test('11F CRM catalog to contact to conversion to property: explicit confirmation at every handoff',async({page,request})=>using(request,async t=>{
+ await signIn(page);await page.getByLabel('Search unified actions').fill('Create lead');
+ await page.getByRole('button',{name:'CRM · Create lead · Confirm',exact:true}).click();
+ await page.getByLabel('Customer name',{exact:false}).fill('Synthetic CRM journey '+suffix());
+ await page.getByLabel('Email',{exact:false}).fill('journey-'+randomUUID()+'@example.invalid');
+ await page.getByLabel('Phone',{exact:false}).fill('5550100');
+ async function confirmedLegacy(id:string,status:number){
+  const op=operation(id);await expect(submit(page)).toBeDisabled();await confirm(page).check();
+  const pending=page.waitForResponse(r=>r.request().method()===op.method&&new RegExp('^'+root+op.path.replace('{id}','[1-9][0-9]*')+'$').test(new URL(r.url()).pathname));
+  await submit(page).click();const response=await pending;expect(response.status()).toBe(status);
+  await expect(result(page)).toBeVisible();await expect(page.locator('.adv-message')).toHaveText('Operation confirmed by server.');return response.json();
+ }
+ const l=await confirmedLegacy('crm.create',201);
+ await page.getByRole('button',{name:'Prepare lead contact',exact:true}).click();await expect(page.getByLabel('Lead ID *',{exact:true})).toHaveValue(String(l.id));
+ const contacted=await confirmedLegacy('crm.transition',200);expect(contacted.status).toBe('contacted');
+ await page.getByRole('button',{name:'Prepare client conversion',exact:true}).click();await expect(page.getByLabel('Lead ID *',{exact:true})).toHaveValue(String(l.id));
+ const client=await confirmedLegacy('crm.convert',201);expect(client.status).toBe('converted');
+ await page.getByRole('button',{name:'Prepare property profile',exact:true}).click();await expect(page.getByRole('heading',{name:'Home DNA',level:1,exact:true})).toBeVisible();
+ await expect(page.getByLabel('Client ID *',{exact:true})).toHaveValue(String(client.client_id));await expect(submit(page)).toBeDisabled();
+ await page.getByLabel('Property label *',{exact:true}).fill('Synthetic CRM property');
+ const p=await execute(page,'home-dna.create',201);expect((await post(request,UB,'admin/home-dna/get',{id:p.id},t)).client_id).toBe(client.client_id);
+}));
+test('11F controlled role-downgrade response prevents prepared write before dispatch',async({page})=>{
+ await signIn(page);await choose(page,'inventory.product',{sku:'DENIED-'+suffix(),label:'Synthetic changed role'});
+ let writes=0,changed=0;page.on('request',r=>{if(r.method()==='POST'&&new URL(r.url()).pathname===root+'admin/inventory/product')writes++;});
+ await page.route(B+root+'me',async route=>{const response=await route.fetch();expect(response.status()).toBe(200);const body=await response.json();expect(body.role).toBe('owner');changed++;await route.fulfill({response,json:{...body,role:'viewer'}});});
+ await confirm(page).check();await submit(page).click();await expect(page.locator('.ws-message[role=status]')).toContainText('Access changed');
+ expect(changed).toBeGreaterThan(0);expect(writes).toBe(0);await expect(result(page)).toHaveCount(0);await noStorage(page);
+});
+
+test('11F assess, verify professional claimed correction, finalize fresh isolated inspection',async({page,request})=>using(request,async t=>{const f=await qualityFixture(request,t,-5);await signIn(page);const i=await load(page,'quality.create',{job_id:String(f.job),property_id:String(f.property)},201);
+ await page.getByRole('button',{name:'Prepare assessment',exact:true}).click();await expect(page.getByLabel('Inspection ID *',{exact:true})).toHaveValue(String(i.id));await expect(submit(page)).toBeDisabled();await page.getByLabel('Result',{exact:true}).selectOption('fail');await page.getByLabel('Reason',{exact:true}).selectOption('dust');await execute(page,'quality.event',201);
+ // Disposable fixture uses already homologated professional API directly; never exposed by advanced UI.
+ const account=await post(request,UB,'admin/professional-portal/issue',{team_id:f.team},t,201);
+ const pro=(await post(request,UB,'professional-portal/login',{credential:account.credential})).token;
+ try{const assessed=await post(request,UB,'admin/quality/get',{inspection_id:i.id},t);expect(assessed.items.find((x:{key:string})=>x.key==='safety').correction.status).toBe('open');
+ await post(request,UB,'professional-portal/quality/event',ev(i.id,'claim','safety'),pro,201);
+ const claimed=await post(request,UB,'admin/quality/get',{inspection_id:i.id},t);expect(claimed.items.find((x:{key:string})=>x.key==='safety').correction.status).toBe('claimed');
+ await load(page,'quality.event',{inspection_id:String(i.id),kind:'verify'},201);
+ const detail=await post(request,UB,'admin/quality/get',{inspection_id:i.id},t);
+ expect(detail.items.find((x:{key:string})=>x.key==='safety').correction.status).toBe('resolved');
+ for(const item of detail.items.filter((x:{key:string})=>x.key!=='safety'))await post(request,UB,'admin/quality/event',ev(i.id,'assess',item.key,'pass'),t,201);
+ await load(page,'quality.event',{inspection_id:String(i.id),kind:'finalize'},201);
+ expect((await post(request,UB,'admin/quality/get',{inspection_id:i.id},t)).phase).toBe('finalized');
+ }finally{await post(request,UB,'professional-portal/logout',{},pro);await post(request,UB,'admin/professional-portal/revoke',{account_id:account.account_id},t);}
+}));
+
+
 });
 test.describe('Unified company existing operations profile',()=>{
 const E=process.env,A=E.SYNMERON_WORKSPACE_A!,B=E.SYNMERON_WORKSPACE_B!,UA=E.LR_TENANT_A_URL!,UB=E.LR_TENANT_B_URL!,P=E.LR_PLATFORM_URL!,root='/api/v1/';
