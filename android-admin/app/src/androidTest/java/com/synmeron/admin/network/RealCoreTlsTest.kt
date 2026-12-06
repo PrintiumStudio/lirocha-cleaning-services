@@ -17,6 +17,10 @@ class RealCoreTlsTest {
     @get:Rule val rule=createAndroidComposeRule<MainActivity>()
     private val args get()=InstrumentationRegistry.getArguments()
     private fun arg(k:String)=requireNotNull(args.getString(k))
+    private fun mark(label:String){
+        val nonce=arg("runNonce");require(nonce.matches(Regex("[a-f0-9]{32}")))
+        android.util.Log.i("SYNMERON13B","13B:$nonce:$label")
+    }
     private fun binding(s:String)=TenantBinding(arg("origin"+s),arg("uuid"+s))
     private fun client(s:String)=CoreClient(binding(s))
     private fun token(c:CoreClient,role:String="owner")=CoreContracts.login(c.login(role+"@example.invalid",arg("pw"))).token
@@ -40,7 +44,7 @@ class RealCoreTlsTest {
             rule.waitUntil(30000){rule.onAllNodesWithTag("login_email").fetchSemanticsNodes().isNotEmpty()}
             rule.onNodeWithTag("verified_dashboard").assertDoesNotExist()
             val samples=List(30){val start=SystemClock.elapsedRealtime();CoreContracts.overview(a.overview(at));SystemClock.elapsedRealtime()-start}.sorted()
-            val p95=samples[28];android.util.Log.i("SYNMERON13B","READ_P95_MS="+p95)
+            val p95=samples[28];mark("READ_P95_MS="+p95)
             assertTrue("Lab read p95 exceeded 2000ms",p95<=2000)
             for(lang in listOf("en-US","pt-BR","es")){
                 val ctx=rule.activity.createConfigurationContext(android.content.res.Configuration(rule.activity.resources.configuration).apply{setLocale(java.util.Locale.forLanguageTag(lang));fontScale=2f})
@@ -51,7 +55,7 @@ class RealCoreTlsTest {
         }finally{a.logout(at);b.logout(bt)}
     }
     private fun awaitChange(label:String, done:()->Boolean){
-        android.util.Log.i("SYNMERON13B",label)
+        mark(label)
         val until=SystemClock.elapsedRealtime()+45000
         while(SystemClock.elapsedRealtime()<until){if(try{done()}catch(_:Exception){false})return;Thread.sleep(500)}
         fail("Lab transition not observed: "+label)

@@ -127,27 +127,34 @@ cd "$root/android-admin"
 git diff --exit-code -- app/gradle.lockfile gradle/verification-metadata.xml
 adb install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
 adb install --no-streaming -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+run_nonce="$(openssl rand -hex 16)"
+[[ "$run_nonce" =~ ^[a-f0-9]{32}$ ]]
 run_case(){
  local name="$1"; local out="$work/result"
- adb shell am instrument -w -r -e class "com.synmeron.admin.network.RealCoreTlsTest#$name" -e originA "$(port originA)" -e originB "$(port originB)" -e uuidA "$a_id" -e uuidB "$b_id" -e pw "$pw" -e wrongSan "$(port wrongSan)" -e untrusted "$(port untrusted)" -e redirect "$(port redirect)" com.synmeron.admin.test/androidx.test.runner.AndroidJUnitRunner > "$out"
- grep -E 'OK \(1 test\)' "$out"
- ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' "$out"
+ adb shell am instrument -w -r -e class "com.synmeron.admin.network.RealCoreTlsTest#$name" -e originA "$(port originA)" -e originB "$(port originB)" -e uuidA "$a_id" -e uuidB "$b_id" -e pw "$pw" -e runNonce "$run_nonce" -e wrongSan "$(port wrongSan)" -e untrusted "$(port untrusted)" -e redirect "$(port redirect)" com.synmeron.admin.test/androidx.test.runner.AndroidJUnitRunner > "$out" || { echo "13B_REAL_CASE $name ADB_FAILED" >&2; return 1; }
+ grep -E 'OK \(1 test\)' "$out" || { echo "13B_REAL_CASE $name TEST_FAILED" >&2; return 1; }
+ if grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' "$out"; then return 1; fi
  echo "13B_REAL_CASE $name PASS"
 }
 run_case twoTenantsAndRoles
-adb logcat -d -s SYNMERON13B:I | grep -E "READ_P95_MS=[0-9]+" | tail -1
+perf="$(adb logcat -d -s SYNMERON13B:I)"
+grep -E "13B:$run_nonce:READ_P95_MS=[0-9]+$" <<< "$perf" | tail -1
 run_case logoutAndRateLimit
 run_case tlsAndRedirect
 cd "$root/core"
 # Host-only fixture mutations, never an administrative route exposed to the app.
 # Fixed log markers only; no arbitrary SQL, input or credentials from the device.
-adb logcat -c
+# API26 can reject clearing the main log buffer. Never clear it.
+# Scope exact marker lines to this fresh 128-bit run nonce, not old log entries.
 await_marker(){
- local label="$1"
+ local label="$1" snapshot
  for attempt in $(seq 1 60); do
-   if adb logcat -d -s SYNMERON13B:I | grep -Fq "$label"; then return 0; fi
+   if snapshot="$(adb logcat -d -s SYNMERON13B:I 2>/dev/null)"; then
+     if grep -E "13B:$run_nonce:$label$" <<< "$snapshot" >/dev/null; then return 0; fi
+   fi
    sleep 1
  done
+ echo "13B_MARKER_TIMEOUT $label" >&2
  return 1
 }
 (
@@ -177,6 +184,10 @@ PY
  echo '13B_CONTROL_OUTAGE executed'
 ) &
 mutator=$!
-run_case deniedInactiveTenant
+if ! run_case deniedInactiveTenant; then
+  kill "$mutator" 2>/dev/null || true
+  wait "$mutator" 2>/dev/null || true
+  exit 1
+fi
 wait "$mutator"
 echo '13B_REAL_TLS 4/4 PASS (role downgrade, user deactivation, license suspension, control outage)'
