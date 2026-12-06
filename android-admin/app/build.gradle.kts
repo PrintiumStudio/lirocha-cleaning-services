@@ -28,7 +28,7 @@ buildscript {
                 val cmp = (0 until maxOf(old.size, next.size)).map { (next.getOrElse(it){0}).compareTo(old.getOrElse(it){0}) }.firstOrNull { it != 0 } ?: 0
                 if (cmp > 0) {
                     useVersion(patched)
-                    because("Reviewed foundation security constraint; exact resolved version locked and scanned")
+                    because("Reviewed foundation transitive alignment; strict checksum and lock evidence required")
                 }
             }
         }
@@ -92,6 +92,34 @@ configurations.configureEach {
         val name = requested.name
         val version = requested.version.orEmpty()
         val patched = when {
+            group == "androidx.annotation" && name == "annotation-experimental" && version in setOf("1.4.1") -> "1.5.0"
+            group == "androidx.collection" && name == "collection" && version in setOf("1.4.2") -> "1.5.0"
+            group == "androidx.collection" && name == "collection-jvm" && version in setOf("1.4.2") -> "1.5.0"
+            group == "androidx.collection" && name == "collection-ktx" && version in setOf("1.4.2") -> "1.5.0"
+            group == "androidx.lifecycle" && name == "lifecycle-common" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-common-java8" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-common-jvm" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-livedata-core" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-process" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-runtime" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-runtime-android" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-runtime-compose" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-runtime-compose-android" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-runtime-ktx" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-runtime-ktx-android" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-viewmodel" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-viewmodel-android" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-viewmodel-compose" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-viewmodel-compose-android" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-viewmodel-ktx" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-viewmodel-savedstate" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "androidx.lifecycle" && name == "lifecycle-viewmodel-savedstate-android" && version in setOf("2.6.1", "2.6.2", "2.8.7") -> "2.9.4"
+            group == "org.jetbrains.kotlinx" && name == "kotlinx-coroutines-android" && version in setOf("1.6.4", "1.7.3", "1.8.0", "1.8.1", "1.9.0") -> "1.10.2"
+            group == "org.jetbrains.kotlinx" && name == "kotlinx-coroutines-core" && version in setOf("1.6.4", "1.7.3", "1.8.0", "1.8.1", "1.9.0") -> "1.10.2"
+            group == "org.jetbrains.kotlinx" && name == "kotlinx-coroutines-core-jvm" && version in setOf("1.6.4", "1.7.3", "1.8.0", "1.8.1", "1.9.0") -> "1.10.2"
+            group == "org.jetbrains.kotlinx" && name == "kotlinx-coroutines-test" && version in setOf("1.6.4", "1.7.3", "1.8.0", "1.8.1", "1.9.0") -> "1.10.2"
+            group == "org.jetbrains.kotlinx" && name == "kotlinx-coroutines-test-jvm" && version in setOf("1.6.4", "1.7.3", "1.8.0", "1.8.1", "1.9.0") -> "1.10.2"
+            group == "org.jetbrains.kotlinx" && name == "kotlinx-coroutines-bom" && version in setOf("1.6.4", "1.7.3", "1.8.0", "1.8.1", "1.9.0") -> "1.10.2"
             group == "io.netty" && name.startsWith("netty-") && version.startsWith("4.1.") -> "4.1.137.Final"
             group == "org.bouncycastle" && name.endsWith("-jdk18on") -> "1.85"
             group == "com.google.guava" && name == "guava" && version.endsWith("-jre") -> "33.7.2-jre"

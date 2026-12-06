@@ -23,7 +23,96 @@ abstract class FoundationSecurityMetadataRule : org.gradle.api.artifacts.Compone
             "org.apache.httpcomponents:httpclient:4.5.6" to "4.5.14",
             "org.bouncycastle:bcpkix-jdk18on:1.79" to "1.85",
             "org.bouncycastle:bcprov-jdk18on:1.79" to "1.85",
-            "org.bouncycastle:bcutil-jdk18on:1.79" to "1.85"
+            "org.bouncycastle:bcutil-jdk18on:1.79" to "1.85",
+            // 13A: align existing transitive edges to the previously verified Android graph.
+            "androidx.annotation:annotation-experimental:1.4.1" to "1.5.0",
+            "androidx.collection:collection:1.4.2" to "1.5.0",
+            "androidx.collection:collection-jvm:1.4.2" to "1.5.0",
+            "androidx.collection:collection-ktx:1.4.2" to "1.5.0",
+            "androidx.lifecycle:lifecycle-common:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-common:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-common:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-common-java8:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-common-java8:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-common-java8:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-common-jvm:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-common-jvm:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-common-jvm:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-livedata-core:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-livedata-core:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-livedata-core:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-process:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-process:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-process:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-android:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-android:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-android:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-compose:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-compose:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-compose:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-compose-android:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-compose-android:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-compose-android:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-ktx:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-ktx:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-ktx:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-ktx-android:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-ktx-android:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-runtime-ktx-android:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-android:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-android:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-android:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-compose:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-compose:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-compose-android:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-compose-android:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-compose-android:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-ktx:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-ktx:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-savedstate:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-savedstate:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.7" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.6.1" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.6.2" to "2.9.4",
+            "androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.8.7" to "2.9.4",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.0" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.6.4" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.0" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.6.4" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.0" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.6.4" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.7.3" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.8.0" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.8.1" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.9.0" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.6.4" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.7.3" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.8.0" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.8.1" to "1.10.2",
+            "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.9.0" to "1.10.2"
         )
         context.details.allVariants {
             withDependencies {
@@ -32,7 +121,7 @@ abstract class FoundationSecurityMetadataRule : org.gradle.api.artifacts.Compone
                     val patched = patchedVersions[key]
                     if (patched != null) {
                         dependency.version { require(patched) }
-                        dependency.because("13A: replace exact vulnerable dependency edge, including detached lint graph")
+                        dependency.because("13A: replace reviewed dependency edge; strict verification remains required")
                     }
                 }
             }
@@ -42,7 +131,7 @@ abstract class FoundationSecurityMetadataRule : org.gradle.api.artifacts.Compone
                     val patched = patchedVersions[key]
                     if (patched != null) {
                         constraint.version { require(patched) }
-                        constraint.because("13A: replace exact vulnerable constraint")
+                        constraint.because("13A: replace reviewed dependency constraint")
                     }
                 }
             }

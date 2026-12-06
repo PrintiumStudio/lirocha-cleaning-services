@@ -65,8 +65,10 @@ jobs:
           set -euo pipefail
           if grep -q 'bootstrap marker' app/gradle.lockfile; then
             echo 'bootstrap=true' >> "$GITHUB_OUTPUT"
-            ./gradlew --no-daemon --dependency-verification strict --write-locks :app:resolveFoundationGraph
+            # Resolve and build once so generated locks cover the actually exercised graph.
+            ./gradlew --no-daemon --dependency-verification strict --write-locks :app:resolveFoundationGraph :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
             test -s app/gradle.lockfile
+            ! grep -q "bootstrap marker" app/gradle.lockfile
           else
             echo 'bootstrap=false' >> "$GITHUB_OUTPUT"
             ./gradlew --no-daemon --dependency-verification strict :app:resolveFoundationGraph
@@ -78,7 +80,8 @@ jobs:
         run: |
           set -euo pipefail
           if grep -q 'bootstrap marker' <(git show HEAD:android-admin/app/gradle.lockfile); then
-            ./gradlew --no-daemon --dependency-verification strict --write-locks :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
+            # Bootstrap build already completed under strict artifact verification.
+            test -f app/build/outputs/apk/debug/app-debug.apk
           else
             ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
             git diff --exit-code -- app/gradle.lockfile
@@ -99,6 +102,37 @@ jobs:
           if "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions app.apk | grep -F "android.permission.INTERNET"; then exit 1; fi
           echo "$GITHUB_SHA" > commit.txt
           sha256sum app.apk test.apk > SHA256SUMS
+      - name: Record exact lock candidate for independent review
+        if: always()
+        working-directory: android-admin
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -q 'bootstrap marker' app/gradle.lockfile; then
+            echo 'No generated lock available'
+            exit 0
+          fi
+          python3 - <<'PY'
+          import pathlib, hashlib, xml.etree.ElementTree as E
+          p=pathlib.Path("app/gradle.lockfile")
+          data=p.read_bytes()
+          ns={"v":"https://schema.gradle.org/dependency-verification"}
+          root=E.parse("gradle/verification-metadata.xml")
+          verified={(c.get("group"),c.get("name"),c.get("version")) for c in root.findall("v:components/v:component",ns)}
+          rows=[l for l in data.decode().splitlines() if l and not l.startswith("#") and not l.startswith("empty=")]
+          assert rows
+          missing=[]
+          for row in rows:
+              coordinate,configs=row.split("=",1)
+              if tuple(coordinate.split(":")) not in verified:
+                  missing.append(coordinate)
+          print("13A_LOCK_SHA256 "+hashlib.sha256(data).hexdigest())
+          print("13A_LOCK_ENTRIES "+str(len(rows)))
+          print("13A_LOCK_BEGIN")
+          print(data.decode(),end="" if data.endswith(b"\n") else "\n")
+          print("13A_LOCK_END")
+          assert not missing, "Coordinates not covered in reviewed verification seed: "+str(missing)
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
