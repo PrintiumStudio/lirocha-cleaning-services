@@ -42,4 +42,21 @@
     <string name="module_enterprise">Empresarial</string>
     <string name="module_automation">Automatización</string>
     <string name="module_ai">Smart AI</string>
+    <string name="core_origin"></string>
+    <string name="core_uuid"></string>
+    <string name="sign_in">Iniciar sesión segura</string>
+    <string name="email">Correo electrónico</string>
+    <string name="password">Contraseña</string>
+    <string name="show_password">Mostrar</string>
+    <string name="hide_password">Ocultar</string>
+    <string name="auth_help">Inicie sesión en la empresa configurada.</string>
+    <string name="auth_denied">Acceso denegado. Revise credenciales o licencia; inténtelo más tarde.</string>
+    <string name="auth_unavailable">Core seguro no disponible.</string>
+    <string name="auth_expired">Sesión caducada. Inicie sesión de nuevo.</string>
+    <string name="auth_locked">Sesión bloqueada.</string>
+    <string name="logout_uncertain">Sesión local cerrada. Revocación del servidor no confirmada.</string>
+    <string name="read_only">Espacio verificado de solo lectura</string>
+    <string name="future_modules">Acciones de otros módulos no disponibles en esta etapa.</string>
+    <string name="refresh">Actualizar</string>
+    <string name="sign_out">Cerrar sesión</string>
 </resources>

@@ -1,7 +1,7 @@
-name: SYNMERON 13A Android Quality Gate
+name: SYNMERON Android Quality Gate
 on:
   push:
-    branches: [feature/synmeron-android-admin-13a]
+    branches: [feature/synmeron-android-admin-13a, feature/synmeron-android-admin-13b]
 permissions:
   contents: read
 concurrency:
@@ -25,20 +25,29 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 - <<'PY'
           import subprocess, pathlib, xml.etree.ElementTree as E
-          base="0cbf42d9c0538ba31bea5dae60e621e9cfb920d7"
-          paths=subprocess.check_output(["git","diff","--name-status",base,"HEAD"],text=True).splitlines()
-          assert len(paths)==30 and all(x.startswith("A\t") for x in paths), paths
-          actual={x.split("\t")[1] for x in paths}
-          assert actual==set([".github/workflows/synmeron-android-admin-quality-gate.yml","android-admin/.gitignore","android-admin/README.md","android-admin/app/build.gradle.kts","android-admin/app/gradle.lockfile","android-admin/app/proguard-rules.pro","android-admin/app/src/androidTest/java/com/synmeron/admin/ui/AppShellTest.kt","android-admin/app/src/main/AndroidManifest.xml","android-admin/app/src/main/java/com/synmeron/admin/MainActivity.kt","android-admin/app/src/main/java/com/synmeron/admin/ui/AppShell.kt","android-admin/app/src/main/java/com/synmeron/admin/ui/ScreenState.kt","android-admin/app/src/main/java/com/synmeron/admin/ui/Theme.kt","android-admin/app/src/main/res/drawable/ic_synmeron.xml","android-admin/app/src/main/res/values-es/strings.xml","android-admin/app/src/main/res/values-pt-rBR/strings.xml","android-admin/app/src/main/res/values/strings.xml","android-admin/app/src/main/res/xml/backup_rules.xml","android-admin/app/src/main/res/xml/data_extraction_rules.xml","android-admin/app/src/main/res/xml/network_security_config.xml","android-admin/app/src/test/java/com/synmeron/admin/ui/ScreenStateTest.kt","android-admin/build.gradle.kts","android-admin/gradle.properties","android-admin/gradle/libs.versions.toml","android-admin/gradle/verification-metadata.xml","android-admin/gradle/wrapper/gradle-wrapper.jar","android-admin/gradle/wrapper/gradle-wrapper.properties","android-admin/gradlew","android-admin/gradlew.bat","android-admin/settings.gradle.kts","docs/admin/STAGE-13A-NATIVE-FOUNDATION.md"]),actual
+          import os
+          stage13b=os.environ["GITHUB_REF_NAME"].endswith("-13b")
+          if stage13b:
+              base="3d98ab335e80d39da5201ce3e7f4f40c1dee2e77"
+              expected=["A\tandroid-admin/app/src/main/java/com/synmeron/admin/security/TenantBinding.kt","A\tandroid-admin/app/src/main/java/com/synmeron/admin/security/SessionStore.kt","A\tandroid-admin/app/src/main/java/com/synmeron/admin/security/AccessPolicy.kt","A\tandroid-admin/app/src/main/java/com/synmeron/admin/security/LocalUnlock.kt","A\tandroid-admin/app/src/main/java/com/synmeron/admin/network/CoreClient.kt","A\tandroid-admin/app/src/main/java/com/synmeron/admin/network/CoreContracts.kt","A\tandroid-admin/app/src/main/java/com/synmeron/admin/network/EndpointRegistry.kt","A\tandroid-admin/app/src/main/java/com/synmeron/admin/data/SessionRepository.kt","A\tandroid-admin/app/src/main/java/com/synmeron/admin/ui/LoginScreen.kt","A\tandroid-admin/app/src/main/java/com/synmeron/admin/ui/DashboardScreen.kt","A\tandroid-admin/app/src/test/java/com/synmeron/admin/security/AccessPolicyTest.kt","A\tandroid-admin/app/src/test/java/com/synmeron/admin/network/CoreContractsTest.kt","A\tandroid-admin/app/src/androidTest/java/com/synmeron/admin/security/SessionIsolationTest.kt","A\tandroid-admin/app/src/androidTest/java/com/synmeron/admin/network/RealCoreTlsTest.kt","A\tandroid-admin/scripts/core-auth-lab.sh","A\tdocs/admin/STAGE-13B-SESSION-AND-CORE.md","M\tandroid-admin/app/src/main/java/com/synmeron/admin/MainActivity.kt","M\tandroid-admin/app/src/main/java/com/synmeron/admin/ui/AppShell.kt","M\tandroid-admin/app/src/main/java/com/synmeron/admin/ui/ScreenState.kt","M\tandroid-admin/app/src/main/res/values/strings.xml","M\tandroid-admin/app/src/main/res/values-pt-rBR/strings.xml","M\tandroid-admin/app/src/main/res/values-es/strings.xml","M\tandroid-admin/app/src/main/AndroidManifest.xml","M\tandroid-admin/app/build.gradle.kts","M\tandroid-admin/README.md","M\t.github/workflows/synmeron-android-admin-quality-gate.yml"]
+              paths=subprocess.check_output(["git","diff","--name-status",base,"HEAD"],text=True).splitlines()
+              assert sorted(paths)==sorted(expected),paths
+          else:
+              base="0cbf42d9c0538ba31bea5dae60e621e9cfb920d7"
+              paths=subprocess.check_output(["git","diff","--name-status",base,"HEAD"],text=True).splitlines()
+              assert len(paths)==30 and all(x.startswith("A\t") for x in paths), paths
+              actual={x.split("\t")[1] for x in paths}
+              assert actual==set([".github/workflows/synmeron-android-admin-quality-gate.yml","android-admin/.gitignore","android-admin/README.md","android-admin/app/build.gradle.kts","android-admin/app/gradle.lockfile","android-admin/app/proguard-rules.pro","android-admin/app/src/androidTest/java/com/synmeron/admin/ui/AppShellTest.kt","android-admin/app/src/main/AndroidManifest.xml","android-admin/app/src/main/java/com/synmeron/admin/MainActivity.kt","android-admin/app/src/main/java/com/synmeron/admin/ui/AppShell.kt","android-admin/app/src/main/java/com/synmeron/admin/ui/ScreenState.kt","android-admin/app/src/main/java/com/synmeron/admin/ui/Theme.kt","android-admin/app/src/main/res/drawable/ic_synmeron.xml","android-admin/app/src/main/res/values-es/strings.xml","android-admin/app/src/main/res/values-pt-rBR/strings.xml","android-admin/app/src/main/res/values/strings.xml","android-admin/app/src/main/res/xml/backup_rules.xml","android-admin/app/src/main/res/xml/data_extraction_rules.xml","android-admin/app/src/main/res/xml/network_security_config.xml","android-admin/app/src/test/java/com/synmeron/admin/ui/ScreenStateTest.kt","android-admin/build.gradle.kts","android-admin/gradle.properties","android-admin/gradle/libs.versions.toml","android-admin/gradle/verification-metadata.xml","android-admin/gradle/wrapper/gradle-wrapper.jar","android-admin/gradle/wrapper/gradle-wrapper.properties","android-admin/gradlew","android-admin/gradlew.bat","android-admin/settings.gradle.kts","docs/admin/STAGE-13A-NATIVE-FOUNDATION.md"]),actual
           p=pathlib.Path("android-admin/app/src/main/res")
           keys=[{e.attrib["name"] for e in E.parse(p/f/"strings.xml").getroot()} for f in ["values","values-pt-rBR","values-es"]]
           assert keys[0]==keys[1]==keys[2]
           m=E.parse("android-admin/app/src/main/AndroidManifest.xml").getroot()
-          assert not m.findall("uses-permission")
           ns="{http://schemas.android.com/apk/res/android}"
+          permissions={x.get(ns+"name") for x in m.findall("uses-permission")}
+          assert permissions==({"android.permission.INTERNET","android.permission.ACCESS_NETWORK_STATE"} if stage13b else set())
           assert m.find("application").get(ns+"allowBackup")=="false"
           assert m.find("application").get(ns+"usesCleartextTraffic")=="false"
-          print("30 exact additions; resource parity and source policy passed")
+          print("Exact stage scope, resource parity and source policy passed")
           PY
           cd android-admin
           echo '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
@@ -76,9 +85,9 @@ jobs:
           ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
           git diff --exit-code -- app/gradle.lockfile gradle/verification-metadata.xml
           python3 - <<'PY'
-          import glob,xml.etree.ElementTree as E
+          import os,glob,xml.etree.ElementTree as E
           suites=[E.parse(x).getroot() for x in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")]
-          assert sum(int(x.get("tests",0)) for x in suites)>=15
+          assert sum(int(x.get("tests",0)) for x in suites)>=(45 if os.environ["GITHUB_REF_NAME"].endswith("-13b") else 15)
           assert all(int(x.get(k,0))==0 for x in suites for k in ("failures","errors","skipped"))
           PY
           mkdir -p "$RUNNER_TEMP/13a-apks"
@@ -88,7 +97,12 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify app.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify test.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging app.apk | grep -F "package: name='com.synmeron.admin'"
-          if "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions app.apk | grep -F "android.permission.INTERNET"; then exit 1; fi
+          if [[ "$GITHUB_REF_NAME" == *-13b ]]; then
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions app.apk | grep -F "android.permission.INTERNET"
+            ! unzip -l app.apk | grep -F lab_ca
+          else
+            if "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions app.apk | grep -F "android.permission.INTERNET"; then exit 1; fi
+          fi
           echo "$GITHUB_SHA" > commit.txt
           sha256sum app.apk test.apk > SHA256SUMS
           cat SHA256SUMS
@@ -287,8 +301,11 @@ jobs:
             echo 13A_INSTALL_TEST;
             adb install --no-streaming test.apk;
             echo 13A_RUN_INSTRUMENTATION;
-            adb shell am instrument -w -r com.synmeron.admin.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/13a-instrumented.txt";
-            grep -E "OK \(5 tests\)" "$RUNNER_TEMP/13a-instrumented.txt";
+            classes=com.synmeron.admin.ui.AppShellTest;
+            count=5;
+            if [[ "$GITHUB_REF_NAME" == *-13b ]]; then classes="$classes,com.synmeron.admin.security.SessionIsolationTest"; count=9; fi;
+            adb shell am instrument -w -r -e class "$classes" com.synmeron.admin.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/13a-instrumented.txt";
+            grep -E "OK \($count tests\)" "$RUNNER_TEMP/13a-instrumented.txt";
             if grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED" "$RUNNER_TEMP/13a-instrumented.txt"; then exit 1; fi;
             echo 13A_OFFLINE_AFTER;
             python3 "$RUNNER_TEMP/13a-offline.py" | tee "$RUNNER_TEMP/13a-offline-after.txt"'
@@ -348,9 +365,43 @@ jobs:
           print("13A_OSV_REVIEW",len(locked),"locked coordinates;",len(seed),"verified seed coordinates;",len(findings),"findings",flush=True)
           assert not findings, "OSV reported advisories; inspect before certification"
           PY
+  real-tls:
+    if: github.ref_name == 'feature/synmeron-android-admin-13b'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26,36]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare reviewed SDK and JDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+          echo '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  android-admin/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -cores 2 -memory 2048
+          script: env -u BASH_ENV -u ENV bash --noprofile --norc android-admin/scripts/core-auth-lab.sh
   aggregate:
     if: always()
-    needs: [build,instrumented,advisory]
+    needs: [build,instrumented,advisory,real-tls]
     runs-on: ubuntu-24.04
     steps:
       - name: Require reviewed lock and all tests
@@ -358,11 +409,13 @@ jobs:
           BUILD: ${{ needs.build.result }}
           TESTS: ${{ needs.instrumented.result }}
           ADVISORY: ${{ needs.advisory.result }}
+          REAL_TLS: ${{ needs.real-tls.result }}
           BOOTSTRAP: ${{ needs.build.outputs.bootstrap }}
         run: |
           test "$BUILD" = success
           test "$TESTS" = success
           test "$ADVISORY" = success
+          if [[ "$GITHUB_REF_NAME" == *-13b ]]; then test "$REAL_TLS" = success; else test "$REAL_TLS" = skipped; fi
           if test "$BOOTSTRAP" = true; then
             echo 'Lock candidate generated. Review and commit app/gradle.lockfile; certification intentionally blocked.'
             exit 1

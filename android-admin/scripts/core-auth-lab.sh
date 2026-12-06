@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$root/core"
+work="$(mktemp -d)"
+export CONTROL_PROJECT="synmeron-13b-$(openssl rand -hex 6)"
+export PLATFORM_SECRET_DIR="$work/platform" LAB_SECRET_DIR="$work/build"
+export CORE_IMAGE="lirocha-core-lab:$(openssl rand -hex 6)"
+a_project="$CONTROL_PROJECT-a"; b_project="$CONTROL_PROJECT-b"
+a_id=""; b_id=""; a_role=""; b_role=""; proxy_pid=""
+export LR_MAP_DIR="$work/maps" LR_ROUTING_DIR="$work/routing" LR_OSRM_IMAGE="unused:13b"
+mkdir -p "$PLATFORM_SECRET_DIR" "$LAB_SECRET_DIR" "$work/a" "$work/b" "$LR_MAP_DIR" "$LR_ROUTING_DIR"
+pc(){ docker compose -p "$CONTROL_PROJECT" -f platform-lab/compose.control.yaml "$@"; }
+ta(){ TENANT_ID="$a_id" TENANT_GUARD_ROLE="$a_role" TENANT_SECRET_DIR="$work/a" TENANT_GUARD_NETWORK="${CONTROL_PROJECT}_guard_a" docker compose -p "$a_project" -f platform-lab/compose.tenant.yaml "$@"; }
+tb(){ TENANT_ID="$b_id" TENANT_GUARD_ROLE="$b_role" TENANT_SECRET_DIR="$work/b" TENANT_GUARD_NETWORK="${CONTROL_PROJECT}_guard_b" docker compose -p "$b_project" -f platform-lab/compose.tenant.yaml "$@"; }
+cleanup(){ set +e; if [[ -n "$proxy_pid" ]]; then kill "$proxy_pid"; wait "$proxy_pid"; fi; if [[ -n "$a_role" ]]; then ta down -v --remove-orphans >/dev/null 2>&1; fi; if [[ -n "$b_role" ]]; then tb down -v --remove-orphans >/dev/null 2>&1; fi; pc down -v --remove-orphans >/dev/null 2>&1; docker image rm "$CORE_IMAGE" >/dev/null 2>&1; rm -rf "$work"; }
+trap cleanup EXIT
+for role in platform_admin platform_runtime platform_backup; do openssl rand -hex 32 > "$PLATFORM_SECRET_DIR/$role"; chmod 0444 "$PLATFORM_SECRET_DIR/$role"; done
+for d in a b build; do for role in admin migrator runtime backup tenant_guard; do openssl rand -hex 32 > "$work/$d/$role"; chmod 0444 "$work/$d/$role"; done; done
+export LR_PLATFORM_PW="$(openssl rand -hex 24)"
+pw="$(openssl rand -hex 24)"
+echo "::add-mask::$LR_PLATFORM_PW"; echo "::add-mask::$pw"
+docker pull postgres:18
+docker pull php:8.5-cli-trixie
+export PG_IMAGE="$(docker image inspect postgres:18 --format '{{index .RepoDigests 0}}')"
+export PHP_IMAGE="$(docker image inspect php:8.5-cli-trixie --format '{{index .RepoDigests 0}}')"
+[[ "$PG_IMAGE" =~ ^(postgres|docker.io/library/postgres)@sha256:[a-f0-9]{64}$ ]]
+[[ "$PHP_IMAGE" =~ ^(php|docker.io/library/php)@sha256:[a-f0-9]{64}$ ]]
+printf '13B resolved lab images %s %s\n' "$PG_IMAGE" "$PHP_IMAGE"
+docker compose -p "$CONTROL_PROJECT-build" -f compose.yaml build migrate
+pc up -d --wait control-db
+pc up -d platform-cli
+pc exec -T platform-cli php bin/platform-bootstrap.php initialize
+printf '%s\n' "$LR_PLATFORM_PW" | pc exec -T platform-cli php bin/platform-bootstrap.php user platform@example.invalid admin
+pc up -d platform-api platform-gateway
+port_url(){ local v; v="$("$1" port "$2" 8080)"; [[ "$v" =~ ^127\.0\.0\.1:[0-9]+$ ]]; printf 'http://%s' "$v"; }
+wait_url(){ for i in {1..40}; do if curl -fsS --max-time 2 "$1/" >/dev/null; then return; fi; sleep 1; done; return 1; }
+export LR_PLATFORM_URL="$(port_url pc platform-gateway)"
+wait_url "$LR_PLATFORM_URL"
+node tests/tenant-isolation.mjs setup > "$work/org.json"
+a_id="$(node -e 'console.log(require(process.argv[1]).A.organization_id)' "$work/org.json")"
+b_id="$(node -e 'console.log(require(process.argv[1]).B.organization_id)' "$work/org.json")"
+export LR_TENANT_A_ID="$a_id" LR_TENANT_B_ID="$b_id"
+a_role="$(pc exec -T platform-cli php bin/platform-bootstrap.php register "$a_id" < "$work/a/tenant_guard")"
+b_role="$(pc exec -T platform-cli php bin/platform-bootstrap.php register "$b_id" < "$work/b/tenant_guard")"
+for t in ta tb; do
+ "$t" up -d --wait db
+ "$t" up -d tenant-cli
+ "$t" exec -T tenant-cli php bin/migrate.php --initialize-lab
+ for role in owner staff viewer; do printf '%s\n' "$pw" | "$t" exec -T tenant-cli php bin/bootstrap-user.php "$role@example.invalid" "$role" >/dev/null; done
+ id="$a_id"; if [[ "$t" == tb ]]; then id="$b_id"; fi
+ "$t" exec -T tenant-cli php bin/tenant-provision.php "$id" 1 fresh > "$work/$t-ready.json"
+ pc exec -T platform-cli php bin/platform-bootstrap.php ready "$id" < "$work/$t-ready.json"
+ "$t" up -d api admin
+ for svc in db api; do test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$("$t" ps -q "$svc")")" = 0; done
+done
+export LR_TENANT_A_URL="$(port_url ta admin)" LR_TENANT_B_URL="$(port_url tb admin)"
+wait_url "$LR_TENANT_A_URL"; wait_url "$LR_TENANT_B_URL"
+node tests/tenant-isolation.mjs activate
+ta exec -T db psql -v ON_ERROR_STOP=1 -U core_admin -d core_lab -c "INSERT INTO core.clients(name) VALUES ('Synthetic A')" >/dev/null
+# TLS certificates are only generated in this disposable runner.
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=Synmeron13BLabCA -keyout "$work/ca.key" -out "$work/ca.pem" >/dev/null 2>&1
+for kind in good wrong; do
+ openssl req -newkey rsa:2048 -nodes -subj /CN=Synmeron13BLab -keyout "$work/$kind.key" -out "$work/$kind.csr" >/dev/null 2>&1
+ san="IP:10.0.2.2"; if [[ "$kind" == wrong ]]; then san="IP:127.0.0.1"; fi
+ printf 'subjectAltName=%s\nextendedKeyUsage=serverAuth\n' "$san" > "$work/$kind.ext"
+ openssl x509 -req -in "$work/$kind.csr" -CA "$work/ca.pem" -CAkey "$work/ca.key" -CAcreateserial -days 1 -extfile "$work/$kind.ext" -out "$work/$kind.pem" >/dev/null 2>&1
+done
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=UntrustedLab -addext subjectAltName=IP:10.0.2.2 -keyout "$work/untrusted.key" -out "$work/untrusted.pem" >/dev/null 2>&1
+export LAB_WORK="$work"
+python3 - <<'PY' &
+import os,ssl,http.server,urllib.request,urllib.error,threading,json,pathlib,time
+work=pathlib.Path(os.environ["LAB_WORK"])
+allowed={("GET","/api/v1/tenant/context"),("POST","/api/v1/auth/login"),("GET","/api/v1/me"),("GET","/api/v1/admin/overview"),("POST","/api/v1/auth/logout")}
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*a,**k): return None
+opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+def serve(target, cert, redirect=False):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self,*args): pass
+        def do_GET(self): self.handle_api()
+        def do_POST(self): self.handle_api()
+        def handle_api(self):
+            if (self.command,self.path) not in allowed: self.send_error(404); return
+            expected="https://10.0.2.2:"+str(self.server.server_port)
+            if self.headers.get("Host")!="10.0.2.2:"+str(self.server.server_port) or self.headers.get("Origin")!=expected: self.send_error(403); return
+            if redirect:
+                self.send_response(302); self.send_header("Location","https://example.invalid/"); self.end_headers(); return
+            length=int(self.headers.get("Content-Length","0"))
+            if not 0<=length<=16384: self.send_error(413); return
+            data=self.rfile.read(length) if self.command=="POST" else None
+            headers={"Origin":target,"Accept":"application/json"}
+            if data is not None: headers["Content-Type"]="application/json"
+            if self.headers.get("Authorization"): headers["Authorization"]=self.headers["Authorization"]
+            try:
+                res=opener.open(urllib.request.Request(target+self.path,data=data,headers=headers,method=self.command),timeout=12)
+            except urllib.error.HTTPError as e: res=e
+            with res:
+                body=res.read(1048577)
+                if len(body)>1048576: self.send_error(502);return
+                self.send_response(res.status);self.send_header("Content-Type","application/json");self.send_header("Cache-Control","no-store");self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body)
+    srv=http.server.ThreadingHTTPServer(("127.0.0.1",0),Handler)
+    ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.minimum_version=ssl.TLSVersion.TLSv1_2;ctx.load_cert_chain(work/(cert+".pem"),work/(cert+".key"))
+    srv.socket=ctx.wrap_socket(srv.socket,server_side=True)
+    threading.Thread(target=srv.serve_forever,daemon=True).start()
+    return "https://10.0.2.2:"+str(srv.server_port)
+a=os.environ["LR_TENANT_A_URL"];b=os.environ["LR_TENANT_B_URL"]
+ports={"originA":serve(a,"good"),"originB":serve(b,"good"),"wrongSan":serve(a,"wrong"),"untrusted":serve(a,"untrusted"),"redirect":serve(a,"good",True)}
+(work/"ports.json").write_text(json.dumps(ports))
+while True: time.sleep(1)
+PY
+proxy_pid=$!
+for i in {1..30}; do [[ -s "$work/ports.json" ]] && break; sleep 1; done
+test -s "$work/ports.json"
+port(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$work/ports.json" "$1"; }
+res="$work/13b-lab-res"; mkdir -p "$res/xml" "$res/raw" "$res/values"
+cp "$work/ca.pem" "$res/raw/lab_ca.pem"
+cat > "$res/xml/network_security_config.xml" <<'XML'
+<network-security-config><base-config cleartextTrafficPermitted="false"><trust-anchors><certificates src="system"/></trust-anchors></base-config><domain-config cleartextTrafficPermitted="false"><domain includeSubdomains="false">10.0.2.2</domain><trust-anchors><certificates src="@raw/lab_ca"/></trust-anchors></domain-config></network-security-config>
+XML
+printf '<resources><string name="core_origin">%s</string><string name="core_uuid">%s</string></resources>\n' "$(port originA)" "$a_id" > "$res/values/lab.xml"
+cd "$root/android-admin"
+./gradlew --no-daemon --dependency-verification strict -PsynmeronLabResources="$res" :app:assembleDebug :app:assembleDebugAndroidTest
+git diff --exit-code -- app/gradle.lockfile gradle/verification-metadata.xml
+adb install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
+adb install --no-streaming -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+run_case(){
+ local name="$1"; local out="$work/result"
+ adb shell am instrument -w -r -e class "com.synmeron.admin.network.RealCoreTlsTest#$name" -e originA "$(port originA)" -e originB "$(port originB)" -e uuidA "$a_id" -e uuidB "$b_id" -e pw "$pw" -e wrongSan "$(port wrongSan)" -e untrusted "$(port untrusted)" -e redirect "$(port redirect)" com.synmeron.admin.test/androidx.test.runner.AndroidJUnitRunner > "$out"
+ grep -E 'OK \(1 test\)' "$out"
+ ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' "$out"
+ echo "13B_REAL_CASE $name PASS"
+}
+run_case twoTenantsAndRoles
+run_case logoutAndRateLimit
+run_case tlsAndRedirect
+cd "$root/core"
+# Stop control plane and prove unavailable fail-closed via existing regression gate;
+# for this case use actual server organization suspension through platform API.
+python3 - <<'PY'
+import os,json,urllib.request,uuid
+p=os.environ["LR_PLATFORM_URL"];oid=os.environ["LR_TENANT_B_ID"]
+def call(path,data,token=None):
+ h={"Origin":p,"Content-Type":"application/json"}
+ if token:h["Authorization"]="Bearer "+token
+ with urllib.request.urlopen(urllib.request.Request(p+"/api/v1/"+path,data=json.dumps(data).encode(),headers=h),timeout=15) as r:return json.load(r)
+t=call("platform/auth/login",{"email":"platform@example.invalid","password":os.environ["LR_PLATFORM_PW"]})["token"]
+call("platform/organizations/event",{"organization_id":oid,"expected_version":2,"state":"suspended","confirmed":True,"request_key":str(uuid.uuid4())},t)
+PY
+run_case deniedInactiveTenant
+echo '13B_REAL_TLS 4/4 PASS'

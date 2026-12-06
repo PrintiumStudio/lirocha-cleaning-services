@@ -48,11 +48,18 @@ android {
         applicationId = "com.synmeron.admin"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-foundation"
+        versionCode = 2
+        versionName = "0.2.0-session-core"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
+    // Optional isolated debug-only generated lab resource overlay, never in normal build.
+    val labResources = providers.gradleProperty("synmeronLabResources").orNull
+    if (labResources != null) {
+        val directory = file(labResources).canonicalFile
+        require(directory.isDirectory && directory.name == "13b-lab-res")
+        sourceSets.getByName("debug").res.srcDir(directory)
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

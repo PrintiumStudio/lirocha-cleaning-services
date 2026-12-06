@@ -42,4 +42,21 @@
     <string name="module_enterprise">Enterprise</string>
     <string name="module_automation">Automation</string>
     <string name="module_ai">Smart AI</string>
+    <string name="core_origin"></string>
+    <string name="core_uuid"></string>
+    <string name="sign_in">Secure sign in</string>
+    <string name="email">Email</string>
+    <string name="password">Password</string>
+    <string name="show_password">Show</string>
+    <string name="hide_password">Hide</string>
+    <string name="auth_help">Sign in to the configured company.</string>
+    <string name="auth_denied">Access denied. Check credentials or license; try later.</string>
+    <string name="auth_unavailable">Secure Core unavailable.</string>
+    <string name="auth_expired">Session expired. Sign in again.</string>
+    <string name="auth_locked">Session locked.</string>
+    <string name="logout_uncertain">Signed out locally. Server revocation could not be confirmed.</string>
+    <string name="read_only">Read-only verified workspace</string>
+    <string name="future_modules">Other module actions are unavailable in this stage.</string>
+    <string name="refresh">Refresh</string>
+    <string name="sign_out">Sign out</string>
 </resources>

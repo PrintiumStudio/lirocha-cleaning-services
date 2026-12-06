@@ -40,6 +40,7 @@ private val moduleTitles = listOf(R.string.crm,R.string.module_home,R.string.mod
     R.string.module_professional,R.string.module_quality,R.string.module_finance,R.string.module_governance,
     R.string.module_inventory,R.string.module_academy,R.string.module_airbnb,R.string.module_enterprise,
     R.string.module_automation,R.string.module_ai)
+// Unconfigured 13A preview only. Configured sessions use LoginScreen/DashboardScreen.
 @Composable fun AppShell() {
     var selection by rememberSaveable { mutableStateOf(Destination.DASHBOARD.name) }
     var darkOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }

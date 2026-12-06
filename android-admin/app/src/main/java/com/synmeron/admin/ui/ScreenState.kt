@@ -2,6 +2,7 @@ package com.synmeron.admin.ui
 
 enum class Destination { DASHBOARD, CRM, AGENDA, MODULES, HELENA, SYNC, SETTINGS }
 enum class Capability { AUTH, CORE, WRITE, OFFLINE_DATA, SYNC, HELENA }
+// Preview capabilities must remain disabled; authenticated state is separate.
 data class ScreenState(val destination: Destination = Destination.DASHBOARD, val darkOverride: Boolean? = null) {
     val connected: Boolean get() = false
     fun allows(capability: Capability): Boolean = when(capability) {
