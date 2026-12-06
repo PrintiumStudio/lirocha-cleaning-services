@@ -174,37 +174,89 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -cores 2 -memory 2048
-          script: |
-            set -euo pipefail
-            cd "$RUNNER_TEMP/13a-apks"
-            test "$(cat commit.txt)" = "$GITHUB_SHA"
-            sha256sum -c SHA256SUMS
-            adb shell svc wifi disable
-            adb shell svc data disable
-            adb install app.apk
-            adb install test.apk
-            adb shell am instrument -w -r com.synmeron.admin.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/13a-instrumented.txt"
-            grep -E 'OK \(5 tests\)' "$RUNNER_TEMP/13a-instrumented.txt"
-            ! grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED' "$RUNNER_TEMP/13a-instrumented.txt"
+          # The action invokes /usr/bin/sh separately for each script line.
+          # One folded command explicitly invokes Bash and preserves fail-closed semantics.
+          script: >-
+            bash -euo pipefail -c '
+            cd "$RUNNER_TEMP/13a-apks";
+            test "$(cat commit.txt)" = "$GITHUB_SHA";
+            sha256sum -c SHA256SUMS;
+            test "$(adb devices | grep -c "^emulator-")" = 1;
+            adb shell svc wifi disable;
+            adb shell svc data disable;
+            adb install app.apk;
+            adb install test.apk;
+            adb shell am instrument -w -r com.synmeron.admin.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/13a-instrumented.txt";
+            grep -E "OK \(5 tests\)" "$RUNNER_TEMP/13a-instrumented.txt";
+            if grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED" "$RUNNER_TEMP/13a-instrumented.txt"; then exit 1; fi'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: synmeron-13a-api-${{ matrix.api }}
           retention-days: 3
           path: ${{ runner.temp }}/13a-instrumented.txt
+  advisory:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Independent OSV Maven advisory review
+        working-directory: android-admin
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, time, urllib.request, xml.etree.ElementTree as E
+          ns={"v":"https://schema.gradle.org/dependency-verification"}
+          root=E.parse("gradle/verification-metadata.xml")
+          seed={(c.get("group"),c.get("name"),c.get("version")) for c in root.findall("v:components/v:component",ns)}
+          lock=pathlib.Path("app/gradle.lockfile").read_text()
+          locked={tuple(l.split("=",1)[0].split(":")) for l in lock.splitlines() if l and not l.startswith("#") and not l.startswith("empty=")}
+          assert locked and locked <= seed
+          assert all(len(t)==3 and all(t) for t in seed)
+          # Only public Maven coordinates. Conservatively review even unused seed
+          # components, because buildscript/detached tooling can be outside app locks.
+          coords=sorted(seed)
+          findings=[]
+          for i in range(0,len(coords),50):
+              batch=coords[i:i+50]
+              queries=[{"package":{"ecosystem":"Maven","name":g+":"+n},"version":v} for g,n,v in batch]
+              request=urllib.request.Request("https://api.osv.dev/v1/querybatch",data=json.dumps({"queries":queries}).encode(),headers={"Content-Type":"application/json"})
+              for attempt in range(3):
+                  try:
+                      with urllib.request.urlopen(request,timeout=40) as response:
+                          results=json.load(response)["results"]
+                      assert len(results)==len(batch), "Incomplete OSV response"
+                      break
+                  except Exception:
+                      if attempt==2: raise
+                      time.sleep(2**attempt)
+              for coord,result in zip(batch,results):
+                  for vulnerability in result.get("vulns",[]):
+                      advisory=vulnerability["id"]
+                      findings.append((coord,advisory))
+                      print("13A_ADVISORY",":".join(coord),advisory,"LOCKED" if coord in locked else "SEED_ONLY",flush=True)
+          print("13A_OSV_REVIEW",len(locked),"locked coordinates;",len(seed),"verified seed coordinates;",len(findings),"findings",flush=True)
+          assert not findings, "OSV reported advisories; inspect before certification"
+          PY
   aggregate:
     if: always()
-    needs: [build,instrumented]
+    needs: [build,instrumented,advisory]
     runs-on: ubuntu-24.04
     steps:
       - name: Require reviewed lock and all tests
         env:
           BUILD: ${{ needs.build.result }}
           TESTS: ${{ needs.instrumented.result }}
+          ADVISORY: ${{ needs.advisory.result }}
           BOOTSTRAP: ${{ needs.build.outputs.bootstrap }}
         run: |
           test "$BUILD" = success
           test "$TESTS" = success
+          test "$ADVISORY" = success
           if test "$BOOTSTRAP" = true; then
             echo 'Lock candidate generated. Review and commit app/gradle.lockfile; certification intentionally blocked.'
             exit 1
