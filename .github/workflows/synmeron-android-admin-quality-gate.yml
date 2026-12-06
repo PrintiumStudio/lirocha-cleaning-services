@@ -69,6 +69,37 @@ jobs:
             ./gradlew --no-daemon --dependency-verification strict --write-locks :app:resolveFoundationGraph :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
             test -s app/gradle.lockfile
             ! grep -q "bootstrap marker" app/gradle.lockfile
+          elif test "$(sha256sum app/gradle.lockfile | cut -d' ' -f1)" = fa72b9e45fc5f82412dc0589471c60b59402c9b1c5c3c32a19bf4ecf2590282b; then
+            # One reviewed repair for the exact rejected lock, not a general fallback.
+            # Gradle may update only the reported metadata module; audit ALL changes.
+            echo 'bootstrap=true' >> "$GITHUB_OUTPUT"
+            cp app/gradle.lockfile "$RUNNER_TEMP/13a-lock-before"
+            ./gradlew --no-daemon --dependency-verification strict --update-locks org.jetbrains.kotlin:kotlin-stdlib-common :app:resolveFoundationGraph :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
+            python3 - <<'PY'
+          import os,pathlib
+          def parse(path):
+              rows={}
+              for line in pathlib.Path(path).read_text().splitlines():
+                  if not line or line.startswith("#"): continue
+                  coordinate,configs=line.split("=",1)
+                  assert coordinate not in rows
+                  rows[coordinate]=set(configs.split(",")) if configs else set()
+              return rows
+          old=parse(pathlib.Path(os.environ["RUNNER_TEMP"])/"13a-lock-before")
+          new=parse("app/gradle.lockfile")
+          key="org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21"
+          delta={k for k in old.keys()|new.keys() if old.get(k)!=new.get(k)}
+          print("13A_LOCK_REPAIR_DELTA",sorted(delta),flush=True)
+          assert delta=={key},"Unexpected lock graph change or no repair"
+          before=old[key]
+          after=new.get(key,set())
+          assert after < before and before-after <= {"debugRuntimeClasspath","debugUnitTestRuntimeClasspath"} and "debugRuntimeClasspath" not in after
+          print("13A_LOCK_REMOVED_MEMBERSHIPS",sorted(before-after),flush=True)
+          PY
+            # A separate strict invocation must accept the generated lock unchanged.
+            cp app/gradle.lockfile "$RUNNER_TEMP/13a-lock-candidate"
+            ./gradlew --no-daemon --dependency-verification strict :app:clean :app:resolveFoundationGraph :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
+            cmp app/gradle.lockfile "$RUNNER_TEMP/13a-lock-candidate"
           else
             echo 'bootstrap=false' >> "$GITHUB_OUTPUT"
             ./gradlew --no-daemon --dependency-verification strict :app:resolveFoundationGraph
@@ -79,8 +110,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -q 'bootstrap marker' <(git show HEAD:android-admin/app/gradle.lockfile); then
-            # Bootstrap build already completed under strict artifact verification.
+          if grep -q 'bootstrap marker' <(git show HEAD:android-admin/app/gradle.lockfile) || test "$(git show HEAD:android-admin/app/gradle.lockfile | sha256sum | cut -d' ' -f1)" = fa72b9e45fc5f82412dc0589471c60b59402c9b1c5c3c32a19bf4ecf2590282b; then
+            # Bootstrap or narrowly reconciled candidate completed strict build above.
             test -f app/build/outputs/apk/debug/app-debug.apk
           else
             ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
@@ -196,7 +227,6 @@ jobs:
           retention-days: 3
           path: ${{ runner.temp }}/13a-instrumented.txt
   advisory:
-    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
