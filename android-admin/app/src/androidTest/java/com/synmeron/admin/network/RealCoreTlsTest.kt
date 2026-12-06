@@ -6,10 +6,15 @@ import com.synmeron.admin.security.*
 import android.os.SystemClock
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.Rule
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.synmeron.admin.MainActivity
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class RealCoreTlsTest {
+    @get:Rule val rule=createAndroidComposeRule<MainActivity>()
     private val args get()=InstrumentationRegistry.getArguments()
     private fun arg(k:String)=requireNotNull(args.getString(k))
     private fun binding(s:String)=TenantBinding(arg("origin"+s),arg("uuid"+s))
@@ -27,15 +32,51 @@ class RealCoreTlsTest {
             for(role in listOf("staff","viewer")){val t=token(a,role);try{assertEquals(role,CoreContracts.actor(a.me(t)).role.name);CoreContracts.overview(a.overview(t))}finally{a.logout(t)}}
             val marker=LocalUnlock();val repo=SessionRepository(binding("A"),a,marker,SystemClock::elapsedRealtime)
             repo.login("owner@example.invalid",arg("pw"));assertEquals(Phase.AUTHENTICATED,repo.view.phase);repo.logout();assertEquals(Phase.SIGNED_OUT,repo.view.phase)
+            rule.onNodeWithTag("login_email").performTextInput("owner@example.invalid")
+            rule.onNodeWithTag("login_password").performTextInput(arg("pw"))
+            rule.onNodeWithTag("login_submit").performScrollTo().performClick()
+            rule.waitUntil(30000){rule.onAllNodesWithTag("verified_dashboard").fetchSemanticsNodes().isNotEmpty()}
+            rule.activityRule.scenario.recreate()
+            rule.waitUntil(30000){rule.onAllNodesWithTag("login_email").fetchSemanticsNodes().isNotEmpty()}
+            rule.onNodeWithTag("verified_dashboard").assertDoesNotExist()
+            val samples=List(30){val start=SystemClock.elapsedRealtime();CoreContracts.overview(a.overview(at));SystemClock.elapsedRealtime()-start}.sorted()
+            val p95=samples[28];android.util.Log.i("SYNMERON13B","READ_P95_MS="+p95)
+            assertTrue("Lab read p95 exceeded 2000ms",p95<=2000)
+            for(lang in listOf("en-US","pt-BR","es")){
+                val ctx=rule.activity.createConfigurationContext(android.content.res.Configuration(rule.activity.resources.configuration).apply{setLocale(java.util.Locale.forLanguageTag(lang));fontScale=2f})
+                assertTrue(ctx.getString(com.synmeron.admin.R.string.sign_in).isNotBlank())
+            }
             val wrong=SessionRepository(TenantBinding(binding("A").origin,binding("B").organizationId),a,LocalUnlock(),SystemClock::elapsedRealtime)
             wrong.login("owner@example.invalid",arg("pw"));assertNotEquals(Phase.AUTHENTICATED,wrong.view.phase)
         }finally{a.logout(at);b.logout(bt)}
     }
+    private fun awaitChange(label:String, done:()->Boolean){
+        android.util.Log.i("SYNMERON13B",label)
+        val until=SystemClock.elapsedRealtime()+45000
+        while(SystemClock.elapsedRealtime()<until){if(try{done()}catch(_:Exception){false})return;Thread.sleep(500)}
+        fail("Lab transition not observed: "+label)
+    }
     @Test fun deniedInactiveTenant(){
-        val c=client("B");assertFalse(CoreContracts.context(c.context()).active)
-        rejected(403){c.login("owner@example.invalid",arg("pw"))}
-        val repo=SessionRepository(binding("B"),c,LocalUnlock(),SystemClock::elapsedRealtime)
-        repo.login("owner@example.invalid",arg("pw"));assertNotEquals(Phase.AUTHENTICATED,repo.view.phase)
+        val a=client("A");val b=client("B")
+        val staff=token(a,"staff")
+        val repo=SessionRepository(binding("A"),a,LocalUnlock(),SystemClock::elapsedRealtime)
+        repo.login("staff@example.invalid",arg("pw"));assertEquals(Phase.AUTHENTICATED,repo.view.phase)
+        awaitChange("MUTATE_ROLE"){CoreContracts.actor(a.me(staff)).role==Role.viewer}
+        repo.refresh();assertNotEquals(Phase.AUTHENTICATED,repo.view.phase);assertNull(repo.view.overview)
+        repo.login("staff@example.invalid",arg("pw"));assertEquals(Role.viewer,repo.view.actor?.role)
+        awaitChange("DEACTIVATE_USER"){try{a.me(staff);false}catch(e:CoreFailure){e.status==401}}
+        repo.refresh();assertNotEquals(Phase.AUTHENTICATED,repo.view.phase);assertNull(repo.view.overview)
+        val bt=token(b);val rb=SessionRepository(binding("B"),b,LocalUnlock(),SystemClock::elapsedRealtime)
+        rb.login("owner@example.invalid",arg("pw"));assertEquals(Phase.AUTHENTICATED,rb.view.phase)
+        awaitChange("SUSPEND_LICENSE"){!CoreContracts.context(b.context()).active}
+        rejected(403){b.me(bt)}
+        rb.refresh();assertNotEquals(Phase.AUTHENTICATED,rb.view.phase);assertNull(rb.view.overview)
+        rejected(403){b.login("owner@example.invalid",arg("pw"))}
+        assertTrue(CoreContracts.logout(b.logout(bt)))
+        val ra=SessionRepository(binding("A"),a,LocalUnlock(),SystemClock::elapsedRealtime)
+        ra.login("owner@example.invalid",arg("pw"));assertEquals(Phase.AUTHENTICATED,ra.view.phase)
+        awaitChange("STOP_CONTROL"){try{a.context();false}catch(e:CoreFailure){e.status==503}}
+        ra.refresh();assertNotEquals(Phase.AUTHENTICATED,ra.view.phase);assertNull(ra.view.overview)
     }
     @Test fun logoutAndRateLimit(){
         val c=client("A");val t=token(c);assertTrue(CoreContracts.logout(c.logout(t)));rejected(401){c.me(t)}

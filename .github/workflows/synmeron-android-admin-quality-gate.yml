@@ -100,6 +100,8 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-13b ]]; then
             "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions app.apk | grep -F "android.permission.INTERNET"
             ! unzip -l app.apk | grep -F lab_ca
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump resources app.apk > "$RUNNER_TEMP/13b-ordinary-resources.txt"
+            ! grep -E "lab_ca|10\.0\.2\.2" "$RUNNER_TEMP/13b-ordinary-resources.txt"
           else
             if "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions app.apk | grep -F "android.permission.INTERNET"; then exit 1; fi
           fi

@@ -42,6 +42,8 @@ node tests/tenant-isolation.mjs setup > "$work/org.json"
 a_id="$(node -e 'console.log(require(process.argv[1]).A.organization_id)' "$work/org.json")"
 b_id="$(node -e 'console.log(require(process.argv[1]).B.organization_id)' "$work/org.json")"
 export LR_TENANT_A_ID="$a_id" LR_TENANT_B_ID="$b_id"
+license_b="$(node -e 'console.log(require(process.argv[1]).B.license_id)' "$work/org.json")"
+[[ "$license_b" =~ ^[a-f0-9-]{36}$ ]]
 a_role="$(pc exec -T platform-cli php bin/platform-bootstrap.php register "$a_id" < "$work/a/tenant_guard")"
 b_role="$(pc exec -T platform-cli php bin/platform-bootstrap.php register "$b_id" < "$work/b/tenant_guard")"
 for t in ta tb; do
@@ -133,20 +135,48 @@ run_case(){
  echo "13B_REAL_CASE $name PASS"
 }
 run_case twoTenantsAndRoles
+adb logcat -d -s SYNMERON13B:I | grep -E "READ_P95_MS=[0-9]+" | tail -1
 run_case logoutAndRateLimit
 run_case tlsAndRedirect
 cd "$root/core"
-# Stop control plane and prove unavailable fail-closed via existing regression gate;
-# for this case use actual server organization suspension through platform API.
-python3 - <<'PY'
+# Host-only fixture mutations, never an administrative route exposed to the app.
+# Fixed log markers only; no arbitrary SQL, input or credentials from the device.
+adb logcat -c
+await_marker(){
+ local label="$1"
+ for attempt in $(seq 1 60); do
+   if adb logcat -d -s SYNMERON13B:I | grep -Fq "$label"; then return 0; fi
+   sleep 1
+ done
+ return 1
+}
+(
+ set -euo pipefail
+ await_marker MUTATE_ROLE
+ ta exec -T db psql -v ON_ERROR_STOP=1 -U core_admin -d core_lab -c "UPDATE core.users SET role_id=(SELECT id FROM core.roles WHERE name='viewer') WHERE email='staff@example.invalid'" >/dev/null
+ echo '13B_ROLE_DOWNGRADE executed'
+ await_marker DEACTIVATE_USER
+ ta exec -T db psql -v ON_ERROR_STOP=1 -U core_admin -d core_lab -c "UPDATE core.users SET active=false WHERE email='staff@example.invalid'" >/dev/null
+ echo '13B_USER_DEACTIVATION executed'
+ await_marker SUSPEND_LICENSE
+ export LAB_LICENSE_B="$license_b"
+ python3 - <<'PY'
 import os,json,urllib.request,uuid
-p=os.environ["LR_PLATFORM_URL"];oid=os.environ["LR_TENANT_B_ID"]
+p=os.environ["LR_PLATFORM_URL"];lid=os.environ["LAB_LICENSE_B"]
 def call(path,data,token=None):
  h={"Origin":p,"Content-Type":"application/json"}
  if token:h["Authorization"]="Bearer "+token
  with urllib.request.urlopen(urllib.request.Request(p+"/api/v1/"+path,data=json.dumps(data).encode(),headers=h),timeout=15) as r:return json.load(r)
 t=call("platform/auth/login",{"email":"platform@example.invalid","password":os.environ["LR_PLATFORM_PW"]})["token"]
-call("platform/organizations/event",{"organization_id":oid,"expected_version":2,"state":"suspended","confirmed":True,"request_key":str(uuid.uuid4())},t)
+old=call("platform/licenses/get",{"license_id":lid},t)
+call("platform/licenses/event",{"license_id":lid,"expected_version":old["version"],"state":"suspended","confirmed":True,"request_key":str(uuid.uuid4())},t)
 PY
+ echo '13B_LICENSE_SUSPENSION executed'
+ await_marker STOP_CONTROL
+ pc stop control-db >/dev/null
+ echo '13B_CONTROL_OUTAGE executed'
+) &
+mutator=$!
 run_case deniedInactiveTenant
-echo '13B_REAL_TLS 4/4 PASS'
+wait "$mutator"
+echo '13B_REAL_TLS 4/4 PASS (role downgrade, user deactivation, license suspension, control outage)'

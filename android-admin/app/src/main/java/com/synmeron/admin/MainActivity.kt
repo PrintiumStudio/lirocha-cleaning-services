@@ -4,6 +4,9 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
+import android.net.ConnectivityManager
+import android.net.Network
+import android.content.Context
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,6 +25,13 @@ class MainActivity : ComponentActivity() {
     private val foreground=mutableStateOf(false)
     private var repo: SessionRepository?=null
     private var configured=false
+    @Volatile private var lifecycleGeneration=0L
+    @Volatile private var active=false
+    private var monitoring=false
+    private val network by lazy { getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager }
+    private val callback=object: ConnectivityManager.NetworkCallback(){
+        override fun onLost(n: Network){handler.post { if(active && configured){lifecycleGeneration++;repo?.let{r->r.networkLost();state.value=r.view}} }}
+    }
     private val timer=object:Runnable {
         override fun run(){ if(foreground.value){val r=repo;if(r!=null){val refresh=r.tick();state.value=r.view;if(refresh) runWork{r.refresh()}};handler.postDelayed(this,1000)} }
     }
@@ -39,15 +49,24 @@ class MainActivity : ComponentActivity() {
             if(!configured) AppShell()
             else SynmeronTheme(androidx.compose.foundation.isSystemInDarkTheme()) {
                 if(!foreground.value) androidx.compose.material3.Text(getString(R.string.auth_locked))
-                else if(state.value.phase==Phase.AUTHENTICATED) DashboardScreen(state.value,{repo?.let{r->runWork{r.refresh()}}},{repo?.let{r->val token=r.detach();state.value=r.view;runWork{r.revoke(token)}}})
+                else if(state.value.phase==Phase.AUTHENTICATED) DashboardScreen(state.value,{repo?.let{r->state.value=SessionView(Phase.VERIFYING);runWork{r.refresh()}}},{repo?.let{r->val token=r.detach();state.value=r.view;executor.execute{r.revoke(token);handler.post{if(active && !isDestroyed)state.value=r.view}}}})
                 else LoginScreen(state.value){e,p->repo?.let{r->state.value=SessionView(Phase.VERIFYING);runWork{r.login(e,p)}}}
             }
         }
     }
     private fun runWork(work:()->Unit) {
-        executor.execute { work();handler.post { if(!isDestroyed && foreground.value) repo?.let{state.value=it.view} } }
+        val ticket=lifecycleGeneration
+        executor.execute { if(active && ticket==lifecycleGeneration){work();handler.post { if(!isDestroyed && active && ticket==lifecycleGeneration) repo?.let{state.value=it.view} }} }
     }
-    override fun onStart(){super.onStart();foreground.value=true;repo?.let{r->runWork{r.resume()}};handler.post(timer)}
-    override fun onStop(){foreground.value=false;handler.removeCallbacks(timer);repo?.hideForBackground();repo?.let{state.value=it.view};super.onStop()}
+    override fun onStart(){
+        super.onStart();active=true;foreground.value=true
+        if(configured){try{network.registerDefaultNetworkCallback(callback);monitoring=true}catch(_:Exception){repo?.networkLost()}}
+        repo?.let{r->state.value=r.view;runWork{r.resume()}};handler.post(timer)
+    }
+    override fun onStop(){
+        active=false;lifecycleGeneration++;foreground.value=false;handler.removeCallbacks(timer)
+        if(monitoring){network.unregisterNetworkCallback(callback);monitoring=false}
+        repo?.hideForBackground();repo?.let{state.value=it.view};super.onStop()
+    }
     override fun onDestroy(){handler.removeCallbacks(timer);repo?.let{r->val t=r.detach();executor.execute{r.revoke(t)}};executor.shutdown();super.onDestroy()}
 }

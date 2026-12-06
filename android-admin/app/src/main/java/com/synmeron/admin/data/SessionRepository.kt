@@ -25,7 +25,7 @@ class SessionRepository(private val binding: TenantBinding, private val api: Cor
     private fun phase(e: Exception)=if(e is CoreFailure && e.status in listOf(401,403,429)) Phase.DENIED else Phase.UNAVAILABLE
     private fun verifiedContext(): TenantContext = CoreContracts.context(api.context()).also { require(AccessPolicy.valid(binding,it)) }
     fun login(email: String,password: String) {
-        val g=begin()?:return; var token: String?=null
+        val g=begin()?:return; var token: String?=null; var candidate: SessionStore.Session?=null
         try {
             verifiedContext()
             val start=clock()
@@ -33,18 +33,18 @@ class SessionRepository(private val binding: TenantBinding, private val api: Cor
             val ctx=verifiedContext(); val actor=CoreContracts.actor(api.me(grant.token))
             val deadline=AccessPolicy.deadline(start)
             require(AccessPolicy.live(clock(),start,deadline))
-            val s=SessionStore.Session(binding,actor,ctx,grant.token.toCharArray(),start,deadline,g)
+            val s=SessionStore.Session(binding,actor,ctx,grant.token.toCharArray(),start,deadline,g); candidate=s
             val data=if(AccessPolicy.overview(binding,ctx,actor)) CoreContracts.overview(api.overview(grant.token)) else null
             val finalContext=verifiedContext(); val finalActor=CoreContracts.actor(api.me(grant.token))
             require(finalContext==ctx && finalActor==actor && AccessPolicy.live(clock(),start,deadline))
             synchronized(this) {
                 if(current(g)) {
                     marker.create(aad(s)); store.replace(s); checked=clock(); backgroundAt=null
-                    finish(g,SessionView(Phase.AUTHENTICATED,ctx,actor,data)); token=null
+                    finish(g,SessionView(Phase.AUTHENTICATED,ctx,actor,data)); token=null; candidate=null
                 } else s.erase()
             }
         } catch(e: Exception) { clear(g,phase(e)) }
-        finally { token?.let { try { api.logout(it) } catch(_: Exception) {} } }
+        finally { candidate?.erase();token?.let { try { api.logout(it) } catch(_: Exception) {} } }
     }
     fun refresh() {
         val s=store.get()?:return
@@ -59,6 +59,7 @@ class SessionRepository(private val binding: TenantBinding, private val api: Cor
             synchronized(this) { if(current(g)){checked=clock();backgroundAt=null;finish(g,SessionView(Phase.AUTHENTICATED,ctx,actor,data))} }
         } catch(e: Exception) { clear(g,phase(e)) }
     }
+    @Synchronized fun networkLost() { ++generation;busy=false;clear(generation,Phase.UNAVAILABLE) }
     @Synchronized fun hideForBackground() {
         ++generation; busy=false; backgroundAt=clock()
         view=SessionView(if(store.get()==null) Phase.SIGNED_OUT else Phase.LOCKED)
