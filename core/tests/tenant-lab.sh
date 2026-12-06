@@ -122,8 +122,12 @@ pc exec -T platform-cli php tests/tenant-recovery.php
 # Stage 12: mandatory catalog/ACL audit after all existing quarantine digest checks.
 ta exec -T tenant-cli php -l tests/database-excellence.php
 pc exec -T platform-cli php -l tests/database-excellence-platform.php
-ta exec -T tenant-cli php tests/database-excellence.php
-tb exec -T tenant-cli php tests/database-excellence.php
-pc exec -T platform-cli php tests/database-excellence-platform.php
+# Collect diagnostics for all three independent labs; any failure still fails Core.
+db12_failed=0
+for plane in ta tb; do
+  if "$plane" exec -T tenant-cli php tests/database-excellence.php; then echo "DB12 $plane PASS"; else echo "DB12 $plane FAIL" >&2; db12_failed=1; fi
+done
+if pc exec -T platform-cli php tests/database-excellence-platform.php; then echo 'DB12 control PASS'; else echo 'DB12 control FAIL' >&2; db12_failed=1; fi
+test "$db12_failed" = 0
 echo 'PASS two independent tenant restores and separate control-plane restore'
 echo 'SYNMERON Multi-Tenant & Licensing lab: PASS'

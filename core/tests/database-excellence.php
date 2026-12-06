@@ -7,6 +7,51 @@ require_once __DIR__.'/../src/PlatformProvisioning.php';
 /** Stage 12: catalog-only audit, explicitly restricted to existing disposable labs. */
 final class DatabaseExcellence {
  private static int $checks=0;
+ /** Compare a multiset of complete logical catalog records; do not assume names are unique.
+  * All values (including constraint names, column positions and effective ACL) remain hashed.
+  * Diagnostic output is restricted to identifiers and field names, never row data or definitions.
+  */
+ private static function section(array $rows):array{
+  $out=[];
+  foreach($rows as $row){
+   ksort($row,SORT_STRING);
+   $raw=json_encode($row,JSON_THROW_ON_ERROR);
+   $out[]=['digest'=>hash('sha256',$raw),'row'=>$row];
+  }
+  usort($out,fn(array $a,array $b)=>strcmp($a['digest'],$b['digest']));
+  return $out;
+ }
+ private static function identity(array $row):array{
+  return array_intersect_key($row,array_flip(['relname','attname','conname','indexname','tgname','proname','args','owner']));
+ }
+ public static function compareCatalog(array $live,array $copy,string $label):void{
+  $equal=$live['sha256']===$copy['sha256']&&$live['tables']===$copy['tables'];
+  foreach($live['sections'] as $name=>$before){
+   $after=$copy['sections'][$name]??[];
+   $a=array_column($before,'digest');$b=array_column($after,'digest');
+   if($a===$b)continue;
+   $onlyA=array_diff_assoc(array_count_values($a),array_count_values($b));
+   $onlyB=array_diff_assoc(array_count_values($b),array_count_values($a));
+   $examples=[];
+   foreach([['source',$before,$onlyA],['restore',$after,$onlyB]] as [$side,$rows,$diff]){
+    $n=0;
+    foreach($rows as $entry){
+     if(!isset($diff[$entry['digest']]))continue;
+     $row=$entry['row'];$changed=[];
+     $peers=$side==='source'?$after:$before;
+     foreach($peers as $peer){
+      if(self::identity($row)!==self::identity($peer['row']))continue;
+      foreach($row as $k=>$v)if(!array_key_exists($k,$peer['row'])||$peer['row'][$k]!==$v)$changed[]=$k;
+     }
+     $examples[]=['side'=>$side,'object'=>self::identity($row),'fields'=>array_values(array_unique($changed)),'sha256'=>$entry['digest']];
+     if(++$n>=12)break;
+    }
+   }
+   echo 'DB12 CATALOG DIFF '.json_encode(['plane'=>$label,'section'=>$name,'source_count'=>count($a),'restore_count'=>count($b),'source_differing_signatures'=>count($onlyA),'restore_differing_signatures'=>count($onlyB),'examples'=>$examples],JSON_THROW_ON_ERROR)."\n";
+   $equal=false;
+  }
+  self::check($equal,$label.' source and restored catalog/ACL SHA256 identical');
+ }
  public static function check(bool $ok,string $label):void {
   if(!$ok)throw new RuntimeException($label);
   self::$checks++;echo "PASS DB12 ".$label."\n";
@@ -37,8 +82,8 @@ final class DatabaseExcellence {
    $tables=self::rows($p,"SELECT c.relname,c.relkind,pg_get_userbyid(c.relowner) owner FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=? AND c.relkind IN ('r','p') ORDER BY c.relname",[$schema]);
    self::check(count($tables)===$expected,'exact table count '.$expected);
    $cols=self::rows($p,"SELECT c.relname,a.attnum,a.attname,format_type(a.atttypid,a.atttypmod) datatype,a.attnotnull,a.attidentity,a.attgenerated,pg_get_expr(d.adbin,d.adrelid) default_expr FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum WHERE n.nspname=? AND c.relkind IN ('r','p') AND a.attnum>0 AND NOT a.attisdropped ORDER BY c.relname,a.attnum",[$schema]);
-   $constraints=self::rows($p,"SELECT c.relname,k.conname,k.contype,k.convalidated,k.condeferrable,k.condeferred,pg_get_constraintdef(k.oid) definition FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=? ORDER BY c.relname,k.conname",[$schema]);
-   self::check(count($constraints)>0&&!in_array(false,array_column($constraints,'convalidated'),true),'all catalogued constraints validated');
+   $constraints=self::rows($p,"SELECT c.relname,k.conname,k.contype,k.convalidated,k.conenforced,k.connoinherit,k.condeferrable,k.condeferred,pg_get_constraintdef(k.oid) definition FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=? ORDER BY c.relname,k.conname",[$schema]);
+   self::check(count($constraints)>0&&!in_array(false,array_column($constraints,'convalidated'),true)&&!in_array(false,array_column($constraints,'conenforced'),true),'all catalogued constraints validated and enforced');
    $indexes=self::rows($p,"SELECT c.relname,x.relname indexname,i.indisvalid,i.indisready,i.indislive,pg_get_indexdef(i.indexrelid) definition FROM pg_index i JOIN pg_class c ON c.oid=i.indrelid JOIN pg_class x ON x.oid=i.indexrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=? ORDER BY c.relname,x.relname",[$schema]);
    self::check(count($indexes)>0&&!in_array(false,array_column($indexes,'indisvalid'),true)&&!in_array(false,array_column($indexes,'indisready'),true)&&!in_array(false,array_column($indexes,'indislive'),true),'all catalogued indexes valid and ready');
    $triggers=self::rows($p,"SELECT c.relname,t.tgname,t.tgenabled,pg_get_triggerdef(t.oid) definition FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=? AND NOT t.tgisinternal ORDER BY c.relname,t.tgname",[$schema]);
@@ -64,9 +109,14 @@ final class DatabaseExcellence {
    // A candidate is not a defect: review workload, selectivity, write cost and plan before proposing DDL.
    $dups=self::rows($p,"SELECT c.relname,count(*) n FROM pg_index i JOIN pg_class c ON c.oid=i.indrelid JOIN pg_class ix ON ix.oid=i.indexrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=? GROUP BY c.relname,ix.relam,i.indkey::text,i.indclass::text,i.indcollation::text,i.indoption::text,i.indnkeyatts,i.indisunique,i.indnullsnotdistinct,pg_get_expr(i.indexprs,i.indrelid),pg_get_expr(i.indpred,i.indrelid) HAVING count(*)>1 ORDER BY c.relname,n",[$schema]);
    echo 'DB12 INDEX REVIEW '.json_encode(['schema'=>$schema,'foreign_key_candidates'=>$fk,'same_signature_groups'=>$dups],JSON_THROW_ON_ERROR)."\n";
-   $fingerprint=hash('sha256',json_encode([$tables,$cols,$constraints,$indexes,$triggers,$functions,$acl],JSON_THROW_ON_ERROR));
+   $sections=[];
+   foreach(['tables'=>$tables,'columns'=>$cols,'constraints'=>$constraints,'indexes'=>$indexes,'triggers'=>$triggers,'functions'=>$functions]+$acl as $name=>$records)$sections[$name]=self::section($records);
+   $digests=[];
+   foreach($sections as $name=>$records)$digests[$name]=hash('sha256',json_encode(array_column($records,'digest'),JSON_THROW_ON_ERROR));
+   $fingerprint=hash('sha256',json_encode($digests,JSON_THROW_ON_ERROR));
+   echo 'DB12 SECTION DIGESTS '.json_encode($digests,JSON_THROW_ON_ERROR)."\n";
    echo 'DB12 CATALOG '.json_encode(['schema'=>$schema,'tables'=>count($tables),'columns'=>count($cols),'constraints'=>count($constraints),'indexes'=>count($indexes),'functions'=>count($functions),'triggers'=>count($triggers),'sha256'=>$fingerprint],JSON_THROW_ON_ERROR)."\n";
-   return ['sha256'=>$fingerprint,'tables'=>count($tables)];
+   return ['sha256'=>$fingerprint,'tables'=>count($tables),'sections'=>$sections];
   });
  }
  public static function identities(PDO $p,array $roles,string $schema,string $otherSchema,string $database,string $quarantine):void{
@@ -125,7 +175,7 @@ function runTenantDatabaseExcellence():void{
   });
  }
  $live=DatabaseExcellence::catalog($p,'core',100);$copy=DatabaseExcellence::catalog($rest,'core',100);
- DatabaseExcellence::check($live===$copy,'tenant source and restored catalog/ACL SHA256 identical');
+ DatabaseExcellence::compareCatalog($live,$copy,'tenant');
  $guard=PlatformDatabase::connect('tenant_guard');
  DatabaseExcellence::read($guard,function(PDO $db){
   $context=json_decode((string)DatabaseExcellence::scalar($db,'SELECT platform.tenant_context()'),true,16,JSON_THROW_ON_ERROR);
