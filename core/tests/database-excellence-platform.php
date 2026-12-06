@@ -20,7 +20,7 @@ try{
   });
  }
  $live=DatabaseExcellence::catalog($p,'platform',15);$copy=DatabaseExcellence::catalog($rest,'platform',15);
- DatabaseExcellence::compareCatalog($live,$copy,'control');
+ DatabaseExcellence::compareCatalog($live,$copy,'control',$rest,'platform');
  $runtime=PlatformDatabase::connect();
  DatabaseExcellence::plans($runtime,['organization_page'=>'SELECT id FROM platform.organizations ORDER BY id LIMIT 25','license_window'=>'SELECT id FROM platform.licenses WHERE ends_at>now() ORDER BY ends_at LIMIT 25'],'platform');
  DatabaseExcellence::lock($runtime,PlatformDatabase::connect());

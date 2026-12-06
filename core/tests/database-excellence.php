@@ -24,8 +24,79 @@ final class DatabaseExcellence {
  private static function identity(array $row):array{
   return array_intersect_key($row,array_flip(['relname','attname','conname','indexname','tgname','proname','args','owner']));
  }
- public static function compareCatalog(array $live,array $copy,string $label):void{
-  $equal=$live['sha256']===$copy['sha256']&&$live['tables']===$copy['tables'];
+ private static function sectionDigests(array $sections):array{
+  $out=[];
+  foreach($sections as $name=>$records)$out[$name]=hash('sha256',json_encode(array_column($records,'digest'),JSON_THROW_ON_ERROR));
+  return $out;
+ }
+ private static function constraintKey(array $row):string{
+  return json_encode([$row['relname'],$row['conname'],$row['contype']],JSON_THROW_ON_ERROR);
+ }
+ /**
+  * PostgreSQL can deparse a CHECK expression differently before/after dump/restore.
+  * Test only differing CHECK definitions, in the SAME empty temporary table on
+  * the disposable quarantine database. No source writes, no business rows, no
+  * string-based removal of casts/literals/operators. Require equal reparsed SQL
+  * and referenced column positions; a changed predicate must remain different.
+  */
+ private static function probeCheck(PDO $p,string $schema,string $table,string $source,string $restored):array{
+  self::guard($schema==='core'?'tenant':'platform');
+  $expected=$schema==='core'?'core_restore':'platform_restore';
+  if(!in_array($schema,['core','platform'],true)||self::scalar($p,'SELECT current_database()')!==$expected||!preg_match('/^[a-z_][a-z0-9_]*$/D',$table))throw new RuntimeException('Invalid quarantine probe target');
+  foreach([$source,$restored] as $sql)if(strlen($sql)>16384||!str_starts_with($sql,'CHECK ('))throw new RuntimeException('Invalid CHECK definition for probe');
+  if($p->inTransaction())throw new RuntimeException('Unexpected probe transaction');
+  $p->beginTransaction();
+  try{
+   $p->exec("SET LOCAL search_path=pg_catalog; SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'");
+   $p->exec('CREATE TEMP TABLE db12_check_probe (LIKE "'.$schema.'"."'.$table.'") ON COMMIT DROP');
+   foreach(['db12_source'=>$source,'db12_restore'=>$restored,'db12_negative'=>'CHECK (false)'] as $name=>$sql){
+    $p->exec('ALTER TABLE pg_temp.db12_check_probe ADD CONSTRAINT '.$name.' '.$sql);
+   }
+   $rows=self::rows($p,"SELECT conname,pg_get_constraintdef(oid,false) definition,pg_get_expr(conbin,conrelid,false) expression,conkey::text column_positions,convalidated,conenforced,connoinherit FROM pg_constraint WHERE conrelid='pg_temp.db12_check_probe'::regclass AND contype='c' ORDER BY conname");
+   $out=[];
+   foreach($rows as $row){$name=$row['conname'];unset($row['conname']);$out[$name]=$row;}
+   if(count($out)!==3||!isset($out['db12_source'],$out['db12_restore'],$out['db12_negative']))throw new RuntimeException('Incomplete CHECK probe');
+  }finally{if($p->inTransaction())$p->rollBack();}
+  self::check(self::scalar($p,"SELECT to_regclass('pg_temp.db12_check_probe') IS NULL")===true,'quarantine CHECK probe rolled back');
+  self::check($out['db12_source']!==$out['db12_negative']&&$out['db12_restore']!==$out['db12_negative'],'changed CHECK predicate remains distinguishable');
+  return $out;
+ }
+ private static function reconcileCheckDefinitions(array $live,array $copy,PDO $quarantine,string $schema,string $label):array{
+  $a=array_column($live['sections']['constraints'],'row');$b=array_column($copy['sections']['constraints'],'row');
+  $left=[];$right=[];
+  foreach($a as $i=>$row)$left[self::constraintKey($row)][]=$i;
+  foreach($b as $i=>$row)$right[self::constraintKey($row)][]=$i;
+  $attempted=0;$matched=0;
+  foreach($left as $key=>$indices){
+   if(count($indices)!==1||count($right[$key]??[])!==1)continue;
+   $i=$indices[0];$j=$right[$key][0];$x=$a[$i];$y=$b[$j];
+   if($x===$y||$x['contype']!=='c')continue;
+   $source=$x['definition'];$restored=$y['definition'];unset($x['definition'],$y['definition']);
+   // ALL non-definition fields must already match exactly. Never reconcile other object types.
+   if($x!==$y||$source===$restored)continue;
+   if(++$attempted>64)throw new RuntimeException('CHECK probe bound exceeded');
+   $probe=self::probeCheck($quarantine,$schema,$x['relname'],$source,$restored);
+   $equal=$probe['db12_source']===$probe['db12_restore'];
+   echo 'DB12 CHECK ROUNDTRIP '.json_encode(['plane'=>$label,'object'=>self::identity($x),'source_sql_sha256'=>hash('sha256',$source),'restored_sql_sha256'=>hash('sha256',$restored),'source_parsed_sha256'=>hash('sha256',json_encode($probe['db12_source'],JSON_THROW_ON_ERROR)),'restored_parsed_sha256'=>hash('sha256',json_encode($probe['db12_restore'],JSON_THROW_ON_ERROR)),'equal'=>$equal],JSON_THROW_ON_ERROR)."\n";
+   if(!$equal)continue;
+   $a[$i]['definition']=$probe['db12_source']['definition'];
+   $b[$j]['definition']=$probe['db12_restore']['definition'];
+   $matched++;
+  }
+  if($matched>0){
+   $live['sections']['constraints']=self::section($a);
+   $copy['sections']['constraints']=self::section($b);
+   $live['sha256']=hash('sha256',json_encode(self::sectionDigests($live['sections']),JSON_THROW_ON_ERROR));
+   $copy['sha256']=hash('sha256',json_encode(self::sectionDigests($copy['sections']),JSON_THROW_ON_ERROR));
+  }
+  echo 'DB12 CHECK RECONCILIATION '.json_encode(['plane'=>$label,'attempted'=>$attempted,'matched'=>$matched,'source_normalized_sha256'=>$live['sha256'],'restore_normalized_sha256'=>$copy['sha256']],JSON_THROW_ON_ERROR)."\n";
+  return [$live,$copy];
+ }
+ public static function compareCatalog(array $live,array $copy,string $label,PDO $quarantine,string $schema):void{
+  if($live['sha256']!==$copy['sha256']&&array_column($live['sections']['constraints'],'digest')!==array_column($copy['sections']['constraints'],'digest')){
+   [$live,$copy]=self::reconcileCheckDefinitions($live,$copy,$quarantine,$schema,$label);
+  }
+  $equal=$live['sha256']===$copy['sha256']&&$live['tables']===$copy['tables']&&array_keys($live['sections'])===array_keys($copy['sections']);
   foreach($live['sections'] as $name=>$before){
    $after=$copy['sections'][$name]??[];
    $a=array_column($before,'digest');$b=array_column($after,'digest');
@@ -50,7 +121,7 @@ final class DatabaseExcellence {
    echo 'DB12 CATALOG DIFF '.json_encode(['plane'=>$label,'section'=>$name,'source_count'=>count($a),'restore_count'=>count($b),'source_differing_signatures'=>count($onlyA),'restore_differing_signatures'=>count($onlyB),'examples'=>$examples],JSON_THROW_ON_ERROR)."\n";
    $equal=false;
   }
-  self::check($equal,$label.' source and restored catalog/ACL SHA256 identical');
+  self::check($equal,$label.' source and restored logical catalog/ACL SHA256 identical');
  }
  public static function check(bool $ok,string $label):void {
   if(!$ok)throw new RuntimeException($label);
@@ -111,8 +182,7 @@ final class DatabaseExcellence {
    echo 'DB12 INDEX REVIEW '.json_encode(['schema'=>$schema,'foreign_key_candidates'=>$fk,'same_signature_groups'=>$dups],JSON_THROW_ON_ERROR)."\n";
    $sections=[];
    foreach(['tables'=>$tables,'columns'=>$cols,'constraints'=>$constraints,'indexes'=>$indexes,'triggers'=>$triggers,'functions'=>$functions]+$acl as $name=>$records)$sections[$name]=self::section($records);
-   $digests=[];
-   foreach($sections as $name=>$records)$digests[$name]=hash('sha256',json_encode(array_column($records,'digest'),JSON_THROW_ON_ERROR));
+   $digests=self::sectionDigests($sections);
    $fingerprint=hash('sha256',json_encode($digests,JSON_THROW_ON_ERROR));
    echo 'DB12 SECTION DIGESTS '.json_encode($digests,JSON_THROW_ON_ERROR)."\n";
    echo 'DB12 CATALOG '.json_encode(['schema'=>$schema,'tables'=>count($tables),'columns'=>count($cols),'constraints'=>count($constraints),'indexes'=>count($indexes),'functions'=>count($functions),'triggers'=>count($triggers),'sha256'=>$fingerprint],JSON_THROW_ON_ERROR)."\n";
@@ -175,7 +245,7 @@ function runTenantDatabaseExcellence():void{
   });
  }
  $live=DatabaseExcellence::catalog($p,'core',100);$copy=DatabaseExcellence::catalog($rest,'core',100);
- DatabaseExcellence::compareCatalog($live,$copy,'tenant');
+ DatabaseExcellence::compareCatalog($live,$copy,'tenant',$rest,'core');
  $guard=PlatformDatabase::connect('tenant_guard');
  DatabaseExcellence::read($guard,function(PDO $db){
   $context=json_decode((string)DatabaseExcellence::scalar($db,'SELECT platform.tenant_context()'),true,16,JSON_THROW_ON_ERROR);
