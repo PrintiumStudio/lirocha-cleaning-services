@@ -105,9 +105,9 @@ node experience/lab/run.mjs
 cd "$root/core"
 # Back up each company separately, test wrong-tenant archive rejection and
 # restore each into quarantine while the other database stays untouched.
-ta exec -T tenant-cli php bin/tenant-recovery.php backup a
-tb exec -T tenant-cli php bin/tenant-recovery.php backup b
-pc exec -T platform-cli php bin/tenant-recovery.php backup platform
+db12_started=$SECONDS; ta exec -T tenant-cli php bin/tenant-recovery.php backup a; echo "DB12 backup a elapsed_seconds=$((SECONDS-db12_started))"
+db12_started=$SECONDS; tb exec -T tenant-cli php bin/tenant-recovery.php backup b; echo "DB12 backup b elapsed_seconds=$((SECONDS-db12_started))"
+db12_started=$SECONDS; pc exec -T platform-cli php bin/tenant-recovery.php backup platform; echo "DB12 backup platform elapsed_seconds=$((SECONDS-db12_started))"
 a_cli="$(ta ps -q tenant-cli)"; b_cli="$(tb ps -q tenant-cli)"
 docker cp "$a_cli:/lab-backups/a.dump" "$work/cross.dump"
 docker cp "$a_cli:/lab-backups/a.json" "$work/cross.json"
@@ -115,9 +115,15 @@ docker cp "$work/cross.dump" "$b_cli:/lab-backups/cross.dump"
 docker cp "$work/cross.json" "$b_cli:/lab-backups/cross.json"
 tb exec -T -u 0 tenant-cli sh -c 'chown 10001:10001 /lab-backups/cross.dump /lab-backups/cross.json && chmod 0600 /lab-backups/cross.dump /lab-backups/cross.json'
 if tb exec -T tenant-cli php bin/tenant-recovery.php restore-check cross; then echo 'Cross tenant restore was accepted' >&2; exit 1; fi
-b_before="$(digest tb leads)"; ta exec -T tenant-cli php bin/tenant-recovery.php restore-check a; ta exec -T tenant-cli php tests/tenant-recovery.php; [[ "$(digest tb leads)" = "$b_before" ]]
-a_before="$(digest ta leads)"; tb exec -T tenant-cli php bin/tenant-recovery.php restore-check b; tb exec -T tenant-cli php tests/tenant-recovery.php; [[ "$(digest ta leads)" = "$a_before" ]]
-pc exec -T platform-cli php bin/tenant-recovery.php restore-check platform
+b_before="$(digest tb leads)"; db12_started=$SECONDS; ta exec -T tenant-cli php bin/tenant-recovery.php restore-check a; echo "DB12 restore-check a elapsed_seconds=$((SECONDS-db12_started))"; ta exec -T tenant-cli php tests/tenant-recovery.php; [[ "$(digest tb leads)" = "$b_before" ]]
+a_before="$(digest ta leads)"; db12_started=$SECONDS; tb exec -T tenant-cli php bin/tenant-recovery.php restore-check b; echo "DB12 restore-check b elapsed_seconds=$((SECONDS-db12_started))"; tb exec -T tenant-cli php tests/tenant-recovery.php; [[ "$(digest ta leads)" = "$a_before" ]]
+db12_started=$SECONDS; pc exec -T platform-cli php bin/tenant-recovery.php restore-check platform; echo "DB12 restore-check platform elapsed_seconds=$((SECONDS-db12_started))"
 pc exec -T platform-cli php tests/tenant-recovery.php
+# Stage 12: mandatory catalog/ACL audit after all existing quarantine digest checks.
+ta exec -T tenant-cli php -l tests/database-excellence.php
+pc exec -T platform-cli php -l tests/database-excellence-platform.php
+ta exec -T tenant-cli php tests/database-excellence.php
+tb exec -T tenant-cli php tests/database-excellence.php
+pc exec -T platform-cli php tests/database-excellence-platform.php
 echo 'PASS two independent tenant restores and separate control-plane restore'
 echo 'SYNMERON Multi-Tenant & Licensing lab: PASS'
