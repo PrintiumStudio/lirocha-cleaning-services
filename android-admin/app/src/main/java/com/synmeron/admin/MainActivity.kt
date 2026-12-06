@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart(){
         super.onStart();active=true;foreground.value=true
         if(configured){try{network.registerDefaultNetworkCallback(callback);monitoring=true}catch(_:Exception){repo?.networkLost()}}
-        repo?.let{r->state.value=r.view;runWork{r.resume()}};handler.post(timer)
+        repo?.let{r->r.enterForeground();state.value=r.view;runWork{r.resume()}};handler.post(timer)
     }
     override fun onStop(){
         active=false;lifecycleGeneration++;foreground.value=false;handler.removeCallbacks(timer)

@@ -87,7 +87,7 @@ jobs:
           python3 - <<'PY'
           import os,glob,xml.etree.ElementTree as E
           suites=[E.parse(x).getroot() for x in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")]
-          assert sum(int(x.get("tests",0)) for x in suites)>=(45 if os.environ["GITHUB_REF_NAME"].endswith("-13b") else 15)
+          assert sum(int(x.get("tests",0)) for x in suites)>=(52 if os.environ["GITHUB_REF_NAME"].endswith("-13b") else 15)
           assert all(int(x.get(k,0))==0 for x in suites for k in ("failures","errors","skipped"))
           PY
           mkdir -p "$RUNNER_TEMP/13a-apks"
@@ -305,7 +305,7 @@ jobs:
             echo 13A_RUN_INSTRUMENTATION;
             classes=com.synmeron.admin.ui.AppShellTest;
             count=5;
-            if [[ "$GITHUB_REF_NAME" == *-13b ]]; then classes="$classes,com.synmeron.admin.security.SessionIsolationTest"; count=9; fi;
+            if [[ "$GITHUB_REF_NAME" == *-13b ]]; then classes="$classes,com.synmeron.admin.security.SessionIsolationTest,com.synmeron.admin.security.RenderedAccessibilityTest"; count=11; fi;
             adb shell am instrument -w -r -e class "$classes" com.synmeron.admin.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/13a-instrumented.txt";
             grep -E "OK \($count tests\)" "$RUNNER_TEMP/13a-instrumented.txt";
             if grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED" "$RUNNER_TEMP/13a-instrumented.txt"; then exit 1; fi;
@@ -423,4 +423,4 @@ jobs:
             exit 1
           fi
           test "$BOOTSTRAP" = false
-          echo '13A automated foundation gate passed; no deployment or physical install.'
+          echo 'SYNMERON Android automated gate passed; no deployment or physical install.'

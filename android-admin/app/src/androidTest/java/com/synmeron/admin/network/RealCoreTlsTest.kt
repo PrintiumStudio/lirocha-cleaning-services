@@ -40,6 +40,12 @@ class RealCoreTlsTest {
             rule.onNodeWithTag("login_password").performTextInput(arg("pw"))
             rule.onNodeWithTag("login_submit").performScrollTo().performClick()
             rule.waitUntil(30000){rule.onAllNodesWithTag("verified_dashboard").fetchSemanticsNodes().isNotEmpty()}
+            // Host scans all issued synthetic secrets while the real UI session is active.
+            val ack=java.io.File(rule.activity.filesDir,"scan-"+arg("runNonce"))
+            check(!ack.exists());mark("ACTIVE_SECRET_SCAN")
+            val end=SystemClock.elapsedRealtime()+45000
+            while(!ack.exists()&&SystemClock.elapsedRealtime()<end)Thread.sleep(250)
+            assertTrue("Host active-session scan missing",ack.isFile);check(ack.delete())
             rule.activityRule.scenario.recreate()
             rule.waitUntil(30000){rule.onAllNodesWithTag("login_email").fetchSemanticsNodes().isNotEmpty()}
             rule.onNodeWithTag("verified_dashboard").assertDoesNotExist()
@@ -94,5 +100,24 @@ class RealCoreTlsTest {
             catch(_:javax.net.ssl.SSLException){}
         }
         rejected(302){CoreClient(TenantBinding(arg("redirect"),binding("A").organizationId)).context()}
+    }
+
+    @Test fun authenticatedRedirectCannotReachOtherOrigin(){
+        val a=client("A");val at=token(a)
+        try{
+            val sink=CoreClient(TenantBinding(arg("sink"),binding("A").organizationId))
+            assertEquals(binding("A").organizationId,CoreContracts.context(sink.context()).id)
+            val redirect=CoreClient(TenantBinding(arg("redirect"),binding("A").organizationId))
+            rejected(302){redirect.me(at)}
+            mark("AUTH_REDIRECT_REJECTED")
+        }finally{a.logout(at)}
+    }
+    @Test fun totalDeadlineStopsSlowStreaming(){
+        val c=CoreClient(TenantBinding(arg("slow"),binding("A").organizationId))
+        val start=SystemClock.elapsedRealtime()
+        try{c.context();fail("Slow response was accepted")}catch(_:CoreTimeout){}
+        val elapsed=SystemClock.elapsedRealtime()-start
+        assertTrue("Total deadline outside tolerance",elapsed in 14000..17500)
+        mark("TOTAL_DEADLINE_MS="+elapsed)
     }
 }

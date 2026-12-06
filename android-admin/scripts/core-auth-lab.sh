@@ -20,6 +20,7 @@ for role in platform_admin platform_runtime platform_backup; do openssl rand -he
 for d in a b build; do for role in admin migrator runtime backup tenant_guard; do openssl rand -hex 32 > "$work/$d/$role"; chmod 0444 "$work/$d/$role"; done; done
 export LR_PLATFORM_PW="$(openssl rand -hex 24)"
 pw="$(openssl rand -hex 24)"
+printf "%s" "$pw" > "$work/synthetic-password"
 echo "::add-mask::$LR_PLATFORM_PW"; echo "::add-mask::$pw"
 docker pull postgres:18
 docker pull php:8.5-cli-trixie
@@ -72,23 +73,35 @@ done
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=UntrustedLab -addext subjectAltName=IP:10.0.2.2 -keyout "$work/untrusted.key" -out "$work/untrusted.pem" >/dev/null 2>&1
 export LAB_WORK="$work"
 python3 - <<'PY' &
-import os,ssl,http.server,urllib.request,urllib.error,threading,json,pathlib,time
+import os,ssl,http.server,urllib.request,urllib.error,threading,json,pathlib,time,re
 work=pathlib.Path(os.environ["LAB_WORK"])
 allowed={("GET","/api/v1/tenant/context"),("POST","/api/v1/auth/login"),("GET","/api/v1/me"),("GET","/api/v1/admin/overview"),("POST","/api/v1/auth/logout")}
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*a,**k): return None
 opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
-def serve(target, cert, redirect=False):
+record_lock=threading.Lock()
+def serve(target, cert, redirect=None, sink=False, slow=False):
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self,*args): pass
         def do_GET(self): self.handle_api()
         def do_POST(self): self.handle_api()
         def handle_api(self):
+            if sink:
+                with record_lock:
+                    with (work/"sink-events").open("a") as f: f.write(("AUTH" if self.headers.get("Authorization") else "NOAUTH")+"\n")
             if (self.command,self.path) not in allowed: self.send_error(404); return
             expected="https://10.0.2.2:"+str(self.server.server_port)
             if self.headers.get("Host")!="10.0.2.2:"+str(self.server.server_port) or self.headers.get("Origin")!=expected: self.send_error(403); return
             if redirect:
-                self.send_response(302); self.send_header("Location","https://example.invalid/"); self.end_headers(); return
+                self.send_response(302); self.send_header("Location",redirect+self.path); self.end_headers(); return
+            if slow:
+                self.send_response(200);self.send_header("Content-Type","application/json");self.send_header("Cache-Control","no-store");self.send_header("Content-Length","64");self.end_headers()
+                try:
+                    for _ in range(64):
+                        self.wfile.write(b" ");self.wfile.flush();time.sleep(1)
+                except (OSError,ssl.SSLError):
+                    (work/"slow-disconnected").write_text("YES")
+                return
             length=int(self.headers.get("Content-Length","0"))
             if not 0<=length<=16384: self.send_error(413); return
             data=self.rfile.read(length) if self.command=="POST" else None
@@ -101,6 +114,11 @@ def serve(target, cert, redirect=False):
             with res:
                 body=res.read(1048577)
                 if len(body)>1048576: self.send_error(502);return
+                if self.path=="/api/v1/auth/login" and res.status==200:
+                    token=json.loads(body).get("token")
+                    if not isinstance(token,str) or not re.fullmatch("[a-f0-9]{64}",token): self.send_error(502);return
+                    with record_lock:
+                        with (work/"issued-tokens").open("a") as f: f.write(token+"\n")
                 self.send_response(res.status);self.send_header("Content-Type","application/json");self.send_header("Cache-Control","no-store");self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body)
     srv=http.server.ThreadingHTTPServer(("127.0.0.1",0),Handler)
     ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.minimum_version=ssl.TLSVersion.TLSv1_2;ctx.load_cert_chain(work/(cert+".pem"),work/(cert+".key"))
@@ -108,7 +126,8 @@ def serve(target, cert, redirect=False):
     threading.Thread(target=srv.serve_forever,daemon=True).start()
     return "https://10.0.2.2:"+str(srv.server_port)
 a=os.environ["LR_TENANT_A_URL"];b=os.environ["LR_TENANT_B_URL"]
-ports={"originA":serve(a,"good"),"originB":serve(b,"good"),"wrongSan":serve(a,"wrong"),"untrusted":serve(a,"untrusted"),"redirect":serve(a,"good",True)}
+sink_origin=serve(a,"good",sink=True)
+ports={"originA":serve(a,"good"),"originB":serve(b,"good"),"wrongSan":serve(a,"wrong"),"untrusted":serve(a,"untrusted"),"sink":sink_origin,"redirect":serve(a,"good",redirect=sink_origin),"slow":serve(a,"good",slow=True)}
 (work/"ports.json").write_text(json.dumps(ports))
 while True: time.sleep(1)
 PY
@@ -131,21 +150,11 @@ run_nonce="$(openssl rand -hex 16)"
 [[ "$run_nonce" =~ ^[a-f0-9]{32}$ ]]
 run_case(){
  local name="$1"; local out="$work/result"
- adb shell am instrument -w -r -e class "com.synmeron.admin.network.RealCoreTlsTest#$name" -e originA "$(port originA)" -e originB "$(port originB)" -e uuidA "$a_id" -e uuidB "$b_id" -e pw "$pw" -e runNonce "$run_nonce" -e wrongSan "$(port wrongSan)" -e untrusted "$(port untrusted)" -e redirect "$(port redirect)" com.synmeron.admin.test/androidx.test.runner.AndroidJUnitRunner > "$out" || { echo "13B_REAL_CASE $name ADB_FAILED" >&2; return 1; }
+ adb shell am instrument -w -r -e class "com.synmeron.admin.network.RealCoreTlsTest#$name" -e originA "$(port originA)" -e originB "$(port originB)" -e uuidA "$a_id" -e uuidB "$b_id" -e pw "$pw" -e runNonce "$run_nonce" -e wrongSan "$(port wrongSan)" -e untrusted "$(port untrusted)" -e redirect "$(port redirect)" -e sink "$(port sink)" -e slow "$(port slow)" com.synmeron.admin.test/androidx.test.runner.AndroidJUnitRunner > "$out" || { echo "13B_REAL_CASE $name ADB_FAILED" >&2; return 1; }
  grep -E 'OK \(1 test\)' "$out" || { echo "13B_REAL_CASE $name TEST_FAILED" >&2; return 1; }
  if grep -E 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED' "$out"; then return 1; fi
  echo "13B_REAL_CASE $name PASS"
 }
-run_case twoTenantsAndRoles
-perf="$(adb logcat -d -s SYNMERON13B:I)"
-grep -E "13B:$run_nonce:READ_P95_MS=[0-9]+$" <<< "$perf" | tail -1
-run_case logoutAndRateLimit
-run_case tlsAndRedirect
-cd "$root/core"
-# Host-only fixture mutations, never an administrative route exposed to the app.
-# Fixed log markers only; no arbitrary SQL, input or credentials from the device.
-# API26 can reject clearing the main log buffer. Never clear it.
-# Scope exact marker lines to this fresh 128-bit run nonce, not old log entries.
 await_marker(){
  local label="$1" snapshot
  for attempt in $(seq 1 60); do
@@ -157,6 +166,71 @@ await_marker(){
  echo "13B_MARKER_TIMEOUT $label" >&2
  return 1
 }
+scan_secrets(){
+ # Disposable debug emulator only; no raw dump, credentials or tokens uploaded.
+ local scan_dir="$work/scan"; mkdir -p "$scan_dir"
+ adb exec-out run-as com.synmeron.admin tar -cf - . > "$scan_dir/data.tar" || return 1
+ adb logcat -d -b main -b system -b crash > "$scan_dir/logcat.txt" || return 1
+ python3 - "$work" "$scan_dir" <<'PY'
+import sys,pathlib,tarfile,base64,re
+root=pathlib.Path(sys.argv[1]);scan=pathlib.Path(sys.argv[2])
+pw=(root/"synthetic-password").read_bytes()
+tokens=(root/"issued-tokens").read_bytes().splitlines()
+assert len(pw)==48 and tokens and all(re.fullmatch(b"[a-f0-9]{64}",t) for t in tokens)
+patterns=set()
+for v in [pw,*tokens]:
+    patterns.update([v,v.decode().encode("utf-16le"),v.decode().encode("utf-16be"),base64.b64encode(v)])
+def clean(data): return not any(p in data for p in patterns)
+assert not clean(b"positive-control:"+pw) and not clean(b"positive-control:"+tokens[0])
+assert clean((scan/"logcat.txt").read_bytes()),"Synthetic credential detected in Android logs"
+count=0
+with tarfile.open(scan/"data.tar","r:") as archive:
+    for item in archive:
+        if item.isfile():
+            assert item.size<=64*1024*1024,"File exceeds scan budget"
+            stream=archive.extractfile(item);assert stream is not None
+            assert clean(stream.read()),"Synthetic credential detected in app private file"
+            count+=1
+assert count>0,"Empty app file scan"
+print("13B_SECRET_SCAN PASS issued_tokens="+str(len(tokens))+" files="+str(count))
+PY
+ local rc=$?; rm -rf "$scan_dir"; return "$rc"
+}
+(
+ set -euo pipefail
+ await_marker ACTIVE_SECRET_SCAN
+ scan_secrets
+ adb shell run-as com.synmeron.admin touch "files/scan-$run_nonce"
+ echo '13B_ACTIVE_SECRET_SCAN PASS'
+) &
+scanner=$!
+if ! run_case twoTenantsAndRoles; then
+ kill "$scanner" 2>/dev/null || true
+ wait "$scanner" 2>/dev/null || true
+ exit 1
+fi
+wait "$scanner"
+perf="$(adb logcat -d -s SYNMERON13B:I)"
+grep -E "13B:$run_nonce:READ_P95_MS=[0-9]+$" <<< "$perf" | tail -1
+run_case logoutAndRateLimit
+run_case tlsAndRedirect
+run_case authenticatedRedirectCannotReachOtherOrigin
+# Positive control reached independent sink once; both redirects must not reach it.
+test "$(cat "$work/sink-events")" = NOAUTH
+echo '13B_AUTH_REDIRECT_SINK PASS requests=1 authorization=0'
+run_case totalDeadlineStopsSlowStreaming
+timing="$(adb logcat -d -s SYNMERON13B:I)"
+grep -E "13B:$run_nonce:TOTAL_DEADLINE_MS=[0-9]+$" <<< "$timing" | tail -1
+for attempt in $(seq 1 20); do [[ -s "$work/slow-disconnected" ]] && break; sleep 1; done
+test "$(cat "$work/slow-disconnected")" = YES
+echo '13B_SLOW_SOCKET_DISCONNECT PASS'
+scan_secrets
+cd "$root/core"
+# Host-only fixture mutations, never an administrative route exposed to the app.
+# Fixed log markers only; no arbitrary SQL, input or credentials from the device.
+# API26 can reject clearing the main log buffer. Never clear it.
+# Scope exact marker lines to this fresh 128-bit run nonce, not old log entries.
+
 (
  set -euo pipefail
  await_marker MUTATE_ROLE
@@ -190,4 +264,5 @@ if ! run_case deniedInactiveTenant; then
   exit 1
 fi
 wait "$mutator"
-echo '13B_REAL_TLS 4/4 PASS (role downgrade, user deactivation, license suspension, control outage)'
+scan_secrets
+echo '13B_REAL_TLS 6/6 PASS (original four cases, authenticated redirect and total deadline; active/post-login leak scans)'
