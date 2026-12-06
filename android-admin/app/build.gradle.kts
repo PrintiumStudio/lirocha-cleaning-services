@@ -151,14 +151,21 @@ configurations.configureEach {
 
 tasks.register("resolveFoundationGraph") {
     doLast {
-        val targets = configurations.filter { it.isCanBeResolved && (it.name in setOf(
-            "debugCompileClasspath", "debugRuntimeClasspath", "debugUnitTestCompileClasspath",
-            "debugUnitTestRuntimeClasspath", "debugAndroidTestCompileClasspath",
-            "debugAndroidTestRuntimeClasspath") || it.name.startsWith("kotlinCompiler") ||
-            it.name.startsWith("lint") || it.name.startsWith("_internal-unified-test-platform")) }
-        check(targets.isNotEmpty())
+        // UTP host tools have a standalone artifact graph. Resolve it explicitly
+        // because instrumentation consumes the prebuilt APKs on another runner.
+        // AGP app/test classpaths contain project variants, whose artifact type
+        // must be selected by the actual AGP tasks, not Configuration.resolve().
+        // The mandatory assembleDebug, assembleDebugAndroidTest, lintDebug and
+        // testDebugUnitTest tasks resolve those classpaths with strict verification
+        // and record their dependency locks in the same Gradle invocation.
+        val targets = configurations.filter {
+            it.isCanBeResolved && it.name.startsWith("_internal-unified-test-platform")
+        }
+        check(targets.isNotEmpty()) { "Missing UTP host configurations" }
         targets.sortedBy { it.name }.forEach { config ->
-            logger.lifecycle("13A_RESOLVED " + config.name + " artifacts=" + config.resolve().size)
+            val artifacts = config.resolve()
+            check(artifacts.isNotEmpty()) { "Empty UTP graph: " + config.name }
+            logger.lifecycle("13A_RESOLVED " + config.name + " artifacts=" + artifacts.size)
         }
     }
 }
