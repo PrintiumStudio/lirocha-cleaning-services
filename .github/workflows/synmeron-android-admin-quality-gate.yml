@@ -63,60 +63,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if grep -q 'bootstrap marker' app/gradle.lockfile; then
-            echo 'bootstrap=true' >> "$GITHUB_OUTPUT"
-            # Resolve and build once so generated locks cover the actually exercised graph.
-            ./gradlew --no-daemon --dependency-verification strict --write-locks :app:resolveFoundationGraph :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
-            test -s app/gradle.lockfile
-            ! grep -q "bootstrap marker" app/gradle.lockfile
-          elif test "$(sha256sum app/gradle.lockfile | cut -d' ' -f1)" = fa72b9e45fc5f82412dc0589471c60b59402c9b1c5c3c32a19bf4ecf2590282b; then
-            # One reviewed repair for the exact rejected lock, not a general fallback.
-            # Gradle may update only the reported metadata module; audit ALL changes.
-            echo 'bootstrap=true' >> "$GITHUB_OUTPUT"
-            cp app/gradle.lockfile "$RUNNER_TEMP/13a-lock-before"
-            ./gradlew --no-daemon --dependency-verification strict --update-locks org.jetbrains.kotlin:kotlin-stdlib-common :app:resolveFoundationGraph :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
-            python3 - <<'PY'
-          import os,pathlib
-          def parse(path):
-              rows={}
-              for line in pathlib.Path(path).read_text().splitlines():
-                  if not line or line.startswith("#"): continue
-                  coordinate,configs=line.split("=",1)
-                  assert coordinate not in rows
-                  rows[coordinate]=set(configs.split(",")) if configs else set()
-              return rows
-          old=parse(pathlib.Path(os.environ["RUNNER_TEMP"])/"13a-lock-before")
-          new=parse("app/gradle.lockfile")
-          key="org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21"
-          delta={k for k in old.keys()|new.keys() if old.get(k)!=new.get(k)}
-          print("13A_LOCK_REPAIR_DELTA",sorted(delta),flush=True)
-          assert delta=={key},"Unexpected lock graph change or no repair"
-          before=old[key]
-          after=new.get(key,set())
-          assert after < before and before-after <= {"debugRuntimeClasspath","debugUnitTestRuntimeClasspath"} and "debugRuntimeClasspath" not in after
-          print("13A_LOCK_REMOVED_MEMBERSHIPS",sorted(before-after),flush=True)
-          PY
-            # A separate strict invocation must accept the generated lock unchanged.
-            cp app/gradle.lockfile "$RUNNER_TEMP/13a-lock-candidate"
-            ./gradlew --no-daemon --dependency-verification strict :app:clean :app:resolveFoundationGraph :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
-            cmp app/gradle.lockfile "$RUNNER_TEMP/13a-lock-candidate"
-          else
-            echo 'bootstrap=false' >> "$GITHUB_OUTPUT"
-            ./gradlew --no-daemon --dependency-verification strict :app:resolveFoundationGraph
-          fi
+          test "$(sha256sum app/gradle.lockfile | cut -d' ' -f1)" = c74e97416b8ca1cd6935ada27d4c611ba112695f6709285f32a56c4fe582ccb5
+          echo 'bootstrap=false' >> "$GITHUB_OUTPUT"
+          ./gradlew --no-daemon --dependency-verification strict :app:resolveFoundationGraph
+          git diff --exit-code -- app/gradle.lockfile
           git diff --exit-code -- gradle/verification-metadata.xml
       - name: Compile lint and unit tests
         working-directory: android-admin
         shell: bash
         run: |
           set -euo pipefail
-          if grep -q 'bootstrap marker' <(git show HEAD:android-admin/app/gradle.lockfile) || test "$(git show HEAD:android-admin/app/gradle.lockfile | sha256sum | cut -d' ' -f1)" = fa72b9e45fc5f82412dc0589471c60b59402c9b1c5c3c32a19bf4ecf2590282b; then
-            # Bootstrap or narrowly reconciled candidate completed strict build above.
-            test -f app/build/outputs/apk/debug/app-debug.apk
-          else
-            ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
-            git diff --exit-code -- app/gradle.lockfile
-          fi
+          ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest
+          git diff --exit-code -- app/gradle.lockfile gradle/verification-metadata.xml
           python3 - <<'PY'
           import glob,xml.etree.ElementTree as E
           suites=[E.parse(x).getroot() for x in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")]
@@ -133,6 +91,7 @@ jobs:
           if "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions app.apk | grep -F "android.permission.INTERNET"; then exit 1; fi
           echo "$GITHUB_SHA" > commit.txt
           sha256sum app.apk test.apk > SHA256SUMS
+          cat SHA256SUMS
       - name: Record exact lock candidate for independent review
         if: always()
         working-directory: android-admin
@@ -204,19 +163,30 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -cores 2 -memory 2048
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -cores 2 -memory ${{ matrix.api == 26 && 1536 || 2048 }}
           # The action invokes /usr/bin/sh separately for each script line.
           # One folded command explicitly invokes Bash and preserves fail-closed semantics.
           script: >-
-            bash -euo pipefail -c '
+            env -u BASH_ENV -u ENV bash --noprofile --norc -euo pipefail -c '
+            trap "rc=\$?; echo 13A_EMULATOR_EXIT=\$rc; free -m; adb devices -l; adb logcat -d -t 150 > \"$RUNNER_TEMP/13a-logcat.txt\" 2>&1 || true; exit \$rc" EXIT;
             cd "$RUNNER_TEMP/13a-apks";
             test "$(cat commit.txt)" = "$GITHUB_SHA";
             sha256sum -c SHA256SUMS;
             test "$(adb devices | grep -c "^emulator-")" = 1;
+            echo 13A_DEVICE_READY;
+            adb shell getprop ro.build.version.sdk;
+            free -m;
+            for attempt in $(seq 1 30); do if adb shell service check package | grep -q "found"; then break; fi; sleep 2; done;
+            adb shell service check package | grep -q "found";
+            echo 13A_DISABLE_WIFI;
             adb shell svc wifi disable;
+            echo 13A_DISABLE_DATA;
             adb shell svc data disable;
-            adb install app.apk;
-            adb install test.apk;
+            echo 13A_INSTALL_APP;
+            adb install --no-streaming app.apk;
+            echo 13A_INSTALL_TEST;
+            adb install --no-streaming test.apk;
+            echo 13A_RUN_INSTRUMENTATION;
             adb shell am instrument -w -r com.synmeron.admin.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/13a-instrumented.txt";
             grep -E "OK \(5 tests\)" "$RUNNER_TEMP/13a-instrumented.txt";
             if grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED" "$RUNNER_TEMP/13a-instrumented.txt"; then exit 1; fi'
@@ -225,7 +195,9 @@ jobs:
         with:
           name: synmeron-13a-api-${{ matrix.api }}
           retention-days: 3
-          path: ${{ runner.temp }}/13a-instrumented.txt
+          path: |
+            ${{ runner.temp }}/13a-instrumented.txt
+            ${{ runner.temp }}/13a-logcat.txt
   advisory:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
