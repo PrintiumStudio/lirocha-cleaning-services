@@ -1,0 +1,3 @@
+# Stage 13A bootstrap marker. No invented resolutions.
+# CI must generate candidate locks under strict checksum verification, upload for review,
+# and stop certification until reviewed locks are committed and strict replay passes.

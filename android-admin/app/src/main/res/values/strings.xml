@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SYNMERON Admin</string>
+    <string name="eyebrow">NATIVE ADMIN · FOUNDATION</string>
+    <string name="preview">Test build · No company connected</string>
+    <string name="preview_detail">This foundation uses no real company data. Sign-in and integration are planned for later stages.</string>
+    <string name="dashboard">Dashboard</string>
+    <string name="crm">CRM</string>
+    <string name="agenda">Agenda</string>
+    <string name="modules">Modules</string>
+    <string name="helena">HELENA AI</string>
+    <string name="sync">Sync center</string>
+    <string name="settings">Settings</string>
+    <string name="clients">Clients</string>
+    <string name="leads">Leads</string>
+    <string name="quotes">Quotes</string>
+    <string name="jobs">Jobs</string>
+    <string name="unavailable">Not connected</string>
+    <string name="dashboard_detail">Company indicators will appear only after a verified session.</string>
+    <string name="crm_detail">Lead, client and estimate journeys are reserved for secure Core integration.</string>
+    <string name="agenda_detail">Scheduling is disabled in this test build.</string>
+    <string name="modules_detail">Module catalog preview. Permissions and licenses are not verified in this build.</string>
+    <string name="helena_detail">HELENA is not connected. The approved secure gateway is required before real assistance.</string>
+    <string name="sync_detail">No network requests or business records are stored. Offline cache and synchronization are planned.</string>
+    <string name="settings_detail">Language follows the Android system. This app contains no account, credentials or customer records.</string>
+    <string name="theme_toggle">Change light or dark theme</string>
+    <string name="stage_label">Stage 13A · Preview only</string>
+    <string name="module_home">Home DNA</string>
+    <string name="module_quote">Smart Quote</string>
+    <string name="module_booking">Smart Booking</string>
+    <string name="module_logistics">Smart Logistics</string>
+    <string name="module_coverage">Service Coverage</string>
+    <string name="module_tracking">Live Tracking</string>
+    <string name="module_customer">Customer Portal</string>
+    <string name="module_professional">Professional Portal</string>
+    <string name="module_quality">Quality</string>
+    <string name="module_finance">Finance</string>
+    <string name="module_governance">Governance</string>
+    <string name="module_inventory">Inventory</string>
+    <string name="module_academy">Academy</string>
+    <string name="module_airbnb">Airbnb</string>
+    <string name="module_enterprise">Enterprise</string>
+    <string name="module_automation">Automation</string>
+    <string name="module_ai">Smart AI</string>
+</resources>

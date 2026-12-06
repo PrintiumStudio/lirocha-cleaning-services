@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Temporary wordmark monogram, not approved final emblem. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#071426" android:pathData="M0,0H48V48H0Z"/>
+    <path android:strokeColor="#00DCC0" android:strokeWidth="4" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M34,13H19Q13,13 13,19Q13,24 20,24H28Q35,24 35,30Q35,36 28,36H13"/>
+</vector>

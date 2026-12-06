@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SYNMERON Admin</string>
+    <string name="eyebrow">ADMIN NATIVO · FUNDAÇÃO</string>
+    <string name="preview">Versão de teste · Nenhuma empresa conectada</string>
+    <string name="preview_detail">Esta base não usa dados reais de empresas. Login e integração estão previstos para etapas posteriores.</string>
+    <string name="dashboard">Painel</string>
+    <string name="crm">CRM</string>
+    <string name="agenda">Agenda</string>
+    <string name="modules">Módulos</string>
+    <string name="helena">HELENA AI</string>
+    <string name="sync">Central de sincronização</string>
+    <string name="settings">Configurações</string>
+    <string name="clients">Clientes</string>
+    <string name="leads">Oportunidades</string>
+    <string name="quotes">Orçamentos</string>
+    <string name="jobs">Serviços</string>
+    <string name="unavailable">Não conectado</string>
+    <string name="dashboard_detail">Os indicadores da empresa aparecerão somente após uma sessão validada.</string>
+    <string name="crm_detail">Jornadas de oportunidades, clientes e estimativas reservadas para a integração segura com o Core.</string>
+    <string name="agenda_detail">Agendamentos estão desativados nesta versão de teste.</string>
+    <string name="modules_detail">Prévia do catálogo. Permissões e licenças não são verificadas nesta versão.</string>
+    <string name="helena_detail">HELENA não está conectada. A ponte segura aprovada será necessária antes da assistência real.</string>
+    <string name="sync_detail">Nenhuma requisição de rede ou registro de negócio é armazenado. Cache offline e sincronização estão planejados.</string>
+    <string name="settings_detail">O idioma acompanha o sistema Android. O aplicativo não contém conta, credenciais ou registros de clientes.</string>
+    <string name="theme_toggle">Alterar tema claro ou escuro</string>
+    <string name="stage_label">Etapa 13A · Apenas prévia</string>
+    <string name="module_home">Home DNA</string>
+    <string name="module_quote">Smart Quote</string>
+    <string name="module_booking">Smart Booking</string>
+    <string name="module_logistics">Smart Logistics</string>
+    <string name="module_coverage">Área de atendimento</string>
+    <string name="module_tracking">Rastreamento</string>
+    <string name="module_customer">Portal do cliente</string>
+    <string name="module_professional">Portal profissional</string>
+    <string name="module_quality">Qualidade</string>
+    <string name="module_finance">Finanças</string>
+    <string name="module_governance">Governança</string>
+    <string name="module_inventory">Estoque</string>
+    <string name="module_academy">Academia</string>
+    <string name="module_airbnb">Airbnb</string>
+    <string name="module_enterprise">Empresarial</string>
+    <string name="module_automation">Automação</string>
+    <string name="module_ai">Smart AI</string>
+</resources>

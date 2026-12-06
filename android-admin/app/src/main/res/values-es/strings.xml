@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SYNMERON Admin</string>
+    <string name="eyebrow">ADMIN NATIVO · BASE</string>
+    <string name="preview">Versión de prueba · Ninguna empresa conectada</string>
+    <string name="preview_detail">Esta base no usa datos reales de empresas. El inicio de sesión y la integración se prevén para etapas posteriores.</string>
+    <string name="dashboard">Panel</string>
+    <string name="crm">CRM</string>
+    <string name="agenda">Agenda</string>
+    <string name="modules">Módulos</string>
+    <string name="helena">HELENA AI</string>
+    <string name="sync">Centro de sincronización</string>
+    <string name="settings">Configuración</string>
+    <string name="clients">Clientes</string>
+    <string name="leads">Oportunidades</string>
+    <string name="quotes">Presupuestos</string>
+    <string name="jobs">Servicios</string>
+    <string name="unavailable">Sin conexión</string>
+    <string name="dashboard_detail">Los indicadores de la empresa aparecerán solo después de una sesión verificada.</string>
+    <string name="crm_detail">Los flujos de oportunidades, clientes y presupuestos se reservan para la integración segura con Core.</string>
+    <string name="agenda_detail">La programación está desactivada en esta versión de prueba.</string>
+    <string name="modules_detail">Vista previa del catálogo. Los permisos y las licencias no se verifican en esta versión.</string>
+    <string name="helena_detail">HELENA no está conectada. Se requiere la pasarela segura aprobada antes de la asistencia real.</string>
+    <string name="sync_detail">No se almacenan solicitudes de red ni registros comerciales. La caché sin conexión y la sincronización están planificadas.</string>
+    <string name="settings_detail">El idioma sigue al sistema Android. La aplicación no contiene cuentas, credenciales ni registros de clientes.</string>
+    <string name="theme_toggle">Cambiar tema claro u oscuro</string>
+    <string name="stage_label">Etapa 13A · Solo vista previa</string>
+    <string name="module_home">Home DNA</string>
+    <string name="module_quote">Smart Quote</string>
+    <string name="module_booking">Smart Booking</string>
+    <string name="module_logistics">Smart Logistics</string>
+    <string name="module_coverage">Área de servicio</string>
+    <string name="module_tracking">Seguimiento</string>
+    <string name="module_customer">Portal del cliente</string>
+    <string name="module_professional">Portal profesional</string>
+    <string name="module_quality">Calidad</string>
+    <string name="module_finance">Finanzas</string>
+    <string name="module_governance">Gobernanza</string>
+    <string name="module_inventory">Inventario</string>
+    <string name="module_academy">Academia</string>
+    <string name="module_airbnb">Airbnb</string>
+    <string name="module_enterprise">Empresarial</string>
+    <string name="module_automation">Automatización</string>
+    <string name="module_ai">Smart AI</string>
+</resources>
