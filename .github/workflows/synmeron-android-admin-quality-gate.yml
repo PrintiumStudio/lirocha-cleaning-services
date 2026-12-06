@@ -157,6 +157,108 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Prepare verified offline emulator helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/13a-offline.py" <<'PY'
+          import re, subprocess, time
+          
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+          
+          def offline():
+              # This procedure targets only the disposable Android emulator in CI.
+              def adb(*args, check=True):
+                  result=subprocess.run(["adb", *args], text=True, capture_output=True,
+                                        check=False, timeout=60)
+                  if check:
+                      require(result.returncode==0,"ADB failed: "+str(args)+" "+result.stderr)
+                  return result
+              def shell(*args, check=True):
+                  return adb("shell", *args, check=check)
+              def setting(key):
+                  return shell("settings","get","global",key).stdout.strip()
+              adb("wait-for-device")
+              require(adb("devices").stdout.count("emulator-")==1,"Expected exactly one CI emulator")
+              require(shell("getprop","ro.kernel.qemu").stdout.strip()=="1" or
+                      shell("getprop","ro.boot.qemu").stdout.strip()=="1","Refusing non-emulator device")
+              if setting("airplane_mode_on")!="1":
+                  result=shell("cmd","connectivity","airplane-mode","enable",check=False)
+                  if result.returncode or re.search(r"unknown|exception|not found|denied|error",result.stdout+result.stderr,re.I) or setting("airplane_mode_on")!="1":
+                      adb("root")
+                      adb("wait-for-device")
+                      require(shell("id","-u").stdout.strip()=="0","Legacy emulator root unavailable")
+                      shell("settings","put","global","airplane_mode_on","1")
+                      shell("am","broadcast","-a","android.intent.action.AIRPLANE_MODE","--ez","state","true")
+              # Allow airplane-mode transition to finish before invoking extra services.
+              # Do not invoke legacy svc wifi when Wi-Fi is already disabled (API26 returned 137).
+              for _ in range(10):
+                  if setting("airplane_mode_on")=="1" and setting("wifi_on")=="0":
+                      break
+                  time.sleep(2)
+              if setting("wifi_on")!="0":
+                  result=shell("cmd","wifi","set-wifi-enabled","disabled",check=False)
+                  if result.returncode or setting("wifi_on")!="0":
+                      result=shell("svc","wifi","disable",check=False)
+                      print("13A_WIFI_DISABLE",result.returncode,result.stderr,flush=True)
+              # mobile_data is a saved user preference, not the actual connection state.
+              # Require airplane mode, Wi-Fi disabled, no active default network AND no
+              # default route in the device's routing tables. Fail closed on query errors.
+              # svc data is best effort; actual network state is the acceptance criterion.
+              if setting("mobile_data")!="0":
+                  result=shell("svc","data","disable",check=False)
+                  print("13A_DATA_DISABLE",result.returncode,result.stderr,flush=True)
+              consecutive=0
+              for _ in range(20):
+                  airplane=setting("airplane_mode_on")
+                  wifi=setting("wifi_on")
+                  data=setting("mobile_data")
+                  connectivity=shell("dumpsys","connectivity").stdout
+                  default=re.search(r"Active default network:\s*([^\r\n]+)",connectivity,re.I)
+                  # Android may have dormant routes in non-default tables. Query main
+                  # table plus effective route lookup, rather than assuming preference=connection.
+                  # A default route on main or an effective route to a public address fails.
+                  routes4=shell("ip","-4","route","show","table","main").stdout
+                  routes6=shell("ip","-6","route","show","table","main").stdout
+                  route4=shell("ip","-4","route","get","1.1.1.1",check=False)
+                  route6=shell("ip","-6","route","get","2606:4700:4700::1111",check=False)
+                  def unreachable(result):
+                      # API26 iproute2 can return success for a kernel unreachable route.
+                      # Accept only explicit negative routing evidence; normal routes,
+                      # unknown errors, timeouts and empty successful output remain failures.
+                      output=(result.stdout+result.stderr).strip()
+                      if result.returncode!=0:
+                          return bool(re.fullmatch(r"(?:RTNETLINK answers:\s*)?(?:Network is unreachable|No route to host)",output,re.I))
+                      return bool(re.fullmatch(
+                          r"unreachable\s+\S+\s+dev\s+lo\s+proto\s+kernel\s+src\s+::1\s+metric\s+4294967295\s+error\s+-101",
+                          output,re.I))
+                  # Exercise the exact legacy kernel result and negative controls before
+                  # accepting it as evidence. No external network probe is sent.
+                  def simulated(code,stdout="",stderr=""):
+                      return subprocess.CompletedProcess([],code,stdout,stderr)
+                  require(unreachable(simulated(2,stderr="RTNETLINK answers: Network is unreachable\n")),"IPv4 unreachable parser regression")
+                  require(unreachable(simulated(0,"unreachable 2606:4700:4700::1111 dev lo  proto kernel  src ::1  metric 4294967295  error -101\n")),"API26 IPv6 unreachable parser regression")
+                  require(not unreachable(simulated(0,"2606:4700:4700::1111 via fe80::1 dev wlan0 src 2001:db8::1")),"Reachable IPv6 route must fail")
+                  require(not unreachable(simulated(0,"")),"Empty success must fail")
+                  require(not unreachable(simulated(1,stderr="Permission denied")),"Unknown error must fail")
+                  no_route=not re.search(r"(?m)^default\b",routes4+"\n"+routes6) and unreachable(route4) and unreachable(route6)
+                  no_default=default is not None and default.group(1).strip().lower() in ("none","null","-1")
+                  ok=airplane=="1" and wifi=="0" and no_default and no_route
+                  consecutive=consecutive+1 if ok else 0
+                  print("13A_OFFLINE_STATE",airplane,wifi,data,"default="+(default.group(1) if default else "unknown"),"no_route="+str(no_route),flush=True)
+                  if not no_route:
+                      print("13A_ROUTE_DIAG",repr(routes4),repr(routes6),route4.returncode,repr(route4.stdout+route4.stderr),route6.returncode,repr(route6.stdout+route6.stderr),flush=True)
+                  if consecutive>=2:
+                      print("Offline emulator verified twice: airplane enabled, Wi-Fi disabled, no active default network, no IPv4/IPv6 route to public addresses")
+                      return
+                  time.sleep(2)
+              raise SystemExit("Could not verify fully offline emulator; see 13A_OFFLINE_STATE evidence")
+          
+          offline()
+          PY
+          python3 -m py_compile "$RUNNER_TEMP/13a-offline.py"
       - uses: ReactiveCircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed
         with:
           api-level: ${{ matrix.api }}
@@ -178,10 +280,8 @@ jobs:
             free -m;
             for attempt in $(seq 1 30); do if adb shell service check package | grep -q "found"; then break; fi; sleep 2; done;
             adb shell service check package | grep -q "found";
-            echo 13A_DISABLE_WIFI;
-            adb shell svc wifi disable;
-            echo 13A_DISABLE_DATA;
-            adb shell svc data disable;
+            echo 13A_OFFLINE_BEFORE;
+            python3 "$RUNNER_TEMP/13a-offline.py" | tee "$RUNNER_TEMP/13a-offline-before.txt";
             echo 13A_INSTALL_APP;
             adb install --no-streaming app.apk;
             echo 13A_INSTALL_TEST;
@@ -189,7 +289,9 @@ jobs:
             echo 13A_RUN_INSTRUMENTATION;
             adb shell am instrument -w -r com.synmeron.admin.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/13a-instrumented.txt";
             grep -E "OK \(5 tests\)" "$RUNNER_TEMP/13a-instrumented.txt";
-            if grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED" "$RUNNER_TEMP/13a-instrumented.txt"; then exit 1; fi'
+            if grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED" "$RUNNER_TEMP/13a-instrumented.txt"; then exit 1; fi;
+            echo 13A_OFFLINE_AFTER;
+            python3 "$RUNNER_TEMP/13a-offline.py" | tee "$RUNNER_TEMP/13a-offline-after.txt"'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -198,6 +300,8 @@ jobs:
           path: |
             ${{ runner.temp }}/13a-instrumented.txt
             ${{ runner.temp }}/13a-logcat.txt
+            ${{ runner.temp }}/13a-offline-before.txt
+            ${{ runner.temp }}/13a-offline-after.txt
   advisory:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
