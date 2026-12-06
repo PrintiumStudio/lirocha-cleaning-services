@@ -24,6 +24,10 @@ abstract class FoundationSecurityMetadataRule : org.gradle.api.artifacts.Compone
             "org.bouncycastle:bcpkix-jdk18on:1.79" to "1.85",
             "org.bouncycastle:bcprov-jdk18on:1.79" to "1.85",
             "org.bouncycastle:bcutil-jdk18on:1.79" to "1.85",
+            // UTP requested 2.1.0, which is absent from the reviewed verification seed.
+            // Upgrade these exact transitive edges only; preserve all newer requests.
+            "org.jetbrains.kotlin:kotlin-stdlib:2.1.0" to "2.2.0",
+            "org.jetbrains.kotlin:kotlin-stdlib-common:2.1.0" to "2.2.0",
             // 13A: align existing transitive edges to the previously verified Android graph.
             "androidx.annotation:annotation-experimental:1.4.1" to "1.5.0",
             "androidx.collection:collection:1.4.2" to "1.5.0",

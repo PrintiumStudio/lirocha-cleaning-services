@@ -92,6 +92,7 @@ configurations.configureEach {
         val name = requested.name
         val version = requested.version.orEmpty()
         val patched = when {
+            group == "org.jetbrains.kotlin" && name in setOf("kotlin-stdlib", "kotlin-stdlib-common") && version == "2.1.0" -> "2.2.0"
             group == "androidx.annotation" && name == "annotation-experimental" && version in setOf("1.4.1") -> "1.5.0"
             group == "androidx.collection" && name == "collection" && version in setOf("1.4.2") -> "1.5.0"
             group == "androidx.collection" && name == "collection-jvm" && version in setOf("1.4.2") -> "1.5.0"
