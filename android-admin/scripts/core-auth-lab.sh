@@ -166,14 +166,33 @@ await_marker(){
  echo "13B_MARKER_TIMEOUT $label" >&2
  return 1
 }
-scan_secrets(){
+scan_secrets() (
+ set -euo pipefail
  # Disposable debug emulator only; no raw dump, credentials or tokens uploaded.
- local scan_dir="$work/scan"; mkdir -p "$scan_dir"
- adb exec-out run-as com.synmeron.admin tar -cf - . > "$scan_dir/data.tar" || return 1
- adb logcat -d -b main -b system -b crash > "$scan_dir/logcat.txt" || return 1
- python3 - "$work" "$scan_dir" <<'PY'
+ # API26 can legitimately have no persisted regular app files. Independently
+ # prove the archive starts at the target UID's private root using a non-secret
+ # nonce canary. Never accept an empty, unreadable, or incorrectly rooted scan.
+ local scan_dir="$work/scan" probe="files/scan-probe-$run_nonce" app_root
+ mkdir -p "$scan_dir"
+ app_root="$(adb shell run-as com.synmeron.admin pwd | tr -d '\r')"
+ case "$app_root" in
+   /data/user/0/com.synmeron.admin|/data/data/com.synmeron.admin) ;;
+   *) echo '13B_SECRET_SCAN invalid private root' >&2; exit 1 ;;
+ esac
+ cleanup_scan(){
+   adb shell run-as com.synmeron.admin rm -f "$probe" >/dev/null 2>&1 || true
+   rm -rf "$scan_dir"
+ }
+ trap cleanup_scan EXIT
+ adb shell run-as com.synmeron.admin mkdir -p files
+ adb shell "run-as com.synmeron.admin sh -c 'printf %s $run_nonce > $probe'"
+ adb exec-out run-as com.synmeron.admin tar -cf - . > "$scan_dir/data.tar"
+ adb logcat -d -b main -b system -b crash > "$scan_dir/logcat.txt"
+ python3 - "$work" "$scan_dir" "$run_nonce" <<'PY'
 import sys,pathlib,tarfile,base64,re
-root=pathlib.Path(sys.argv[1]);scan=pathlib.Path(sys.argv[2])
+root=pathlib.Path(sys.argv[1]);scan=pathlib.Path(sys.argv[2]);nonce=sys.argv[3]
+assert re.fullmatch(r"[a-f0-9]{32}",nonce)
+probe="files/scan-probe-"+nonce
 pw=(root/"synthetic-password").read_bytes()
 tokens=(root/"issued-tokens").read_bytes().splitlines()
 assert len(pw)==48 and tokens and all(re.fullmatch(b"[a-f0-9]{64}",t) for t in tokens)
@@ -181,21 +200,33 @@ patterns=set()
 for v in [pw,*tokens]:
     patterns.update([v,v.decode().encode("utf-16le"),v.decode().encode("utf-16be"),base64.b64encode(v)])
 def clean(data): return not any(p in data for p in patterns)
-assert not clean(b"positive-control:"+pw) and not clean(b"positive-control:"+tokens[0])
+assert all(not clean(b"positive-control:"+p) for p in patterns)
+assert clean(nonce.encode()),"Invalid non-secret scan control"
 assert clean((scan/"logcat.txt").read_bytes()),"Synthetic credential detected in Android logs"
-count=0
+count=0; found=0
 with tarfile.open(scan/"data.tar","r:") as archive:
     for item in archive:
+        name=pathlib.PurePosixPath(item.name)
+        assert not name.is_absolute() and ".." not in name.parts,"Unexpected archive path"
         if item.isfile():
             assert item.size<=64*1024*1024,"File exceeds scan budget"
             stream=archive.extractfile(item);assert stream is not None
-            assert clean(stream.read()),"Synthetic credential detected in app private file"
-            count+=1
-assert count>0,"Empty app file scan"
-print("13B_SECRET_SCAN PASS issued_tokens="+str(len(tokens))+" files="+str(count))
+            data=stream.read()
+            assert len(data)==item.size,"Incomplete app private file"
+            assert clean(data),"Synthetic credential detected in app private file"
+            assert clean(str(name).encode()),"Synthetic credential detected in app filename"
+            if str(name)==probe:
+                assert data==nonce.encode(),"Incorrect archive control"
+                found+=1
+            else:
+                count+=1
+        elif item.islnk():
+            raise AssertionError("Unscanned hardlink in app archive")
+assert found==1,"Missing or duplicate private-root scan control"
+print("13B_SECRET_SCAN PASS issued_tokens="+str(len(tokens))+" app_files="+str(count)+" verified_control=1")
 PY
- local rc=$?; rm -rf "$scan_dir"; return "$rc"
-}
+ adb shell run-as com.synmeron.admin rm -f "$probe"
+)
 (
  set -euo pipefail
  await_marker ACTIVE_SECRET_SCAN
