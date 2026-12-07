@@ -390,24 +390,29 @@ gradle.projectsEvaluated {
     def app = gradle.rootProject.project(':app')
     def target = System.getenv('P0_ISOLATE_TARGET')
     def original = app.configurations.getByName('debugRuntimeClasspath')
-    def allowed = [
-        p0StdlibOnly:['org.jetbrains.kotlin:kotlin-stdlib:2.4.21'],
-        p0ComposeStdlib:['org.jetbrains.kotlin:kotlin-stdlib:2.4.21','androidx.compose.runtime:runtime-android:1.9.4'],
-        p0OfflineSubset:['org.jetbrains.kotlin:kotlin-stdlib:2.4.21','androidx.compose.runtime:runtime-android:1.9.4','androidx.room:room-runtime:2.8.4','androidx.work:work-runtime:2.12.0']
+    // Keep all real application roots, attributes and constraints. In the
+    // disposable copies only, remove the exact candidate roots under test.
+    // This avoids the unverified old core/lifecycle artifacts selected by the
+    // previous minimal synthetic configuration.
+    def removeRoots = [
+        debugRuntimeClasspath:[],
+        p0FoundationRoots:['androidx.room:room-runtime:2.8.4','androidx.work:work-runtime:2.12.0'],
+        p0RoomRoots:['androidx.work:work-runtime:2.12.0'],
+        p0WorkRoots:['androidx.room:room-runtime:2.8.4'],
+        p0FullRoots:[]
     ]
-    assert target == 'debugRuntimeClasspath' || allowed.containsKey(target)
-    // Identical attributes to the actual Android consumer; only root
-    // dependency set is reduced. All fixture configurations are strictly locked.
-    def config = target == 'debugRuntimeClasspath' ? original : app.configurations.create(target) {
-        canBeResolved = true
-        canBeConsumed = false
-    }
-    if (target != 'debugRuntimeClasspath') {
-        original.attributes.keySet().each { key ->
-            config.attributes.attribute(key,original.attributes.getAttribute(key))
+    assert removeRoots.containsKey(target)
+    def implementation = app.configurations.getByName('implementation')
+    def removed = []
+    removeRoots[target].each { coordinate ->
+        def matches = implementation.dependencies.findAll { dep ->
+            (dep.group+':'+dep.name+':'+dep.version)==coordinate
         }
-        allowed[target].each { coordinate -> app.dependencies.add(target,coordinate) }
+        assert matches.size()==1 : 'Expected exactly one existing root: '+coordinate
+        assert implementation.dependencies.remove(matches[0])
+        removed.add(coordinate)
     }
+    def config = original
     app.dependencyLocking.lockMode.set(LockMode.STRICT)
     config.resolutionStrategy.activateDependencyLocking()
     app.tasks.register('p0IsolatedLockProbe') {
@@ -429,7 +434,7 @@ gradle.projectsEvaluated {
                 [from:f.from.id.displayName,requested:f.requested.displayName,causes:causes]
             }
             def evidence=new File(System.getenv('P0_ISOLATE_REPORT'))
-            def report=[target:target,rootRequests:config.allDependencies.collect { [group:it.group,name:it.name,version:it.version] },
+            def report=[target:target,removedCandidateRoots:removed,rootRequests:config.allDependencies.collect { [group:it.group,name:it.name,version:it.version] },
                 attributes:config.attributes.keySet().collectEntries { key -> [(key.name):String.valueOf(config.attributes.getAttribute(key))] },
                 components:components,edges:edges,failures:failures,artifacts:[]]
             evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
@@ -448,7 +453,7 @@ GROOVY
     # Each case has its own Gradle-generated lock; the original candidate and
     # repository are untouched. Nothing is compiled or installed.
     local target phase case_dir code log
-    for target in debugRuntimeClasspath p0StdlibOnly p0ComposeStdlib p0OfflineSubset; do
+    for target in debugRuntimeClasspath p0FoundationRoots p0RoomRoots p0WorkRoots p0FullRoots; do
         case_dir="$lab/$target"
         mkdir -p "$case_dir"
         git -C "$root" archive HEAD android-admin | tar -xf - -C "$case_dir"
@@ -480,7 +485,7 @@ import pathlib,sys,json,hashlib
 p=pathlib.Path(sys.argv[1])
 results={}
 common="org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21"
-for target in ("debugRuntimeClasspath","p0StdlibOnly","p0ComposeStdlib","p0OfflineSubset"):
+for target in ("debugRuntimeClasspath","p0FoundationRoots","p0RoomRoots","p0WorkRoots","p0FullRoots"):
     entry={}
     for phase in ("generate","replay"):
         stem=f"{target}-{phase}"
@@ -490,7 +495,8 @@ for target in ("debugRuntimeClasspath","p0StdlibOnly","p0ComposeStdlib","p0Offli
         report=json.loads(source.read_text()) if source.exists() else {}
         lock=(p/(stem+".lock")).read_bytes()
         failure=report.get("failures",[])
-        entry[phase]={"exit":code,"lock_sha256":hashlib.sha256(lock).hexdigest(),"components":len(report.get("components",[])),"common_selected":any(c["id"]==common for c in report.get("components",[])),"failures":failure,"common_lock_out_of_date":any(f["requested"]==common and any("LockOutOfDateException" in c["type"] for c in f["causes"]) for f in failure)}
+        log=(p/(stem+".log")).read_text(errors="replace")
+        entry[phase]={"exit":code,"lock_sha256":hashlib.sha256(lock).hexdigest(),"components":len(report.get("components",[])),"removed_candidate_roots":report.get("removedCandidateRoots",[]),"common_selected":any(c["id"]==common for c in report.get("components",[])),"failures":failure,"artifact_verification_blocked":"Dependency verification failed" in log,"common_lock_out_of_date":any(f["requested"]==common and any("LockOutOfDateException" in c["type"] for c in f["causes"]) for f in failure)}
     if "generate" in entry and "replay" in entry:
         entry["unchanged_lock"]=entry["generate"]["lock_sha256"]==entry["replay"]["lock_sha256"]
         assert entry["unchanged_lock"],"Strict replay mutated isolated lock"
