@@ -33,7 +33,60 @@ echo '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/w
 grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' gradle/wrapper/gradle-wrapper.properties
 # Before discovery, configure only with the existing strict verification seed:
 # KSP plugin graph must be covered. No application tasks executed.
-./gradlew --no-daemon --dependency-verification strict help 2>&1 | tee "$out/strict-plugin-configuration.txt"
+# Independently probe the exact reviewed marker only when bootstrap fails.
+# No alternate repository, version, checksum, or verification mode is used.
+# Keep every attempt's diagnostic and stop on any integrity failure.
+for attempt in 1 2 3; do
+    log="$out/strict-plugin-configuration-attempt-$attempt.txt"
+    set +e
+    ./gradlew --no-daemon --dependency-verification strict --stacktrace help 2>&1 | tee "$log"
+    statuses=("${PIPESTATUS[@]}")
+    set -e
+    test "${statuses[1]}" = 0
+    cp "$log" "$out/strict-plugin-configuration.txt"
+    if test "${statuses[0]}" = 0; then
+        echo "13C_P0_STRICT_PLUGIN_OK attempt=$attempt"
+        break
+    fi
+    # Verification or other failures are never retried as availability errors.
+    if grep -Eiq 'dependency verification failed|checksum.*(mismatch|failed)|verification metadata.*(missing|failed)' "$log"; then
+        exit 1
+    fi
+    if ! grep -Fq "could not resolve plugin artifact 'org.jetbrains.kotlin.android:org.jetbrains.kotlin.android.gradle.plugin:2.4.21'" "$log"; then
+        exit 1
+    fi
+    python3 - "$out" "$attempt" <<'PY'
+import hashlib,json,pathlib,sys,urllib.request,urllib.error,xml.etree.ElementTree as E
+p=pathlib.Path(sys.argv[1]);attempt=sys.argv[2]
+ns={"v":"https://schema.gradle.org/dependency-verification"}
+root=E.parse(p/"baseline-verification.xml")
+name="org.jetbrains.kotlin.android.gradle.plugin-2.4.21.pom"
+components=[c for c in root.findall("v:components/v:component",ns) if (c.get("group"),c.get("name"),c.get("version"))==("org.jetbrains.kotlin.android","org.jetbrains.kotlin.android.gradle.plugin","2.4.21")]
+assert len(components)==1,"Missing reviewed plugin marker"
+expected={h.get("value") for a in components[0].findall("v:artifact",ns) if a.get("name")==name for h in a.findall("v:sha256",ns)}
+assert expected,"Missing reviewed marker POM checksum"
+url="https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/android/org.jetbrains.kotlin.android.gradle.plugin/2.4.21/"+name
+record={"url":url,"expected_sha256":sorted(expected)}
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs): return None
+try:
+    with urllib.request.build_opener(NoRedirect()).open(url,timeout=30) as response:
+        data=response.read(1024*1024+1)
+        assert len(data)<=1024*1024
+        record.update(status=response.status,sha256=hashlib.sha256(data).hexdigest())
+except (urllib.error.URLError,TimeoutError) as exc:
+    record.update(error=str(exc),status=getattr(exc,"code",None))
+(p/("plugin-marker-probe-"+attempt+".json")).write_text(json.dumps(record,indent=2))
+print("13C_P0_PLUGIN_MARKER_PROBE",json.dumps(record),flush=True)
+if "sha256" in record:
+    assert record["sha256"] in expected,"Official marker checksum mismatch; stop"
+PY
+    if test "$attempt" = 3; then
+        echo "13C_P0_PLUGIN_REPOSITORY_BLOCKED"
+        exit 1
+    fi
+    sleep "$((attempt * 15))"
+done
 # Dry-run schedules tasks but did not download app classpath artifacts.
 # Register an ephemeral resolver task in this disposable copy. Only external
 # Maven components are materialized; no application/KSP compile tasks execute.
