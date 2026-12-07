@@ -34,12 +34,72 @@ grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519
 # Before discovery, configure only with the existing strict verification seed:
 # KSP plugin graph must be covered. No application tasks executed.
 ./gradlew --no-daemon --dependency-verification strict help 2>&1 | tee "$out/strict-plugin-configuration.txt"
-# Gradle's metadata bootstrap resolves candidate artifacts in a disposable copy,
-# using dry-run so application compilation, test, lint and KSP task actions do
-# not run. The generated file is UNREVIEWED; not the trusted tracked file.
+# Dry-run schedules tasks but did not download app classpath artifacts.
+# Register an ephemeral resolver task in this disposable copy. Only external
+# Maven components are materialized; no application/KSP compile tasks execute.
+cat > "$scratch/p0-resolver.init.gradle" <<'GROOVY'
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import groovy.json.JsonOutput
+
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    app.tasks.register('p0ResolveExternalGraph') {
+        doLast {
+            def baseline = new File(System.getenv('P0_OUT'), 'baseline.lock')
+            def names = new TreeSet<String>()
+            baseline.eachLine { line ->
+                if (line && !line.startsWith('#') && line.contains('=')) {
+                    names.addAll(line.split('=', 2)[1].split(',').findAll { it })
+                }
+            }
+            // KSP processor and tooling configurations are absent from 13B.
+            // Resolve debug variants and shared KSP tool configurations, not
+            // unrelated release variants or internal consumable configurations.
+            app.configurations.findAll { c ->
+                c.canBeResolved && c.name.toLowerCase(Locale.ROOT).contains('ksp') &&
+                    !c.name.toLowerCase(Locale.ROOT).contains('release')
+            }.each { names.add(it.name) }
+            assert names.contains('debugRuntimeClasspath')
+            assert names.contains('debugAndroidTestRuntimeClasspath')
+            assert names.any { it.toLowerCase(Locale.ROOT).contains('ksp') }
+            def report = [:]
+            names.each { name ->
+                def c = app.configurations.findByName(name)
+                assert c != null && c.canBeResolved : "Missing baseline configuration: " + name
+                def resolution = c.incoming.resolutionResult
+                def failures = resolution.allDependencies.findAll { it instanceof UnresolvedDependencyResult }
+                assert failures.isEmpty() : "Unresolved dependency in " + name + ": " + failures.collect { it.requested.displayName }
+                def nodes = resolution.allComponents.findAll { it.id instanceof ModuleComponentIdentifier }.collect { it.id.displayName }.sort()
+                def edges = resolution.allDependencies.findAll { it instanceof ResolvedDependencyResult && it.selected.id instanceof ModuleComponentIdentifier }.collect {
+                    [from:it.from.id.displayName, to:it.selected.id.displayName]
+                }.unique().sort { it.from + '|' + it.to }
+                // Filter project components to avoid triggering Android project
+                // artifact builds while fetching external library artifacts.
+                def view = c.incoming.artifactView {
+                    componentFilter { id -> id instanceof ModuleComponentIdentifier }
+                    lenient(false)
+                }
+                def artifacts = view.artifacts.artifacts.collect { a ->
+                    [component:a.id.componentIdentifier.displayName, file:a.file.name]
+                }.sort { it.component + '|' + it.file }
+                report[name] = [components:nodes, edges:edges, artifacts:artifacts]
+                logger.lifecycle("13C_P0_RESOLVED " + name + " components=" + nodes.size() + " artifacts=" + artifacts.size())
+            }
+            def runtime=report['debugRuntimeClasspath'].components
+            assert runtime.contains('androidx.work:work-runtime:2.12.0') : 'WorkManager runtime not selected'
+            assert runtime.contains('androidx.room:room-runtime:2.8.4') : 'Room runtime not selected'
+            new File(System.getenv('P0_OUT'), 'resolved-external-graph.json').text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
+        }
+    }
+}
+GROOVY
+# Candidate discovery is explicitly non-certifying. Gradle writes only into
+# scratch; every newly discovered hash is independently checked below.
 set +e
-./gradlew --no-daemon --write-verification-metadata sha256 --write-locks --dry-run \
- :app:resolveFoundationGraph :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest \
+./gradlew --no-daemon --init-script "$scratch/p0-resolver.init.gradle" \
+ --write-verification-metadata sha256 --write-locks :app:p0ResolveExternalGraph \
  2>&1 | tee "$out/discovery.txt"
 discovery_status=("${PIPESTATUS[@]}")
 rc="${discovery_status[0]}"
@@ -48,6 +108,8 @@ test "${discovery_status[1]}" = 0 || { echo "13C_P0_DISCOVERY_LOG_FAILED"; exit 
 cp gradle/verification-metadata.xml "$out/candidate-verification.xml"
 cp app/gradle.lockfile "$out/candidate.lock"
 test "$rc" = 0 || { echo '13C_P0_DISCOVERY_FAILED'; exit "$rc"; }
+test -s "$out/resolved-external-graph.json"
+cp "$out/resolved-external-graph.json" "$out/discovered-external-graph.json"
 # Verify added hashes independently against official distribution repositories.
 # No application bytecode or candidate APK is executed in discovery.
 python3 - "$out" <<'PY'
@@ -155,8 +217,10 @@ assert not findings,"Candidate advisory findings: stop for owner review"
 PY
 # Resolve configuration graph and candidate locks under strict checks, but
 # still no compilation/install or app behavior. Candidate is not committed.
-./gradlew --no-daemon --dependency-verification strict --write-locks :app:dependencies :app:resolveFoundationGraph 2>&1 | tee "$out/graph.txt"
-cp app/gradle.lockfile "$out/candidate.lock"
+./gradlew --no-daemon --init-script "$scratch/p0-resolver.init.gradle" --dependency-verification strict :app:p0ResolveExternalGraph 2>&1 | tee "$out/graph.txt"
+cmp "$out/discovered-external-graph.json" "$out/resolved-external-graph.json"
+cmp "$out/candidate.lock" app/gradle.lockfile
+cmp "$out/candidate-verification.xml" gradle/verification-metadata.xml
 python3 - "$out" <<'PY'
 import sys,pathlib,hashlib,xml.etree.ElementTree as E
 p=pathlib.Path(sys.argv[1]);ns={"v":"https://schema.gradle.org/dependency-verification"}
