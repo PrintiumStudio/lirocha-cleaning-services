@@ -41,8 +41,10 @@ set +e
 ./gradlew --no-daemon --write-verification-metadata sha256 --write-locks --dry-run \
  :app:resolveFoundationGraph :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest \
  2>&1 | tee "$out/discovery.txt"
-rc="$${PIPESTATUS[0]}"
+discovery_status=("${PIPESTATUS[@]}")
+rc="${discovery_status[0]}"
 set -e
+test "${discovery_status[1]}" = 0 || { echo "13C_P0_DISCOVERY_LOG_FAILED"; exit 1; }
 cp gradle/verification-metadata.xml "$out/candidate-verification.xml"
 cp app/gradle.lockfile "$out/candidate.lock"
 test "$rc" = 0 || { echo '13C_P0_DISCOVERY_FAILED'; exit "$rc"; }
