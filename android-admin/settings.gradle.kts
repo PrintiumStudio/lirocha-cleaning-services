@@ -120,11 +120,20 @@ abstract class FoundationSecurityMetadataRule : org.gradle.api.artifacts.Compone
             "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.8.1" to "1.10.2",
             "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.9.0" to "1.10.2"
         )
+        // 13C-P0: normalize only the existing Compose runtime-android 1.9.4
+        // request for kotlin-stdlib-common 2.0.21 to the version already
+        // selected in the candidate graph. This does not add a dependency,
+        // change the compiler, or affect the UTP host's Kotlin 2.2.0.
+        val composeRuntime = context.details.id.group == "androidx.compose.runtime" &&
+            context.details.id.name == "runtime-android" && context.details.id.version == "1.9.4"
+        fun reviewedVersion(key: String): String? =
+            if (composeRuntime && key == "org.jetbrains.kotlin:kotlin-stdlib-common:2.0.21") "2.4.21"
+            else patchedVersions[key]
         context.details.allVariants {
             withDependencies {
                 forEach { dependency ->
                     val key = dependency.group + ":" + dependency.name + ":" + dependency.versionConstraint.requiredVersion
-                    val patched = patchedVersions[key]
+                    val patched = reviewedVersion(key)
                     if (patched != null) {
                         dependency.version { require(patched) }
                         dependency.because("13A: replace reviewed dependency edge; strict verification remains required")
@@ -134,7 +143,7 @@ abstract class FoundationSecurityMetadataRule : org.gradle.api.artifacts.Compone
             withDependencyConstraints {
                 forEach { constraint ->
                     val key = constraint.group + ":" + constraint.name + ":" + constraint.versionConstraint.requiredVersion
-                    val patched = patchedVersions[key]
+                    val patched = reviewedVersion(key)
                     if (patched != null) {
                         constraint.version { require(patched) }
                         constraint.because("13A: replace reviewed dependency constraint")

@@ -149,7 +149,14 @@ gradle.projectsEvaluated {
                         }
                         [requested:failure.requested.displayName, from:failure.from.id.displayName, causes:causes]
                     }
-                    new File(System.getenv('P0_OUT'), 'resolution-failure.json').text=JsonOutput.prettyPrint(JsonOutput.toJson([configuration:name,failures:detail]))
+                    // Preserve the successful portion of the failed graph and
+                    // requested/selected edge details before failing closed.
+                    def partialNodes = resolution.allComponents.findAll { it.id instanceof ModuleComponentIdentifier }.collect { it.id.displayName }.sort()
+                    def partialEdges = resolution.allDependencies.findAll { it instanceof ResolvedDependencyResult }.collect { e ->
+                        [from:e.from.id.displayName, requested:e.requested.displayName,
+                         selected:e.selected.id.displayName, constraint:e.isConstraint()]
+                    }.sort { it.from + '|' + it.requested + '|' + it.selected }
+                    new File(System.getenv('P0_OUT'), 'resolution-failure.json').text=JsonOutput.prettyPrint(JsonOutput.toJson([configuration:name,failures:detail,partialComponents:partialNodes,partialEdges:partialEdges]))
                     detail.each { entry -> logger.error("13C_P0_RESOLUTION_CAUSE " + JsonOutput.toJson(entry)) }
                     throw new GradleException("Unresolved dependency in " + name, failures.first().failure)
                 }
@@ -180,6 +187,10 @@ gradle.projectsEvaluated {
             assert runtime.contains('androidx.work:work-runtime:2.12.0') : 'WorkManager runtime not selected'
             assert runtime.contains('androidx.room:room-runtime:2.8.4') : 'Room runtime not selected'
             assert runtime.contains('androidx.concurrent:concurrent-futures-ktx:1.2.0') : 'Previously certified concurrent-futures-ktx not retained'
+            ['debugRuntimeClasspath','debugUnitTestRuntimeClasspath'].each { name ->
+                assert report[name].components.contains('org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21') : 'Kotlin common metadata missing from ' + name
+                assert report[name].edges.any { edge -> edge.from == 'androidx.compose.runtime:runtime-android:1.9.4' && edge.to == 'org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21' } : 'Expected Compose common metadata edge missing in ' + name
+            }
             assert report.values().every { item -> !item.components.contains('androidx.concurrent:concurrent-futures-ktx:1.1.0') } : 'Unexpected KTX downgrade'
             assert report.keySet()==names
             evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
