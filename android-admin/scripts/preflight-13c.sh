@@ -49,11 +49,19 @@ gradle.projectsEvaluated {
         doLast {
             def baseline = new File(System.getenv('P0_OUT'), 'baseline.lock')
             def names = new TreeSet<String>()
+            def baselineEmpty = new TreeSet<String>()
+            def baselinePopulated = new TreeSet<String>()
             baseline.eachLine { line ->
                 if (line && !line.startsWith('#') && line.contains('=')) {
-                    names.addAll(line.split('=', 2)[1].split(',').findAll { it })
+                    def fields = line.split('=', 2)
+                    def configs = fields[1].split(',').findAll { it }
+                    names.addAll(configs)
+                    if (fields[0] == 'empty') baselineEmpty.addAll(configs)
+                    else baselinePopulated.addAll(configs)
                 }
             }
+            assert Collections.disjoint(baselineEmpty, baselinePopulated)
+            def evidence = new File(System.getenv('P0_OUT'), 'resolved-external-graph.json')
             // KSP processor and tooling configurations are absent from 13B.
             // Resolve debug variants and shared KSP tool configurations, not
             // unrelated release variants or internal consumable configurations.
@@ -67,7 +75,16 @@ gradle.projectsEvaluated {
             def report = [:]
             names.each { name ->
                 def c = app.configurations.findByName(name)
-                assert c != null && c.canBeResolved : "Missing baseline configuration: " + name
+                if ((c == null || !c.canBeResolved) && baselineEmpty.contains(name)) {
+                    // These entries had zero Maven coordinates in the certified
+                    // lock. AGP may create them only during actual build tasks.
+                    // Explicitly defer to mandatory strict build, never mark pass.
+                    report[name] = [status:'DEFERRED_BASELINE_EMPTY', components:[], edges:[], artifacts:[]]
+                    evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
+                    logger.lifecycle("13C_P0_DEFERRED_EMPTY " + name + " requires strict build replay")
+                    return
+                }
+                assert c != null && c.canBeResolved : "Missing nonempty baseline or new configuration: " + name
                 def resolution = c.incoming.resolutionResult
                 def failures = resolution.allDependencies.findAll { it instanceof UnresolvedDependencyResult }
                 assert failures.isEmpty() : "Unresolved dependency in " + name + ": " + failures.collect { it.requested.displayName }
@@ -84,13 +101,15 @@ gradle.projectsEvaluated {
                 def artifacts = view.artifacts.artifacts.collect { a ->
                     [component:a.id.componentIdentifier.displayName, file:a.file.name]
                 }.sort { it.component + '|' + it.file }
-                report[name] = [components:nodes, edges:edges, artifacts:artifacts]
+                report[name] = [status:'RESOLVED', components:nodes, edges:edges, artifacts:artifacts]
+                evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
                 logger.lifecycle("13C_P0_RESOLVED " + name + " components=" + nodes.size() + " artifacts=" + artifacts.size())
             }
             def runtime=report['debugRuntimeClasspath'].components
             assert runtime.contains('androidx.work:work-runtime:2.12.0') : 'WorkManager runtime not selected'
             assert runtime.contains('androidx.room:room-runtime:2.8.4') : 'Room runtime not selected'
-            new File(System.getenv('P0_OUT'), 'resolved-external-graph.json').text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
+            assert report.keySet()==names
+            evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
         }
     }
 }
@@ -227,6 +246,13 @@ p=pathlib.Path(sys.argv[1]);ns={"v":"https://schema.gradle.org/dependency-verifi
 seed={(c.get("group"),c.get("name"),c.get("version")) for c in E.parse(p/"candidate-verification.xml").findall("v:components/v:component",ns)}
 def rows(f):return {l.split("=",1)[0]:l.split("=",1)[1] for l in f.read_text().splitlines() if l and not l.startswith("#") and not l.startswith("empty=")}
 old=rows(p/"baseline.lock");new=rows(p/"candidate.lock")
+import json
+report=json.loads((p/"resolved-external-graph.json").read_text())
+deferred=sorted(k for k,v in report.items() if v["status"]=="DEFERRED_BASELINE_EMPTY")
+baseline_empty=set(next(l.split("=",1)[1] for l in (p/"baseline.lock").read_text().splitlines() if l.startswith("empty=")).split(","))
+assert set(deferred)<=baseline_empty
+(p/"deferred-build-configurations.json").write_text(json.dumps({"requires_strict_build":deferred,"status":"NOT_YET_VALIDATED"},indent=2))
+print("13C_P0_DEFERRED_BUILD_CONFIGS",",".join(deferred) or "none")
 assert new and all(tuple(c.split(":")) in seed for c in new)
 assert any(c.startswith("androidx.work:work-runtime:2.12.0") for c in new)
 assert any(c.startswith("androidx.room:room-runtime:2.8.4") for c in new)
