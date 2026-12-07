@@ -29,6 +29,8 @@ abstract class FoundationSecurityMetadataRule : org.gradle.api.artifacts.Compone
             "org.jetbrains.kotlin:kotlin-stdlib:2.1.0" to "2.2.0",
             "org.jetbrains.kotlin:kotlin-stdlib-common:2.1.0" to "2.2.0",
             // 13A: align existing transitive edges to the previously verified Android graph.
+            // 13C-P0 owner-authorized exact edge: retain the certified KTX release.
+            "androidx.concurrent:concurrent-futures-ktx:1.1.0" to "1.2.0",
             "androidx.annotation:annotation-experimental:1.4.1" to "1.5.0",
             "androidx.collection:collection:1.4.2" to "1.5.0",
             "androidx.collection:collection-jvm:1.4.2" to "1.5.0",

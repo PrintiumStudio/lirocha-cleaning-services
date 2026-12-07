@@ -87,7 +87,19 @@ gradle.projectsEvaluated {
                 assert c != null && c.canBeResolved : "Missing nonempty baseline or new configuration: " + name
                 def resolution = c.incoming.resolutionResult
                 def failures = resolution.allDependencies.findAll { it instanceof UnresolvedDependencyResult }
-                assert failures.isEmpty() : "Unresolved dependency in " + name + ": " + failures.collect { it.requested.displayName }
+                if (!failures.isEmpty()) {
+                    def detail = failures.collect { failure ->
+                        def causes = []
+                        def cause = failure.failure
+                        for (int depth=0; cause != null && depth<12; depth++, cause=cause.cause) {
+                            causes.add([type:cause.class.name, message:cause.message ?: '(no message)'])
+                        }
+                        [requested:failure.requested.displayName, from:failure.from.id.displayName, causes:causes]
+                    }
+                    new File(System.getenv('P0_OUT'), 'resolution-failure.json').text=JsonOutput.prettyPrint(JsonOutput.toJson([configuration:name,failures:detail]))
+                    detail.each { entry -> logger.error("13C_P0_RESOLUTION_CAUSE " + JsonOutput.toJson(entry)) }
+                    throw new GradleException("Unresolved dependency in " + name, failures.first().failure)
+                }
                 def nodes = resolution.allComponents.findAll { it.id instanceof ModuleComponentIdentifier }.collect { it.id.displayName }.sort()
                 def edges = resolution.allDependencies.findAll { it instanceof ResolvedDependencyResult && it.selected.id instanceof ModuleComponentIdentifier }.collect {
                     [from:it.from.id.displayName, to:it.selected.id.displayName]
@@ -108,6 +120,8 @@ gradle.projectsEvaluated {
             def runtime=report['debugRuntimeClasspath'].components
             assert runtime.contains('androidx.work:work-runtime:2.12.0') : 'WorkManager runtime not selected'
             assert runtime.contains('androidx.room:room-runtime:2.8.4') : 'Room runtime not selected'
+            assert runtime.contains('androidx.concurrent:concurrent-futures-ktx:1.2.0') : 'Previously certified concurrent-futures-ktx not retained'
+            assert report.values().every { item -> !item.components.contains('androidx.concurrent:concurrent-futures-ktx:1.1.0') } : 'Unexpected KTX downgrade'
             assert report.keySet()==names
             evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
         }
@@ -200,11 +214,17 @@ for g,n,v,name in delta:
 print("13C_P0_NEW_ARTIFACTS",len(delta))
 # The candidate inventory is conservative: includes seed-only/build tooling.
 oldcoords={k[:3] for k in old};coords=sorted({k[:3] for k in new})
+graph=json.loads((p/"discovered-external-graph.json").read_text())
+selected={tuple(c.split(":")) for item in graph.values() for c in item["components"]}
+assert selected<=set(coords),"Resolved external coordinate absent from verification inventory"
+base_locked={tuple(l.split("=",1)[0].split(":")) for l in (p/"baseline.lock").read_text().splitlines() if l and not l.startswith(("#","empty="))}
+new_selected=selected-base_locked
 components=[]
 for g,n,v in coords:
     entry={"type":"library","group":g,"name":n,"version":v,"purl":"pkg:maven/"+g+"/"+n+"@"+v,
            "properties":[{"name":"synmeron:inventory","value":"retained-verification-seed" if (g,n,v) in oldcoords else "new-candidate"}]}
-    if (g,n,v) not in oldcoords:
+    entry["bom-ref"]=entry["purl"]
+    if (g,n,v) in new_selected or (g,n,v) not in oldcoords:
         try:
             pom,url=fetch(g.replace(".","/")+"/"+n+"/"+v+"/"+n+"-"+v+".pom")
             root=E.fromstring(pom)
@@ -214,7 +234,24 @@ for g,n,v in coords:
         except RuntimeError:
             entry["properties"].append({"name":"synmeron:license-review","value":"NOASSERTION (POM not retrieved)"})
     components.append(entry)
+# Report the actually resolved named external graph separately from the
+# conservative verification inventory (which includes build tools and unused seed).
 (p/"candidate-inventory.cdx.json").write_text(json.dumps({"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"components":components},indent=2))
+def ref(c):
+    g,n,v=c.split(":")
+    return "pkg:maven/"+g+"/"+n+"@"+v
+selected_strings={":".join(c) for c in selected}
+edges={c:set() for c in selected_strings}
+for item in graph.values():
+    for edge in item["edges"]:
+        if edge["from"] in selected_strings and edge["to"] in selected_strings:
+            edges[edge["from"]].add(ref(edge["to"]))
+sbom={"bomFormat":"CycloneDX","specVersion":"1.5","version":1,
+      "components":[entry for entry in components if (entry["group"],entry["name"],entry["version"]) in selected],
+      "dependencies":[{"ref":ref(c),"dependsOn":sorted(edges[c])} for c in sorted(edges)]}
+(p/"resolved-named-graph.cdx.json").write_text(json.dumps(sbom,indent=2))
+(p/"new-selected-license-review.json").write_text(json.dumps([entry for entry in components if (entry["group"],entry["name"],entry["version"]) in new_selected],indent=2))
+print("13C_P0_SELECTED_COORDINATES",len(selected),"newly selected",len(new_selected),flush=True)
 findings=[]
 for offset in range(0,len(coords),50):
     batch=coords[offset:offset+50]
@@ -236,7 +273,7 @@ assert not findings,"Candidate advisory findings: stop for owner review"
 PY
 # Resolve configuration graph and candidate locks under strict checks, but
 # still no compilation/install or app behavior. Candidate is not committed.
-./gradlew --no-daemon --init-script "$scratch/p0-resolver.init.gradle" --dependency-verification strict :app:p0ResolveExternalGraph 2>&1 | tee "$out/graph.txt"
+./gradlew --no-daemon --init-script "$scratch/p0-resolver.init.gradle" --dependency-verification strict --stacktrace :app:p0ResolveExternalGraph 2>&1 | tee "$out/graph.txt"
 cmp "$out/discovered-external-graph.json" "$out/resolved-external-graph.json"
 cmp "$out/candidate.lock" app/gradle.lockfile
 cmp "$out/candidate-verification.xml" gradle/verification-metadata.xml
@@ -256,6 +293,9 @@ print("13C_P0_DEFERRED_BUILD_CONFIGS",",".join(deferred) or "none")
 assert new and all(tuple(c.split(":")) in seed for c in new)
 assert any(c.startswith("androidx.work:work-runtime:2.12.0") for c in new)
 assert any(c.startswith("androidx.room:room-runtime:2.8.4") for c in new)
+assert "androidx.concurrent:concurrent-futures-ktx:1.2.0" in new
+assert "androidx.concurrent:concurrent-futures-ktx:1.1.0" not in new
+assert "androidx.concurrent:concurrent-futures-ktx:1.2.0" in old
 assert " FAILED" not in (p/"graph.txt").read_text(),"Unresolved configuration"
 delta={"added":sorted(set(new)-set(old)),"removed":sorted(set(old)-set(new)),"changed_configuration_membership":sorted(k for k in set(old)&set(new) if old[k]!=new[k])}
 import json
@@ -264,6 +304,33 @@ for name in ["candidate.lock","candidate-verification.xml"]:
     print("13C_P0_CANDIDATE_SHA256",name,hashlib.sha256((p/name).read_bytes()).hexdigest())
 print("13C_P0_LOCK_DELTA",len(old),len(new),len(delta["added"]),len(delta["removed"]),len(delta["changed_configuration_membership"]))
 print("13C_P0_LOCK_BEGIN");print((p/"candidate.lock").read_text(),end="");print("13C_P0_LOCK_END")
+PY
+# Compile-free Android manifest merge and AAR compatibility check.
+# No app launch, installation, KSP execution, or manifest edits.
+# If strict resolution is incomplete this step is intentionally not reached.
+./gradlew --no-daemon --dependency-verification strict --stacktrace :app:checkDebugAarMetadata :app:processDebugMainManifest 2>&1 | tee "$out/android-metadata-manifest.txt"
+cmp "$out/candidate.lock" app/gradle.lockfile
+cmp "$out/candidate-verification.xml" gradle/verification-metadata.xml
+python3 - "$out" <<'PY'
+import pathlib,sys,json,xml.etree.ElementTree as E
+out=pathlib.Path(sys.argv[1])
+files=list(pathlib.Path("app/build/intermediates/merged_manifest").rglob("AndroidManifest.xml"))
+assert len(files)==1, "Expected exact debug merged manifest: "+str(files)
+data=files[0].read_bytes()
+(out/"merged-debug-manifest.xml").write_bytes(data)
+root=E.fromstring(data);ns="{http://schemas.android.com/apk/res/android}"
+app=root.find("application");assert app is not None
+permissions=sorted({e.get(ns+"name") for e in root if e.tag.startswith("uses-permission") and e.get(ns+"name")})
+baseline={"android.permission.INTERNET","android.permission.ACCESS_NETWORK_STATE"}
+components=[]
+for e in app:
+    if e.tag in ("activity","activity-alias","provider","receiver","service"):
+        components.append({"type":e.tag,"name":e.get(ns+"name"),"exported":e.get(ns+"exported"),"permission":e.get(ns+"permission"),"enabled":e.get(ns+"enabled"),"metadata":[m.get(ns+"name") for m in e.findall("meta-data")]})
+report={"permissions":permissions,"added_permissions":sorted(set(permissions)-baseline),"components":components,"allow_backup":app.get(ns+"allowBackup"),"cleartext":app.get(ns+"usesCleartextTraffic"),"status":"OWNER_REVIEW_REQUIRED_BEFORE_RUNTIME"}
+(out/"merged-permission-review.json").write_text(json.dumps(report,indent=2))
+print("13C_P0_MERGED_MANIFEST",json.dumps(report),flush=True)
+assert report["allow_backup"]=="false" and report["cleartext"]=="false"
+# No installation or execution with expanded manifest is authorized here.
 PY
 git -C "$root" diff --exit-code
 echo '13C_P0_DISCOVERY_COMPLETE — CANDIDATE ONLY; REVIEW REQUIRED BEFORE STRICT BUILD AND MERGED MANIFEST/86 REGRESSION'
