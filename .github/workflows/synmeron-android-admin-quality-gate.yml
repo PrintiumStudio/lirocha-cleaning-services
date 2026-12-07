@@ -1,7 +1,7 @@
 name: SYNMERON Android Quality Gate
 on:
   push:
-    branches: [feature/synmeron-android-admin-13a, feature/synmeron-android-admin-13b]
+    branches: [feature/synmeron-android-admin-13a, feature/synmeron-android-admin-13b, feature/synmeron-android-admin-13c]
 permissions:
   contents: read
 concurrency:
@@ -9,6 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    if: github.ref_name != 'feature/synmeron-android-admin-13c'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
@@ -322,6 +323,7 @@ jobs:
             ${{ runner.temp }}/13a-offline-before.txt
             ${{ runner.temp }}/13a-offline-after.txt
   advisory:
+    if: github.ref_name != 'feature/synmeron-android-admin-13c'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -402,7 +404,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -cores 2 -memory 2048
           script: env -u BASH_ENV -u ENV bash --noprofile --norc android-admin/scripts/core-auth-lab.sh
   aggregate:
-    if: always()
+    if: always() && github.ref_name != 'feature/synmeron-android-admin-13c'
     needs: [build,instrumented,advisory,real-tls]
     runs-on: ubuntu-24.04
     steps:
@@ -424,3 +426,31 @@ jobs:
           fi
           test "$BOOTSTRAP" = false
           echo 'SYNMERON Android automated gate passed; no deployment or physical install.'
+
+  preflight-13c-discovery:
+    if: github.ref_name == 'feature/synmeron-android-admin-13c'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Prepare frozen SDK and JDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Candidate discovery and independent checksums (not final approval)
+        shell: bash
+        run: bash android-admin/scripts/preflight-13c.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: synmeron-13c-p0-candidate-evidence
+          path: ${{ runner.temp }}/13c-preflight/
+          if-no-files-found: error
+          retention-days: 3

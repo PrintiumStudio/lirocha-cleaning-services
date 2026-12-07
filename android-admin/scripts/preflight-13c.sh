@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+[[ "$GITHUB_REF_NAME" = feature/synmeron-android-admin-13c && "$GITHUB_ACTIONS" = true ]]
+root="$(git rev-parse --show-toplevel)"
+base=6e8dd367fe6dd1d784b043ac9ebb1e56ecf1e31d
+test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+out="$RUNNER_TEMP/13c-preflight"
+mkdir -p "$out"
+export P0_OUT="$out"
+python3 - "$base" <<'PY'
+import sys,subprocess
+base=sys.argv[1]
+allowed={
+"android-admin/settings.gradle.kts","android-admin/build.gradle.kts","android-admin/gradle/libs.versions.toml",
+"android-admin/gradle/verification-metadata.xml","android-admin/app/build.gradle.kts","android-admin/app/gradle.lockfile",
+".github/workflows/synmeron-android-admin-quality-gate.yml","android-admin/scripts/preflight-13c.sh","docs/admin/STAGE-13C-OFFLINE-SYNC.md"}
+rows=subprocess.check_output(["git","diff","--name-status",base,"HEAD"],text=True).splitlines()
+assert rows and all(x.split("\t")[0] in ("A","M") and x.split("\t")[1] in allowed for x in rows),rows
+assert len(rows)<=9
+print("13C_P0_SCOPE",len(rows),"authorized paths only")
+PY
+git show "$base:android-admin/app/gradle.lockfile" > "$out/baseline.lock"
+git show "$base:android-admin/gradle/verification-metadata.xml" > "$out/baseline-verification.xml"
+echo 'c74e97416b8ca1cd6935ada27d4c611ba112695f6709285f32a56c4fe582ccb5  baseline.lock' | (cd "$out";sha256sum -c -)
+git diff --exit-code "$base" HEAD -- android-admin/app/gradle.lockfile android-admin/gradle/verification-metadata.xml
+scratch="$(mktemp -d "$RUNNER_TEMP/13c-graph.XXXXXX")"
+trap 'rm -rf "$scratch"' EXIT
+git archive HEAD android-admin | tar -xf - -C "$scratch"
+cd "$scratch/android-admin"
+export GRADLE_USER_HOME="$scratch/gradle-home"
+echo '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' gradle/wrapper/gradle-wrapper.properties
+# Before discovery, configure only with the existing strict verification seed:
+# KSP plugin graph must be covered. No application tasks executed.
+./gradlew --no-daemon --dependency-verification strict help 2>&1 | tee "$out/strict-plugin-configuration.txt"
+# Gradle's metadata bootstrap resolves candidate artifacts in a disposable copy,
+# using dry-run so application compilation, test, lint and KSP task actions do
+# not run. The generated file is UNREVIEWED; not the trusted tracked file.
+set +e
+./gradlew --no-daemon --write-verification-metadata sha256 --write-locks --dry-run \
+ :app:resolveFoundationGraph :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest \
+ 2>&1 | tee "$out/discovery.txt"
+rc="$${PIPESTATUS[0]}"
+set -e
+cp gradle/verification-metadata.xml "$out/candidate-verification.xml"
+cp app/gradle.lockfile "$out/candidate.lock"
+test "$rc" = 0 || { echo '13C_P0_DISCOVERY_FAILED'; exit "$rc"; }
+# Verify added hashes independently against official distribution repositories.
+# No application bytecode or candidate APK is executed in discovery.
+python3 - "$out" <<'PY'
+import hashlib,json,pathlib,re,sys,urllib.request,urllib.error,urllib.parse,xml.etree.ElementTree as E,zipfile,io,time
+p=pathlib.Path(sys.argv[1])
+ns={"v":"https://schema.gradle.org/dependency-verification"}
+tag="{"+ns["v"]+"}"
+def inventory(file):
+    root=E.parse(file)
+    cfg=root.find("v:configuration",ns)
+    assert cfg is not None and cfg.findtext("v:verify-metadata",namespaces=ns)=="true"
+    assert not cfg.findall("v:trusted-artifacts/*",ns),"Unexpected blanket trust"
+    result={}
+    for c in root.findall("v:components/v:component",ns):
+        coord=tuple(c.get(k) for k in ("group","name","version"))
+        assert all(x and re.fullmatch(r"[A-Za-z0-9_.+-]+",x) for x in coord)
+        for a in c.findall("v:artifact",ns):
+            name=a.get("name")
+            assert name and re.fullmatch(r"[A-Za-z0-9_.+-]+",name)
+            hashes={v.get("value") for v in a.findall("v:sha256",ns)}
+            assert hashes and all(re.fullmatch("[0-9a-f]{64}",h) for h in hashes)
+            key=coord+(name,)
+            assert key not in result
+            result[key]=hashes
+    return result
+old=inventory(p/"baseline-verification.xml");new=inventory(p/"candidate-verification.xml")
+assert all(new.get(k)==v for k,v in old.items()),"Existing verification hashes changed or removed"
+delta=sorted(set(new)-set(old))
+assert delta,"No new verified artifacts discovered; WorkManager graph missing"
+assert all(len(new[k])==1 for k in delta),"Ambiguous new checksums"
+assert any(k[:3]==("androidx.work","work-runtime","2.12.0") for k in delta),"WorkManager runtime absent"
+hosts={"dl.google.com","dl.googleusercontent.com","maven.google.com","repo.maven.apache.org","plugins.gradle.org","plugins-artifacts.gradle.org"}
+class ApprovedRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        dest=urllib.parse.urlsplit(newurl)
+        if dest.scheme!="https" or dest.hostname not in hosts or dest.username or dest.password:
+            raise ValueError("Unapproved repository redirect")
+        return super().redirect_request(req,fp,code,msg,headers,newurl)
+opener=urllib.request.build_opener(ApprovedRedirect())
+repos=["https://dl.google.com/dl/android/maven2/","https://repo.maven.apache.org/maven2/","https://plugins.gradle.org/m2/"]
+def fetch(relative):
+    for repo in repos:
+        try:
+            with opener.open(repo+relative,timeout=60) as res:
+                assert urllib.parse.urlsplit(res.url).hostname in hosts
+                data=res.read(128*1024*1024+1)
+                assert len(data)<=128*1024*1024
+                return data,res.url
+        except urllib.error.HTTPError as e:
+            if e.code not in (404,403): raise
+    raise RuntimeError("Artifact unavailable from approved repositories: "+relative)
+checks=[];manifests=[]
+for g,n,v,name in delta:
+    relative=g.replace(".","/")+"/"+n+"/"+v+"/"+name
+    data,url=fetch(relative)
+    actual=hashlib.sha256(data).hexdigest()
+    assert actual in new[(g,n,v,name)],"Independent SHA256 mismatch: "+relative
+    checks.append({"coordinate":g+":"+n+":"+v,"artifact":name,"sha256":actual,"official_repository_url":url,"method":"independent HTTPS retrieval, not publisher signature"})
+    print("13C_P0_CHECKSUM",g+":"+n+":"+v,name,actual,flush=True)
+    if name.endswith(".aar"):
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            aar={}
+            for entry in ("AndroidManifest.xml","META-INF/com/android/build/gradle/aar-metadata.properties"):
+                if entry in z.namelist():
+                    aar[entry]=z.read(entry).decode("utf-8")
+            manifests.append({"coordinate":g+":"+n+":"+v,"artifact":name,"metadata":aar})
+(p/"new-artifact-checks.json").write_text(json.dumps(checks,indent=2))
+(p/"aar-manifest-candidates.json").write_text(json.dumps(manifests,indent=2))
+print("13C_P0_NEW_ARTIFACTS",len(delta))
+# The candidate inventory is conservative: includes seed-only/build tooling.
+oldcoords={k[:3] for k in old};coords=sorted({k[:3] for k in new})
+components=[]
+for g,n,v in coords:
+    entry={"type":"library","group":g,"name":n,"version":v,"purl":"pkg:maven/"+g+"/"+n+"@"+v,
+           "properties":[{"name":"synmeron:inventory","value":"retained-verification-seed" if (g,n,v) in oldcoords else "new-candidate"}]}
+    if (g,n,v) not in oldcoords:
+        try:
+            pom,url=fetch(g.replace(".","/")+"/"+n+"/"+v+"/"+n+"-"+v+".pom")
+            root=E.fromstring(pom)
+            names=[x.text for x in root.findall("./{*}licenses/{*}license/{*}name") if x.text]
+            entry["licenses"]=[{"license":{"name":x}} for x in names]
+            if not names:entry["properties"].append({"name":"synmeron:license-review","value":"NOASSERTION (inheritance/manual review)"})
+        except RuntimeError:
+            entry["properties"].append({"name":"synmeron:license-review","value":"NOASSERTION (POM not retrieved)"})
+    components.append(entry)
+(p/"candidate-inventory.cdx.json").write_text(json.dumps({"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"components":components},indent=2))
+findings=[]
+for offset in range(0,len(coords),50):
+    batch=coords[offset:offset+50]
+    payload={"queries":[{"package":{"ecosystem":"Maven","name":g+":"+n},"version":v} for g,n,v in batch]}
+    req=urllib.request.Request("https://api.osv.dev/v1/querybatch",data=json.dumps(payload).encode(),headers={"Content-Type":"application/json"})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req,timeout=45) as res: result=json.load(res)["results"]
+            assert len(result)==len(batch)
+            break
+        except Exception:
+            if attempt==2:raise
+            time.sleep(2**attempt)
+    for coord,entry in zip(batch,result):
+        for vuln in entry.get("vulns",[]):findings.append({"coordinate":":".join(coord),"advisory":vuln["id"]})
+(p/"candidate-osv.json").write_text(json.dumps({"coordinates":len(coords),"findings":findings},indent=2))
+print("13C_P0_OSV",len(coords),"coordinates",len(findings),"findings")
+assert not findings,"Candidate advisory findings: stop for owner review"
+PY
+# Resolve configuration graph and candidate locks under strict checks, but
+# still no compilation/install or app behavior. Candidate is not committed.
+./gradlew --no-daemon --dependency-verification strict --write-locks :app:dependencies :app:resolveFoundationGraph 2>&1 | tee "$out/graph.txt"
+cp app/gradle.lockfile "$out/candidate.lock"
+python3 - "$out" <<'PY'
+import sys,pathlib,hashlib,xml.etree.ElementTree as E
+p=pathlib.Path(sys.argv[1]);ns={"v":"https://schema.gradle.org/dependency-verification"}
+seed={(c.get("group"),c.get("name"),c.get("version")) for c in E.parse(p/"candidate-verification.xml").findall("v:components/v:component",ns)}
+def rows(f):return {l.split("=",1)[0]:l.split("=",1)[1] for l in f.read_text().splitlines() if l and not l.startswith("#") and not l.startswith("empty=")}
+old=rows(p/"baseline.lock");new=rows(p/"candidate.lock")
+assert new and all(tuple(c.split(":")) in seed for c in new)
+assert any(c.startswith("androidx.work:work-runtime:2.12.0") for c in new)
+assert any(c.startswith("androidx.room:room-runtime:2.8.4") for c in new)
+assert " FAILED" not in (p/"graph.txt").read_text(),"Unresolved configuration"
+delta={"added":sorted(set(new)-set(old)),"removed":sorted(set(old)-set(new)),"changed_configuration_membership":sorted(k for k in set(old)&set(new) if old[k]!=new[k])}
+import json
+(p/"lock-delta.json").write_text(json.dumps(delta,indent=2))
+for name in ["candidate.lock","candidate-verification.xml"]:
+    print("13C_P0_CANDIDATE_SHA256",name,hashlib.sha256((p/name).read_bytes()).hexdigest())
+print("13C_P0_LOCK_DELTA",len(old),len(new),len(delta["added"]),len(delta["removed"]),len(delta["changed_configuration_membership"]))
+print("13C_P0_LOCK_BEGIN");print((p/"candidate.lock").read_text(),end="");print("13C_P0_LOCK_END")
+PY
+git -C "$root" diff --exit-code
+echo '13C_P0_DISCOVERY_COMPLETE — CANDIDATE ONLY; REVIEW REQUIRED BEFORE STRICT BUILD AND MERGED MANIFEST/86 REGRESSION'
+echo '### P0 discovery only: candidate graph, checksums, advisory and AAR metadata. No final toolchain or APK approval. Strict compile, merged permissions, complete license/SBOM and 86 regression executions pending.' >> "$GITHUB_STEP_SUMMARY"
