@@ -374,8 +374,146 @@ if comparable(a)!=comparable(b):
     (p/"generation-delta.json").write_text(json.dumps(delta,indent=2))
     raise AssertionError("Selected components or artifacts changed during strict lock generation")
 PY
+# A failed full replay is never accepted. Run a bounded diagnostic matrix in
+# separate disposable project copies to isolate conditional Gradle resolution.
+# Reuse only the independently checked candidate verification inventory.
+p0_isolate_lock_conflict() {
+    local lab="$scratch/isolated-lock-lab" evidence="$out/isolated-lock-lab"
+    mkdir -p "$lab" "$evidence"
+    cat > "$lab/probe.init.gradle" <<'GROOVY'
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+import org.gradle.api.artifacts.dsl.LockMode
+import groovy.json.JsonOutput
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    def target = System.getenv('P0_ISOLATE_TARGET')
+    def original = app.configurations.getByName('debugRuntimeClasspath')
+    def allowed = [
+        p0StdlibOnly:['org.jetbrains.kotlin:kotlin-stdlib:2.4.21'],
+        p0ComposeStdlib:['org.jetbrains.kotlin:kotlin-stdlib:2.4.21','androidx.compose.runtime:runtime-android:1.9.4'],
+        p0OfflineSubset:['org.jetbrains.kotlin:kotlin-stdlib:2.4.21','androidx.compose.runtime:runtime-android:1.9.4','androidx.room:room-runtime:2.8.4','androidx.work:work-runtime:2.12.0']
+    ]
+    assert target == 'debugRuntimeClasspath' || allowed.containsKey(target)
+    // Identical attributes to the actual Android consumer; only root
+    // dependency set is reduced. All fixture configurations are strictly locked.
+    def config = target == 'debugRuntimeClasspath' ? original : app.configurations.create(target) {
+        canBeResolved = true
+        canBeConsumed = false
+    }
+    if (target != 'debugRuntimeClasspath') {
+        original.attributes.keySet().each { key ->
+            config.attributes.attribute(key,original.attributes.getAttribute(key))
+        }
+        allowed[target].each { coordinate -> app.dependencies.add(target,coordinate) }
+    }
+    app.dependencyLocking.lockMode.set(LockMode.STRICT)
+    config.resolutionStrategy.activateDependencyLocking()
+    app.tasks.register('p0IsolatedLockProbe') {
+        doLast {
+            def graph=config.incoming.resolutionResult
+            def components=graph.allComponents.findAll { it.id instanceof ModuleComponentIdentifier }.collect { component ->
+                [id:component.id.displayName,variants:component.variants.collect { it.displayName }.sort(),
+                 reasons:component.selectionReason.descriptions.collect { it.description }.sort()]
+            }.sort { it.id }
+            def edges=graph.allDependencies.findAll { it instanceof ResolvedDependencyResult }.collect { e ->
+                [from:e.from.id.displayName,requested:e.requested.displayName,selected:e.selected.id.displayName,constraint:e.isConstraint()]
+            }.sort { it.from+'|'+it.requested+'|'+it.selected }
+            def failures=graph.allDependencies.findAll { it instanceof UnresolvedDependencyResult }.collect { f ->
+                def causes=[]
+                def cause=f.failure
+                for (int i=0;cause!=null&&i<12;i++,cause=cause.cause) {
+                    causes.add([type:cause.class.name,message:cause.message ?: '(no message)'])
+                }
+                [from:f.from.id.displayName,requested:f.requested.displayName,causes:causes]
+            }
+            def evidence=new File(System.getenv('P0_ISOLATE_REPORT'))
+            def report=[target:target,rootRequests:config.allDependencies.collect { [group:it.group,name:it.name,version:it.version] },
+                attributes:config.attributes.keySet().collectEntries { key -> [(key.name):String.valueOf(config.attributes.getAttribute(key))] },
+                components:components,edges:edges,failures:failures,artifacts:[]]
+            evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
+            if (!failures.isEmpty()) throw new GradleException("P0 isolated resolution failed: "+JsonOutput.toJson(failures))
+            report.artifacts=config.incoming.artifactView {
+                componentFilter { id -> id instanceof ModuleComponentIdentifier }
+                lenient(false)
+            }.artifacts.artifacts.collect { a -> [component:a.id.componentIdentifier.displayName,file:a.file.name] }.sort { it.component+'|'+it.file }
+            evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
+            logger.lifecycle("13C_P0_ISOLATED_OK "+target+" components="+components.size()+" artifacts="+report.artifacts.size())
+        }
+    }
+}
+GROOVY
+    cp "$lab/probe.init.gradle" "$evidence/probe.init.gradle.txt"
+    # Each case has its own Gradle-generated lock; the original candidate and
+    # repository are untouched. Nothing is compiled or installed.
+    local target phase case_dir code log
+    for target in debugRuntimeClasspath p0StdlibOnly p0ComposeStdlib p0OfflineSubset; do
+        case_dir="$lab/$target"
+        mkdir -p "$case_dir"
+        git -C "$root" archive HEAD android-admin | tar -xf - -C "$case_dir"
+        cp "$out/candidate-verification.xml" "$case_dir/android-admin/gradle/verification-metadata.xml"
+        if [[ "$target" = debugRuntimeClasspath ]]; then
+            cp "$out/candidate.lock" "$case_dir/android-admin/app/gradle.lockfile"
+            phases=(replay)
+        else
+            cp "$out/baseline.lock" "$case_dir/android-admin/app/gradle.lockfile"
+            phases=(generate replay)
+        fi
+        for phase in "${phases[@]}"; do
+            log="$evidence/$target-$phase.log"
+            args=(--no-daemon --dependency-verification strict --stacktrace --init-script "$lab/probe.init.gradle")
+            if [[ "$phase" = generate ]]; then args+=(--write-locks); fi
+            set +e
+            (cd "$case_dir/android-admin"; P0_ISOLATE_TARGET="$target" P0_ISOLATE_REPORT="$evidence/$target-$phase.json" ./gradlew "${args[@]}" :app:p0IsolatedLockProbe) > "$log" 2>&1
+            code=$?
+            set -e
+            printf '%s\n' "$code" > "$evidence/$target-$phase.exit"
+            cp "$case_dir/android-admin/app/gradle.lockfile" "$evidence/$target-$phase.lock"
+            cmp "$out/candidate-verification.xml" "$case_dir/android-admin/gradle/verification-metadata.xml"
+            echo "13C_P0_ISOLATED_CASE $target $phase exit=$code"
+            if [[ "$phase" = generate && "$code" != 0 ]]; then break; fi
+        done
+    done
+    python3 - "$evidence" <<'PY'
+import pathlib,sys,json,hashlib
+p=pathlib.Path(sys.argv[1])
+results={}
+common="org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21"
+for target in ("debugRuntimeClasspath","p0StdlibOnly","p0ComposeStdlib","p0OfflineSubset"):
+    entry={}
+    for phase in ("generate","replay"):
+        stem=f"{target}-{phase}"
+        status=p/(stem+".exit")
+        if not status.exists():continue
+        code=int(status.read_text()); source=p/(stem+".json")
+        report=json.loads(source.read_text()) if source.exists() else {}
+        lock=(p/(stem+".lock")).read_bytes()
+        failure=report.get("failures",[])
+        entry[phase]={"exit":code,"lock_sha256":hashlib.sha256(lock).hexdigest(),"components":len(report.get("components",[])),"common_selected":any(c["id"]==common for c in report.get("components",[])),"failures":failure,"common_lock_out_of_date":any(f["requested"]==common and any("LockOutOfDateException" in c["type"] for c in f["causes"]) for f in failure)}
+    if "generate" in entry and "replay" in entry:
+        entry["unchanged_lock"]=entry["generate"]["lock_sha256"]==entry["replay"]["lock_sha256"]
+        assert entry["unchanged_lock"],"Strict replay mutated isolated lock"
+    results[target]=entry
+(p/"summary.json").write_text(json.dumps(results,indent=2))
+print("13C_P0_ISOLATED_SUMMARY",json.dumps(results),flush=True)
+PY
+}
 # Replay without write-locks. Strict lock and artifact checks remain mandatory.
+set +e
 ./gradlew --no-daemon --init-script "$scratch/p0-resolver.init.gradle" --dependency-verification strict --stacktrace :app:p0ResolveExternalGraph 2>&1 | tee "$out/graph.txt"
+replay_status=("${PIPESTATUS[@]}")
+set -e
+test "${replay_status[1]}" = 0
+if test "${replay_status[0]}" != 0; then
+    cmp "$out/candidate.lock" app/gradle.lockfile
+    cmp "$out/candidate-verification.xml" gradle/verification-metadata.xml
+    if grep -Fq "Did not resolve 'org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21' which is part of the dependency lock state" "$out/graph.txt"; then
+        p0_isolate_lock_conflict
+    fi
+    echo "13C_P0_STRICT_REPLAY_BLOCKED — diagnostic evidence only, no certification"
+    exit "${replay_status[0]}"
+fi
 cmp "$out/candidate.lock" app/gradle.lockfile
 cmp "$out/candidate-verification.xml" gradle/verification-metadata.xml
 python3 - "$out" <<'PY'
