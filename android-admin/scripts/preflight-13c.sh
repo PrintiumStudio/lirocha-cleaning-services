@@ -100,7 +100,13 @@ gradle.projectsEvaluated {
                     detail.each { entry -> logger.error("13C_P0_RESOLUTION_CAUSE " + JsonOutput.toJson(entry)) }
                     throw new GradleException("Unresolved dependency in " + name, failures.first().failure)
                 }
-                def nodes = resolution.allComponents.findAll { it.id instanceof ModuleComponentIdentifier }.collect { it.id.displayName }.sort()
+                def external = resolution.allComponents.findAll { it.id instanceof ModuleComponentIdentifier }
+                def nodes = external.collect { it.id.displayName }.sort()
+                def kotlinMetadata = external.findAll { it.id.displayName == 'org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21' }.collect { component ->
+                    [id:component.id.displayName, reasons:component.selectionReason.descriptions.collect { it.description },
+                     variants:component.variants.collect { variant -> [name:variant.displayName, attributes:variant.attributes.keySet().collectEntries { key -> [(key.name):String.valueOf(variant.attributes.getAttribute(key))] }] }]
+                }
+                if (!kotlinMetadata.isEmpty()) logger.lifecycle("13C_P0_KOTLIN_METADATA " + name + " " + JsonOutput.toJson(kotlinMetadata))
                 def edges = resolution.allDependencies.findAll { it instanceof ResolvedDependencyResult && it.selected.id instanceof ModuleComponentIdentifier }.collect {
                     [from:it.from.id.displayName, to:it.selected.id.displayName]
                 }.unique().sort { it.from + '|' + it.to }
@@ -271,12 +277,58 @@ for offset in range(0,len(coords),50):
 print("13C_P0_OSV",len(coords),"coordinates",len(findings),"findings")
 assert not findings,"Candidate advisory findings: stop for owner review"
 PY
-# Resolve configuration graph and candidate locks under strict checks, but
-# still no compilation/install or app behavior. Candidate is not committed.
+# Separate metadata discovery from lock generation. The previous combined
+# --write-verification-metadata/--write-locks pass produced a lock that could
+# not be replayed (LockOutOfDateException on kotlin-stdlib-common).
+# Rebuild candidate lock using Gradle itself, with strict artifact verification
+# against independently checked metadata and original certified lock as input.
+# No hand editing, lock exclusions, force, relaxed verification or app build.
+mv "$out/candidate.lock" "$out/discovery-combined.lock"
+cp "$out/baseline.lock" app/gradle.lockfile
+./gradlew --no-daemon --init-script "$scratch/p0-resolver.init.gradle" --dependency-verification strict --write-locks --stacktrace :app:p0ResolveExternalGraph 2>&1 | tee "$out/strict-lock-generation.txt"
+cp app/gradle.lockfile "$out/candidate.lock"
+cp "$out/resolved-external-graph.json" "$out/strict-generation-graph.json"
+cmp "$out/candidate-verification.xml" gradle/verification-metadata.xml
+# Independently record both Gradle-generated locks and compare selection,
+# including metadata-only modules; differences are blockers, not exemptions.
+python3 - "$out" <<'PY'
+import json,sys,pathlib,hashlib
+p=pathlib.Path(sys.argv[1])
+for name in ("discovery-combined.lock","candidate.lock"):
+    b=(p/name).read_bytes()
+    print("13C_P0_GENERATED_LOCK_SHA256",name,hashlib.sha256(b).hexdigest())
+    for line in b.decode().splitlines():
+        if "kotlin-stdlib-common:2.4.21=" in line:print("13C_P0_KOTLIN_LOCK",name,line)
+a=json.loads((p/"discovered-external-graph.json").read_text())
+b=json.loads((p/"strict-generation-graph.json").read_text())
+def comparable(g):
+    # Synthetic lock constraints can add root edges without changing actual
+    # selected modules/artifacts; record full edges separately for review.
+    return {k:{z:v[z] for z in ("status","components","artifacts")} for k,v in g.items()}
+if comparable(a)!=comparable(b):
+    delta={k:{"discovery":a.get(k),"strict_generation":b.get(k)} for k in sorted(set(a)|set(b)) if comparable(a).get(k)!=comparable(b).get(k)}
+    (p/"generation-delta.json").write_text(json.dumps(delta,indent=2))
+    raise AssertionError("Selected components or artifacts changed during strict lock generation")
+PY
+# Replay without write-locks. Strict lock and artifact checks remain mandatory.
 ./gradlew --no-daemon --init-script "$scratch/p0-resolver.init.gradle" --dependency-verification strict --stacktrace :app:p0ResolveExternalGraph 2>&1 | tee "$out/graph.txt"
-cmp "$out/discovered-external-graph.json" "$out/resolved-external-graph.json"
 cmp "$out/candidate.lock" app/gradle.lockfile
 cmp "$out/candidate-verification.xml" gradle/verification-metadata.xml
+python3 - "$out" <<'PY'
+import json,sys,pathlib
+p=pathlib.Path(sys.argv[1])
+a=json.loads((p/"strict-generation-graph.json").read_text())
+b=json.loads((p/"resolved-external-graph.json").read_text())
+def projection(g):
+    return {k:{z:v[z] for z in ("status","components","artifacts")} for k,v in g.items()}
+assert projection(a)==projection(b),"Strict replay selected graph drift"
+# Compare actual external-to-external edges. Root synthetic lock constraints
+# may differ across lock generation/replay; keep complete original reports.
+def external_edges(g):
+    return {k:sorted((e["from"],e["to"]) for e in v["edges"] if e["from"] in v["components"]) for k,v in g.items()}
+assert external_edges(a)==external_edges(b),"Strict replay external dependency edge drift"
+print("13C_P0_STRICT_REPLAY_GRAPH_MATCH",len(b))
+PY
 python3 - "$out" <<'PY'
 import sys,pathlib,hashlib,xml.etree.ElementTree as E
 p=pathlib.Path(sys.argv[1]);ns={"v":"https://schema.gradle.org/dependency-verification"}
