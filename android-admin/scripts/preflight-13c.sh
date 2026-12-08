@@ -390,28 +390,10 @@ gradle.projectsEvaluated {
     def app = gradle.rootProject.project(':app')
     def target = System.getenv('P0_ISOLATE_TARGET')
     def original = app.configurations.getByName('debugRuntimeClasspath')
-    // Keep all real application roots, attributes and constraints. In the
-    // disposable copies only, remove the exact candidate roots under test.
-    // This avoids the unverified old core/lifecycle artifacts selected by the
-    // previous minimal synthetic configuration.
-    def removeRoots = [
-        debugRuntimeClasspath:[],
-        p0FoundationRoots:['androidx.room:room-runtime:2.8.4','androidx.work:work-runtime:2.12.0'],
-        p0RoomRoots:['androidx.work:work-runtime:2.12.0'],
-        p0WorkRoots:['androidx.room:room-runtime:2.8.4'],
-        p0FullRoots:[]
-    ]
-    assert removeRoots.containsKey(target)
-    def implementation = app.configurations.getByName('implementation')
-    def removed = []
-    removeRoots[target].each { coordinate ->
-        def matches = implementation.dependencies.findAll { dep ->
-            (dep.group+':'+dep.name+':'+dep.version)==coordinate
-        }
-        assert matches.size()==1 : 'Expected exactly one existing root: '+coordinate
-        assert implementation.dependencies.remove(matches[0])
-        removed.add(coordinate)
-    }
+    // Cases are prepared as archived 13B trees with one audited overlay
+    // at a time, or the full P0 candidate. Resolve the identical real
+    // Android configuration, never a synthetic consumer.
+    assert target in ['b13Certified','b13Regenerated','b13Metadata','b13Ksp','b13KspMetadata','b13KspCompilerMetadata','p0Full']
     def config = original
     app.dependencyLocking.lockMode.set(LockMode.STRICT)
     config.resolutionStrategy.activateDependencyLocking()
@@ -434,7 +416,7 @@ gradle.projectsEvaluated {
                 [from:f.from.id.displayName,requested:f.requested.displayName,causes:causes]
             }
             def evidence=new File(System.getenv('P0_ISOLATE_REPORT'))
-            def report=[target:target,removedCandidateRoots:removed,rootRequests:config.allDependencies.collect { [group:it.group,name:it.name,version:it.version] },
+            def report=[target:target,kspApplied:app.plugins.hasPlugin('com.google.devtools.ksp'),rootRequests:config.allDependencies.collect { [group:it.group,name:it.name,version:it.version] },
                 attributes:config.attributes.keySet().collectEntries { key -> [(key.name):String.valueOf(config.attributes.getAttribute(key))] },
                 components:components,edges:edges,failures:failures,artifacts:[]]
             evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
@@ -450,33 +432,103 @@ gradle.projectsEvaluated {
 }
 GROOVY
     cp "$lab/probe.init.gradle" "$evidence/probe.init.gradle.txt"
-    # Each case has its own Gradle-generated lock; the original candidate and
-    # repository are untouched. Nothing is compiled or installed.
-    local target phase case_dir code log
-    for target in debugRuntimeClasspath p0FoundationRoots p0RoomRoots p0WorkRoots p0FullRoots; do
+    # Every fixture starts from the immutable certified 13B archive except
+    # the full P0 reference. Compare original locked replay and regenerated
+    # replay separately. Keep certified verification metadata in all 13B
+    # fixtures, including KSP/metadata overlays; no new trust is added.
+    local target phase case_dir code log seed
+    local -a phases args
+    for target in b13Certified b13Regenerated b13Metadata b13Ksp b13KspMetadata b13KspCompilerMetadata p0Full; do
         case_dir="$lab/$target"
         mkdir -p "$case_dir"
-        git -C "$root" archive HEAD android-admin | tar -xf - -C "$case_dir"
-        cp "$out/candidate-verification.xml" "$case_dir/android-admin/gradle/verification-metadata.xml"
-        if [[ "$target" = debugRuntimeClasspath ]]; then
+        if [[ "$target" = p0Full ]]; then
+            git -C "$root" archive HEAD android-admin | tar -xf - -C "$case_dir"
+            seed="$out/candidate-verification.xml"
             cp "$out/candidate.lock" "$case_dir/android-admin/app/gradle.lockfile"
+            cp "$seed" "$case_dir/android-admin/gradle/verification-metadata.xml"
             phases=(replay)
         else
-            cp "$out/baseline.lock" "$case_dir/android-admin/app/gradle.lockfile"
+            git -C "$root" archive "$base" android-admin | tar -xf - -C "$case_dir"
+            seed="$out/baseline-verification.xml"
+            cmp "$seed" "$case_dir/android-admin/gradle/verification-metadata.xml"
+            cmp "$out/baseline.lock" "$case_dir/android-admin/app/gradle.lockfile"
             phases=(generate replay)
+            if [[ "$target" = b13Certified ]]; then phases=(replay agp); fi
+            # Isolate only the P0 Kotlin common metadata rule. Do not copy
+            # the unrelated KTX alignment or weaken 13B security rules.
+            python3 - "$case_dir/android-admin" "$target" "$root" <<'PY'
+import pathlib,sys,subprocess,json
+p=pathlib.Path(sys.argv[1]);target=sys.argv[2];root=sys.argv[3]
+def current(name):
+    return subprocess.check_output(["git","-C",root,"show","HEAD:android-admin/"+name],text=True)
+def replace_once(text,old,new):
+    assert text.count(old)==1,old
+    return text.replace(old,new,1)
+changes=[]
+if target in ("b13Metadata","b13KspMetadata","b13KspCompilerMetadata"):
+    path=p/"settings.gradle.kts"
+    text=path.read_text()
+    candidate=current("settings.gradle.kts")
+    start=candidate.index("        // 13C-P0: normalize only")
+    end=candidate.index("        context.details.allVariants {",start)
+    rule=candidate[start:end]
+    assert 'composeRuntime' in rule and '"2.0.21"' in rule and '"2.4.21"' in rule
+    text=replace_once(text,"        context.details.allVariants {",rule+"        context.details.allVariants {")
+    assert text.count("val patched = patchedVersions[key]")==2
+    text=text.replace("val patched = patchedVersions[key]","val patched = reviewedVersion(key)")
+    path.write_text(text);changes.append("settings.gradle.kts: exact P0 Compose/Kotlin rule only")
+if target in ("b13Ksp","b13KspMetadata","b13KspCompilerMetadata"):
+    for name in ("build.gradle.kts","gradle/libs.versions.toml"):
+        # Use only the KSP alias in the root and KSP catalog entries, except
+        # the compiler case also needs the existing approved Room aliases.
+        path=p/name;text=path.read_text();candidate=current(name)
+        old=text.splitlines();new=candidate.splitlines()
+        if name=="build.gradle.kts":
+            assert "    alias(libs.plugins.ksp) apply false" in new
+            text=replace_once(text,"    alias(libs.plugins.kotlin.compose) apply false","    alias(libs.plugins.kotlin.compose) apply false\n    alias(libs.plugins.ksp) apply false")
+        else:
+            # Reuse exact existing catalog lines in their original sections.
+            lines=[line for line in new if line not in old and (line.startswith("ksp = ") or (target=="b13KspCompilerMetadata" and (line.startswith("room = ") or line.startswith("room-compiler = "))))]
+            assert len(lines)==(4 if target=="b13KspCompilerMetadata" else 2),lines
+            section=None;out=[]
+            for line in new:
+                if line.startswith("["):section=line
+                if line in lines:
+                    assert section in ("[versions]","[libraries]","[plugins]")
+                    text=replace_once(text,section+"\n",section+"\n"+line+"\n")
+            assert all(line in text.splitlines() for line in lines)
+        path.write_text(text);changes.append(name+": exact existing approved aliases")
+    path=p/"app/build.gradle.kts";text=path.read_text()
+    text=replace_once(text,"    alias(libs.plugins.kotlin.compose)\n","    alias(libs.plugins.kotlin.compose)\n    alias(libs.plugins.ksp)\n")
+    if target=="b13KspCompilerMetadata":
+        text=replace_once(text,"dependencies {\n","dependencies {\n    ksp(libs.room.compiler)\n")
+    path.write_text(text);changes.append("app/build.gradle.kts: KSP plugin"+(" and compiler declaration" if target=="b13KspCompilerMetadata" else " only"))
+(p.parent/"fixture-overlays.json").write_text(json.dumps({"target":target,"base":"6e8dd367fe6dd1d784b043ac9ebb1e56ecf1e31d","changes":changes},indent=2))
+PY
+            cp "$case_dir/fixture-overlays.json" "$evidence/$target-overlays.json"
         fi
         for phase in "${phases[@]}"; do
             log="$evidence/$target-$phase.log"
-            args=(--no-daemon --dependency-verification strict --stacktrace --init-script "$lab/probe.init.gradle")
-            if [[ "$phase" = generate ]]; then args+=(--write-locks); fi
+            args=(--no-daemon --dependency-verification strict --stacktrace)
+            if [[ "$phase" = agp ]]; then
+                # Native AGP control on untouched certified lock. No KSP
+                # execution, Kotlin compile, installation or app runtime.
+                args+=(:app:checkDebugAarMetadata :app:processDebugMainManifest)
+            else
+                args+=(--init-script "$lab/probe.init.gradle")
+                if [[ "$phase" = generate ]]; then args+=(--write-locks); fi
+                args+=(:app:p0IsolatedLockProbe)
+            fi
             set +e
-            (cd "$case_dir/android-admin"; P0_ISOLATE_TARGET="$target" P0_ISOLATE_REPORT="$evidence/$target-$phase.json" ./gradlew "${args[@]}" :app:p0IsolatedLockProbe) > "$log" 2>&1
+            (cd "$case_dir/android-admin"; P0_ISOLATE_TARGET="$target" P0_ISOLATE_REPORT="$evidence/$target-$phase.json" ./gradlew "${args[@]}") > "$log" 2>&1
             code=$?
             set -e
             printf '%s\n' "$code" > "$evidence/$target-$phase.exit"
             cp "$case_dir/android-admin/app/gradle.lockfile" "$evidence/$target-$phase.lock"
-            cmp "$out/candidate-verification.xml" "$case_dir/android-admin/gradle/verification-metadata.xml"
-            echo "13C_P0_ISOLATED_CASE $target $phase exit=$code"
+            cmp "$seed" "$case_dir/android-admin/gradle/verification-metadata.xml"
+            if [[ "$target" = b13Certified ]]; then cmp "$out/baseline.lock" "$case_dir/android-admin/app/gradle.lockfile"; fi
+            if [[ "$target" = p0Full ]]; then cmp "$out/candidate.lock" "$case_dir/android-admin/app/gradle.lockfile"; fi
+            echo "13C_P0_BASE_COMPARISON $target $phase exit=$code"
             if [[ "$phase" = generate && "$code" != 0 ]]; then break; fi
         done
     done
@@ -485,9 +537,9 @@ import pathlib,sys,json,hashlib
 p=pathlib.Path(sys.argv[1])
 results={}
 common="org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21"
-for target in ("debugRuntimeClasspath","p0FoundationRoots","p0RoomRoots","p0WorkRoots","p0FullRoots"):
+for target in ("b13Certified","b13Regenerated","b13Metadata","b13Ksp","b13KspMetadata","b13KspCompilerMetadata","p0Full"):
     entry={}
-    for phase in ("generate","replay"):
+    for phase in ("generate","replay","agp"):
         stem=f"{target}-{phase}"
         status=p/(stem+".exit")
         if not status.exists():continue
@@ -496,13 +548,13 @@ for target in ("debugRuntimeClasspath","p0FoundationRoots","p0RoomRoots","p0Work
         lock=(p/(stem+".lock")).read_bytes()
         failure=report.get("failures",[])
         log=(p/(stem+".log")).read_text(errors="replace")
-        entry[phase]={"exit":code,"lock_sha256":hashlib.sha256(lock).hexdigest(),"components":len(report.get("components",[])),"removed_candidate_roots":report.get("removedCandidateRoots",[]),"common_selected":any(c["id"]==common for c in report.get("components",[])),"failures":failure,"artifact_verification_blocked":"Dependency verification failed" in log,"common_lock_out_of_date":any(f["requested"]==common and any("LockOutOfDateException" in c["type"] for c in f["causes"]) for f in failure)}
+        entry[phase]={"exit":code,"lock_sha256":hashlib.sha256(lock).hexdigest(),"components":len(report.get("components",[])),"ksp_applied":report.get("kspApplied"),"graph_report_available":bool(report),"common_selected":any(c["id"]==common for c in report.get("components",[])),"failures":failure,"artifact_verification_blocked":"Dependency verification failed" in log,"common_lock_out_of_date":any(f["requested"]==common and any("LockOutOfDateException" in c["type"] for c in f["causes"]) for f in failure)}
     if "generate" in entry and "replay" in entry:
         entry["unchanged_lock"]=entry["generate"]["lock_sha256"]==entry["replay"]["lock_sha256"]
         assert entry["unchanged_lock"],"Strict replay mutated isolated lock"
     results[target]=entry
 (p/"summary.json").write_text(json.dumps(results,indent=2))
-print("13C_P0_ISOLATED_SUMMARY",json.dumps(results),flush=True)
+print("13C_P0_BASE_COMPARISON_SUMMARY",json.dumps(results),flush=True)
 PY
 }
 # Replay without write-locks. Strict lock and artifact checks remain mandatory.
