@@ -31,6 +31,74 @@ cd "$scratch/android-admin"
 export GRADLE_USER_HOME="$scratch/gradle-home"
 echo '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
 grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' gradle/wrapper/gradle-wrapper.properties
+# Native AGP lock experiment: only compile-free metadata and manifest tasks.
+# No custom resolver, KSP processor execution, APK, app execution or lock edits.
+native_dir="$out/native-agp"
+mkdir -p "$native_dir"
+p0_native_case() {
+    local name="$1" revision="$2" seed="$3" initial_lock="$4" mode="$5"
+    local project="$scratch/native-$name/android-admin" code
+    local -a args=(--no-daemon --dependency-verification strict --stacktrace --console=plain --rerun-tasks)
+    mkdir -p "$scratch/native-$name"
+    git -C "$root" archive "$revision" android-admin | tar -xf - -C "$scratch/native-$name"
+    # Copy only reviewed seed and an existing Gradle-produced lock into the
+    # disposable project. Never write to the tracked repository.
+    cp "$seed" "$project/gradle/verification-metadata.xml"
+    cp "$initial_lock" "$project/app/gradle.lockfile"
+    cp "$project/app/gradle.lockfile" "$native_dir/$name-input.lock"
+    if [[ "$mode" = generate ]]; then args+=(--write-locks); fi
+    args+=(:app:checkDebugAarMetadata :app:processDebugMainManifest)
+    set +e
+    (cd "$project"; ./gradlew "${args[@]}") > "$native_dir/$name.log" 2>&1
+    code=$?
+    set -e
+    printf '%s\n' "$code" > "$native_dir/$name.exit"
+    cp "$project/app/gradle.lockfile" "$native_dir/$name.lock"
+    cmp "$seed" "$project/gradle/verification-metadata.xml"
+    if [[ "$mode" != generate ]]; then
+        cmp "$initial_lock" "$native_dir/$name.lock"
+    fi
+    echo "13C_P0_NATIVE_AGP_CASE $name $mode exit=$code"
+    if [[ "$code" != 0 ]]; then
+        tail -n 35 "$native_dir/$name.log"
+        return "$code"
+    fi
+    python3 - "$project" "$native_dir" "$name" <<'PY'
+import pathlib,sys,hashlib,json,xml.etree.ElementTree as E
+project=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2]);name=sys.argv[3]
+files=list((project/"app/build/intermediates/merged_manifest").rglob("AndroidManifest.xml"))
+assert len(files)==1,"Expected exact debug merged manifest: "+str(files)
+data=files[0].read_bytes()
+(out/(name+"-merged.xml")).write_bytes(data)
+root=E.fromstring(data);ns="{http://schemas.android.com/apk/res/android}"
+app=root.find("application")
+assert app is not None
+assert app.get(ns+"allowBackup")=="false" and app.get(ns+"usesCleartextTraffic")=="false","Baseline manifest security controls changed"
+report={"case":name,"manifest_sha256":hashlib.sha256(data).hexdigest(),"lock_sha256":hashlib.sha256((out/(name+".lock")).read_bytes()).hexdigest(),"scope":"compile-free native AGP tasks only"}
+(out/(name+".json")).write_text(json.dumps(report,indent=2))
+print("13C_P0_NATIVE_AGP_EVIDENCE",json.dumps(report),flush=True)
+PY
+}
+# First validate the untouched certified 13B lock, then generate using native
+# tasks and replay in a separate archived project. Require original lock and
+# merged manifest unchanged; any drift is evidence and blocks candidate tests.
+p0_native_case b13-certified "$base" "$out/baseline-verification.xml" "$out/baseline.lock" replay
+p0_native_case b13-generate "$base" "$out/baseline-verification.xml" "$out/baseline.lock" generate
+p0_native_case b13-replay "$base" "$out/baseline-verification.xml" "$native_dir/b13-generate.lock" replay
+python3 - "$native_dir" "$out/baseline.lock" <<'PY'
+import pathlib,sys,json,hashlib
+p=pathlib.Path(sys.argv[1]);original=pathlib.Path(sys.argv[2]).read_bytes()
+def rows(data):
+    return {line.split("=",1)[0]:sorted(line.split("=",1)[1].split(",")) for line in data.decode().splitlines() if line and not line.startswith("#")}
+a=rows(original);b=rows((p/"b13-generate.lock").read_bytes())
+delta={"added":sorted(set(b)-set(a)),"removed":sorted(set(a)-set(b)),"changed_membership":sorted(k for k in set(a)&set(b) if a[k]!=b[k]),"original_sha256":hashlib.sha256(original).hexdigest(),"generated_sha256":hashlib.sha256((p/"b13-generate.lock").read_bytes()).hexdigest()}
+(p/"b13-lock-delta.json").write_text(json.dumps(delta,indent=2))
+print("13C_P0_NATIVE_13B_LOCK_DELTA",json.dumps(delta),flush=True)
+assert a==b,"Native 13B lock differs semantically from certified baseline; review required"
+assert (p/"b13-certified-merged.xml").read_bytes()==(p/"b13-generate-merged.xml").read_bytes()==(p/"b13-replay-merged.xml").read_bytes(),"13B merged manifest drift"
+print("13C_P0_NATIVE_13B_CONTROL_PASSED",flush=True)
+PY
+
 # Before discovery, configure only with the existing strict verification seed:
 # KSP plugin graph must be covered. No application tasks executed.
 # Independently probe the exact reviewed marker only when bootstrap fails.
@@ -209,7 +277,7 @@ rc="${discovery_status[0]}"
 set -e
 test "${discovery_status[1]}" = 0 || { echo "13C_P0_DISCOVERY_LOG_FAILED"; exit 1; }
 cp gradle/verification-metadata.xml "$out/candidate-verification.xml"
-cp app/gradle.lockfile "$out/candidate.lock"
+cp app/gradle.lockfile "$out/discovery-combined.lock"
 test "$rc" = 0 || { echo '13C_P0_DISCOVERY_FAILED'; exit "$rc"; }
 test -s "$out/resolved-external-graph.json"
 cp "$out/resolved-external-graph.json" "$out/discovered-external-graph.json"
@@ -341,42 +409,7 @@ for offset in range(0,len(coords),50):
 print("13C_P0_OSV",len(coords),"coordinates",len(findings),"findings")
 assert not findings,"Candidate advisory findings: stop for owner review"
 PY
-# Separate metadata discovery from lock generation. The previous combined
-# --write-verification-metadata/--write-locks pass produced a lock that could
-# not be replayed (LockOutOfDateException on kotlin-stdlib-common).
-# Rebuild candidate lock using Gradle itself, with strict artifact verification
-# against independently checked metadata and original certified lock as input.
-# No hand editing, lock exclusions, force, relaxed verification or app build.
-mv "$out/candidate.lock" "$out/discovery-combined.lock"
-cp "$out/baseline.lock" app/gradle.lockfile
-./gradlew --no-daemon --init-script "$scratch/p0-resolver.init.gradle" --dependency-verification strict --write-locks --stacktrace :app:p0ResolveExternalGraph 2>&1 | tee "$out/strict-lock-generation.txt"
-cp app/gradle.lockfile "$out/candidate.lock"
-cp "$out/resolved-external-graph.json" "$out/strict-generation-graph.json"
-cmp "$out/candidate-verification.xml" gradle/verification-metadata.xml
-# Independently record both Gradle-generated locks and compare selection,
-# including metadata-only modules; differences are blockers, not exemptions.
-python3 - "$out" <<'PY'
-import json,sys,pathlib,hashlib
-p=pathlib.Path(sys.argv[1])
-for name in ("discovery-combined.lock","candidate.lock"):
-    b=(p/name).read_bytes()
-    print("13C_P0_GENERATED_LOCK_SHA256",name,hashlib.sha256(b).hexdigest())
-    for line in b.decode().splitlines():
-        if "kotlin-stdlib-common:2.4.21=" in line:print("13C_P0_KOTLIN_LOCK",name,line)
-a=json.loads((p/"discovered-external-graph.json").read_text())
-b=json.loads((p/"strict-generation-graph.json").read_text())
-def comparable(g):
-    # Synthetic lock constraints can add root edges without changing actual
-    # selected modules/artifacts; record full edges separately for review.
-    return {k:{z:v[z] for z in ("status","components","artifacts")} for k,v in g.items()}
-if comparable(a)!=comparable(b):
-    delta={k:{"discovery":a.get(k),"strict_generation":b.get(k)} for k in sorted(set(a)|set(b)) if comparable(a).get(k)!=comparable(b).get(k)}
-    (p/"generation-delta.json").write_text(json.dumps(delta,indent=2))
-    raise AssertionError("Selected components or artifacts changed during strict lock generation")
-PY
-# A failed full replay is never accepted. Run a bounded diagnostic matrix in
-# separate disposable project copies to isolate conditional Gradle resolution.
-# Reuse only the independently checked candidate verification inventory.
+# Diagnostic matrix: independent from the native generation authority.
 p0_isolate_lock_conflict() {
     local lab="$scratch/isolated-lock-lab" evidence="$out/isolated-lock-lab"
     mkdir -p "$lab" "$evidence"
@@ -444,7 +477,7 @@ GROOVY
         if [[ "$target" = p0Full ]]; then
             git -C "$root" archive HEAD android-admin | tar -xf - -C "$case_dir"
             seed="$out/candidate-verification.xml"
-            cp "$out/candidate.lock" "$case_dir/android-admin/app/gradle.lockfile"
+            cp "$out/discovery-combined.lock" "$case_dir/android-admin/app/gradle.lockfile"
             cp "$seed" "$case_dir/android-admin/gradle/verification-metadata.xml"
             phases=(replay)
         else
@@ -456,7 +489,7 @@ GROOVY
             if [[ "$target" = b13Certified ]]; then phases=(replay agp); fi
             # Isolate only the P0 Kotlin common metadata rule. Do not copy
             # the unrelated KTX alignment or weaken 13B security rules.
-            python3 - "$case_dir/android-admin" "$target" "$root" <<'PY'
+            if python3 - "$case_dir/android-admin" "$target" "$root" > "$evidence/$target-prepare.log" 2>&1 <<'PY'
 import pathlib,sys,subprocess,json
 p=pathlib.Path(sys.argv[1]);target=sys.argv[2];root=sys.argv[3]
 def current(name):
@@ -472,7 +505,7 @@ if target in ("b13Metadata","b13KspMetadata","b13KspCompilerMetadata"):
     start=candidate.index("        // 13C-P0: normalize only")
     end=candidate.index("        context.details.allVariants {",start)
     rule=candidate[start:end]
-    assert 'composeRuntime' in rule and '"2.0.21"' in rule and '"2.4.21"' in rule
+    assert 'composeRuntime' in rule and '"org.jetbrains.kotlin:kotlin-stdlib-common:2.0.21"' in rule and '"2.4.21"' in rule, "Exact Kotlin metadata overlay not found"
     text=replace_once(text,"        context.details.allVariants {",rule+"        context.details.allVariants {")
     assert text.count("val patched = patchedVersions[key]")==2
     text=text.replace("val patched = patchedVersions[key]","val patched = reviewedVersion(key)")
@@ -505,7 +538,15 @@ if target in ("b13Ksp","b13KspMetadata","b13KspCompilerMetadata"):
     path.write_text(text);changes.append("app/build.gradle.kts: KSP plugin"+(" and compiler declaration" if target=="b13KspCompilerMetadata" else " only"))
 (p.parent/"fixture-overlays.json").write_text(json.dumps({"target":target,"base":"6e8dd367fe6dd1d784b043ac9ebb1e56ecf1e31d","changes":changes},indent=2))
 PY
-            cp "$case_dir/fixture-overlays.json" "$evidence/$target-overlays.json"
+            then
+                printf '0\n' > "$evidence/$target-prepare.exit"
+                cp "$case_dir/fixture-overlays.json" "$evidence/$target-overlays.json"
+            else
+                code=$?
+                printf '%s\n' "$code" > "$evidence/$target-prepare.exit"
+                echo "13C_P0_BASE_COMPARISON_PREPARE_BLOCKED $target exit=$code"
+                continue
+            fi
         fi
         for phase in "${phases[@]}"; do
             log="$evidence/$target-$phase.log"
@@ -527,7 +568,7 @@ PY
             cp "$case_dir/android-admin/app/gradle.lockfile" "$evidence/$target-$phase.lock"
             cmp "$seed" "$case_dir/android-admin/gradle/verification-metadata.xml"
             if [[ "$target" = b13Certified ]]; then cmp "$out/baseline.lock" "$case_dir/android-admin/app/gradle.lockfile"; fi
-            if [[ "$target" = p0Full ]]; then cmp "$out/candidate.lock" "$case_dir/android-admin/app/gradle.lockfile"; fi
+            if [[ "$target" = p0Full ]]; then cmp "$out/discovery-combined.lock" "$case_dir/android-admin/app/gradle.lockfile"; fi
             echo "13C_P0_BASE_COMPARISON $target $phase exit=$code"
             if [[ "$phase" = generate && "$code" != 0 ]]; then break; fi
         done
@@ -539,6 +580,9 @@ results={}
 common="org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21"
 for target in ("b13Certified","b13Regenerated","b13Metadata","b13Ksp","b13KspMetadata","b13KspCompilerMetadata","p0Full"):
     entry={}
+    prep=p/(target+"-prepare.exit")
+    if prep.exists():
+        entry["prepare_exit"]=int(prep.read_text())
     for phase in ("generate","replay","agp"):
         stem=f"{target}-{phase}"
         status=p/(stem+".exit")
@@ -557,93 +601,72 @@ for target in ("b13Certified","b13Regenerated","b13Metadata","b13Ksp","b13KspMet
 print("13C_P0_BASE_COMPARISON_SUMMARY",json.dumps(results),flush=True)
 PY
 }
-# Replay without write-locks. Strict lock and artifact checks remain mandatory.
-set +e
-./gradlew --no-daemon --init-script "$scratch/p0-resolver.init.gradle" --dependency-verification strict --stacktrace :app:p0ResolveExternalGraph 2>&1 | tee "$out/graph.txt"
-replay_status=("${PIPESTATUS[@]}")
-set -e
-test "${replay_status[1]}" = 0
-if test "${replay_status[0]}" != 0; then
-    cmp "$out/candidate.lock" app/gradle.lockfile
-    cmp "$out/candidate-verification.xml" gradle/verification-metadata.xml
-    if grep -Fq "Did not resolve 'org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21' which is part of the dependency lock state" "$out/graph.txt"; then
-        p0_isolate_lock_conflict
-    fi
-    echo "13C_P0_STRICT_REPLAY_BLOCKED — diagnostic evidence only, no certification"
-    exit "${replay_status[0]}"
-fi
-cmp "$out/candidate.lock" app/gradle.lockfile
+# The combined lock is historical/discovery evidence only. The candidate
+# authority for this limited experiment is native AGP --write-locks under
+# independently checked verification metadata, starting with certified lock.
+# No application compile or install is permitted before manifest review.
+cp "$out/baseline.lock" app/gradle.lockfile
 cmp "$out/candidate-verification.xml" gradle/verification-metadata.xml
+p0_native_case p0-generate "$GITHUB_SHA" "$out/candidate-verification.xml" "$out/baseline.lock" generate
+p0_native_case p0-replay "$GITHUB_SHA" "$out/candidate-verification.xml" "$native_dir/p0-generate.lock" replay
+# Evidence only; never promote this partial native lock into tracked files.
+cp "$native_dir/p0-generate.lock" "$out/native-candidate.lock"
+cmp "$native_dir/p0-generate.lock" "$native_dir/p0-replay.lock"
+cmp "$native_dir/p0-generate-merged.xml" "$native_dir/p0-replay-merged.xml"
 python3 - "$out" <<'PY'
-import json,sys,pathlib
-p=pathlib.Path(sys.argv[1])
-a=json.loads((p/"strict-generation-graph.json").read_text())
-b=json.loads((p/"resolved-external-graph.json").read_text())
-def projection(g):
-    return {k:{z:v[z] for z in ("status","components","artifacts")} for k,v in g.items()}
-assert projection(a)==projection(b),"Strict replay selected graph drift"
-# Compare actual external-to-external edges. Root synthetic lock constraints
-# may differ across lock generation/replay; keep complete original reports.
-def external_edges(g):
-    return {k:sorted((e["from"],e["to"]) for e in v["edges"] if e["from"] in v["components"]) for k,v in g.items()}
-assert external_edges(a)==external_edges(b),"Strict replay external dependency edge drift"
-print("13C_P0_STRICT_REPLAY_GRAPH_MATCH",len(b))
-PY
-python3 - "$out" <<'PY'
-import sys,pathlib,hashlib,xml.etree.ElementTree as E
+import pathlib,sys,json,hashlib,xml.etree.ElementTree as E
 p=pathlib.Path(sys.argv[1]);ns={"v":"https://schema.gradle.org/dependency-verification"}
 seed={(c.get("group"),c.get("name"),c.get("version")) for c in E.parse(p/"candidate-verification.xml").findall("v:components/v:component",ns)}
-def rows(f):return {l.split("=",1)[0]:l.split("=",1)[1] for l in f.read_text().splitlines() if l and not l.startswith("#") and not l.startswith("empty=")}
-old=rows(p/"baseline.lock");new=rows(p/"candidate.lock")
-import json
-report=json.loads((p/"resolved-external-graph.json").read_text())
-deferred=sorted(k for k,v in report.items() if v["status"]=="DEFERRED_BASELINE_EMPTY")
-baseline_empty=set(next(l.split("=",1)[1] for l in (p/"baseline.lock").read_text().splitlines() if l.startswith("empty=")).split(","))
-assert set(deferred)<=baseline_empty
-(p/"deferred-build-configurations.json").write_text(json.dumps({"requires_strict_build":deferred,"status":"NOT_YET_VALIDATED"},indent=2))
-print("13C_P0_DEFERRED_BUILD_CONFIGS",",".join(deferred) or "none")
-assert new and all(tuple(c.split(":")) in seed for c in new)
-assert any(c.startswith("androidx.work:work-runtime:2.12.0") for c in new)
-assert any(c.startswith("androidx.room:room-runtime:2.8.4") for c in new)
-assert "androidx.concurrent:concurrent-futures-ktx:1.2.0" in new
-assert "androidx.concurrent:concurrent-futures-ktx:1.1.0" not in new
-assert "androidx.concurrent:concurrent-futures-ktx:1.2.0" in old
-assert " FAILED" not in (p/"graph.txt").read_text(),"Unresolved configuration"
-delta={"added":sorted(set(new)-set(old)),"removed":sorted(set(old)-set(new)),"changed_configuration_membership":sorted(k for k in set(old)&set(new) if old[k]!=new[k])}
-import json
-(p/"lock-delta.json").write_text(json.dumps(delta,indent=2))
-for name in ["candidate.lock","candidate-verification.xml"]:
-    print("13C_P0_CANDIDATE_SHA256",name,hashlib.sha256((p/name).read_bytes()).hexdigest())
-print("13C_P0_LOCK_DELTA",len(old),len(new),len(delta["added"]),len(delta["removed"]),len(delta["changed_configuration_membership"]))
-print("13C_P0_LOCK_BEGIN");print((p/"candidate.lock").read_text(),end="");print("13C_P0_LOCK_END")
-PY
-# Compile-free Android manifest merge and AAR compatibility check.
-# No app launch, installation, KSP execution, or manifest edits.
-# If strict resolution is incomplete this step is intentionally not reached.
-./gradlew --no-daemon --dependency-verification strict --stacktrace :app:checkDebugAarMetadata :app:processDebugMainManifest 2>&1 | tee "$out/android-metadata-manifest.txt"
-cmp "$out/candidate.lock" app/gradle.lockfile
-cmp "$out/candidate-verification.xml" gradle/verification-metadata.xml
-python3 - "$out" <<'PY'
-import pathlib,sys,json,xml.etree.ElementTree as E
-out=pathlib.Path(sys.argv[1])
-files=list(pathlib.Path("app/build/intermediates/merged_manifest").rglob("AndroidManifest.xml"))
-assert len(files)==1, "Expected exact debug merged manifest: "+str(files)
-data=files[0].read_bytes()
-(out/"merged-debug-manifest.xml").write_bytes(data)
-root=E.fromstring(data);ns="{http://schemas.android.com/apk/res/android}"
-app=root.find("application");assert app is not None
-permissions=sorted({e.get(ns+"name") for e in root if e.tag.startswith("uses-permission") and e.get(ns+"name")})
-baseline={"android.permission.INTERNET","android.permission.ACCESS_NETWORK_STATE"}
-components=[]
-for e in app:
-    if e.tag in ("activity","activity-alias","provider","receiver","service"):
-        components.append({"type":e.tag,"name":e.get(ns+"name"),"exported":e.get(ns+"exported"),"permission":e.get(ns+"permission"),"enabled":e.get(ns+"enabled"),"metadata":[m.get(ns+"name") for m in e.findall("meta-data")]})
-report={"permissions":permissions,"added_permissions":sorted(set(permissions)-baseline),"components":components,"allow_backup":app.get(ns+"allowBackup"),"cleartext":app.get(ns+"usesCleartextTraffic"),"status":"OWNER_REVIEW_REQUIRED_BEFORE_RUNTIME"}
-(out/"merged-permission-review.json").write_text(json.dumps(report,indent=2))
+def rows(f):
+    return {l.split("=",1)[0]:set(l.split("=",1)[1].split(",")) for l in f.read_text().splitlines() if l and not l.startswith(("#","empty="))}
+old=rows(p/"baseline.lock");new=rows(p/"native-candidate.lock")
+discovery=rows(p/"discovery-combined.lock")
+def memberships(data):
+    result={}
+    for coordinate,configs in data.items():
+        for c in configs:result.setdefault(c,set()).add(coordinate)
+    return result
+old_by=memberships(old);new_by=memberships(new)
+delta={"added":sorted(set(new)-set(old)),"removed":sorted(set(old)-set(new)),
+       "changed_membership":sorted(k for k in set(old)&set(new) if old[k]!=new[k]),
+       "configuration_deltas":{k:{"added":sorted(new_by.get(k,set())-old_by.get(k,set())),"removed":sorted(old_by.get(k,set())-new_by.get(k,set()))} for k in sorted(set(old_by)|set(new_by)) if old_by.get(k,set())!=new_by.get(k,set())},
+       "native_vs_discovery_only_coordinates":sorted(set(discovery)-set(new)),
+       "native_candidate_sha256":hashlib.sha256((p/"native-candidate.lock").read_bytes()).hexdigest(),
+       "status":"PARTIAL_NATIVE_LOCK_NOT_PROMOTED"}
+(p/"native-lock-delta.json").write_text(json.dumps(delta,indent=2))
+print("13C_P0_NATIVE_LOCK_DELTA",json.dumps(delta),flush=True)
+assert new and all(tuple(c.split(":")) in seed for c in new),"Native lock contains unreviewed coordinate"
+runtime=new_by.get("debugRuntimeClasspath",set())
+assert {"androidx.work:work-runtime:2.12.0","androidx.room:room-runtime:2.8.4","androidx.concurrent:concurrent-futures-ktx:1.2.0"}<=runtime,"Native tasks did not lock all required runtime coordinates"
+assert not any(c=="androidx.concurrent:concurrent-futures-ktx:1.1.0" for c in new),"Unexpected KTX downgrade"
+# Keep original configurations that native tasks did not refresh; don't
+# equate the synthetic discovery inventory with the actual native lock.
+assert set(old_by)<=set(new_by),"Previously locked populated configuration lost"
+print("13C_P0_NATIVE_RUNTIME_COORDINATES",len(runtime),flush=True)
+# Compare actual certified merged manifest with actual candidate merged
+# manifest, not an inferred permission baseline.
+android="{http://schemas.android.com/apk/res/android}"
+def manifest(path):
+    root=E.parse(path).getroot();app=root.find("application");assert app is not None
+    permissions=sorted({e.get(android+"name") for e in root if e.tag.startswith("uses-permission") and e.get(android+"name")})
+    components=[]
+    for e in app:
+        if e.tag in ("activity","activity-alias","provider","receiver","service"):
+            components.append({"type":e.tag,"name":e.get(android+"name"),"exported":e.get(android+"exported"),"permission":e.get(android+"permission"),"enabled":e.get(android+"enabled"),"metadata":[{"name":m.get(android+"name"),"value":m.get(android+"value")} for m in e.findall("meta-data")]})
+    return {"permissions":permissions,"components":components,"allow_backup":app.get(android+"allowBackup"),"cleartext":app.get(android+"usesCleartextTraffic")}
+before=manifest(p/"native-agp/b13-certified-merged.xml")
+after=manifest(p/"native-agp/p0-replay-merged.xml")
+report={"certified_13b":before,"candidate_p0":after,"added_permissions":sorted(set(after["permissions"])-set(before["permissions"])),"removed_permissions":sorted(set(before["permissions"])-set(after["permissions"])),"added_components":[c for c in after["components"] if c not in before["components"]],"removed_or_changed_components":[c for c in before["components"] if c not in after["components"]],"status":"OWNER_REVIEW_REQUIRED_BEFORE_RUNTIME"}
+(p/"merged-permission-review.json").write_text(json.dumps(report,indent=2))
 print("13C_P0_MERGED_MANIFEST",json.dumps(report),flush=True)
-assert report["allow_backup"]=="false" and report["cleartext"]=="false"
-# No installation or execution with expanded manifest is authorized here.
+assert after["allow_backup"]=="false" and after["cleartext"]=="false"
+# Additional permissions and automatic WorkManager initialization require
+# owner review; no runtime tests are executed here.
 PY
+# Complete the previously interrupted comparative diagnostic matrix using
+# the historical synthetic discovery lock, not the native candidate. Its
+# write-locks cases remain disposable experiments only.
+p0_isolate_lock_conflict
 git -C "$root" diff --exit-code
-echo '13C_P0_DISCOVERY_COMPLETE — CANDIDATE ONLY; REVIEW REQUIRED BEFORE STRICT BUILD AND MERGED MANIFEST/86 REGRESSION'
-echo '### P0 discovery only: candidate graph, checksums, advisory and AAR metadata. No final toolchain or APK approval. Strict compile, merged permissions, complete license/SBOM and 86 regression executions pending.' >> "$GITHUB_STEP_SUMMARY"
+echo '13C_P0_NATIVE_AGP_PARTIAL_PASS — candidate evidence only; owner manifest review and full native lock/build/86 regression pending'
+echo '### Native AGP experiment: 13B control and candidate compile-free native generation/replay completed; not full lock or APK approval. Review manifest permissions, exact native lock coverage, licenses and complete native build/test replays before any promotion or runtime.' >> "$GITHUB_STEP_SUMMARY"
