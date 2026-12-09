@@ -31,6 +31,228 @@ cd "$scratch/android-admin"
 export GRADLE_USER_HOME="$scratch/gradle-home"
 echo '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
 grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' gradle/wrapper/gradle-wrapper.properties
+# Owner-authorized revision20: baseline-only selective lock experiment.
+# Keep the previous P0 experiment intact; explicitly select this separate
+# diagnostic mode from CI. No native candidate promotion or P0 discovery.
+if [[ "${1:-}" = --selective-13b ]]; then
+    evidence="$out/selective-13b"
+    mkdir -p "$evidence"
+    export SELECTIVE_EVIDENCE="$evidence"
+    cat > "$scratch/selective-readonly.init.gradle" <<'GROOVY'
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+
+// Read-only observation in a separate no-write Gradle invocation.
+// Never attach this task to native lock generation or alter selection rules.
+gradle.projectsEvaluated {
+    def app=gradle.rootProject.project(':app')
+    def config=app.configurations.getByName('debugRuntimeClasspath')
+    app.tasks.register('p0SelectiveReadOnlyGraph') {
+        doLast {
+            def graph=config.incoming.resolutionResult
+            def attrs={ a -> a.keySet().collectEntries { k -> [(k.name):String.valueOf(a.getAttribute(k))] } }
+            def components=graph.allComponents.findAll { it.id instanceof ModuleComponentIdentifier }.collect { c ->
+                [id:c.id.displayName,variants:c.variants.collect { v -> [name:v.displayName,attributes:attrs(v.attributes)] }.sort { it.name },
+                 reasons:c.selectionReason.descriptions.collect { it.description }.sort()]
+            }.sort { it.id }
+            def edges=graph.allDependencies.findAll { it instanceof ResolvedDependencyResult }.collect { e ->
+                [from:e.from.id.displayName,requested:e.requested.displayName,selected:e.selected.id.displayName,constraint:e.isConstraint()]
+            }.sort { it.from+'|'+it.requested+'|'+it.selected+'|'+it.constraint }
+            def failures=graph.allDependencies.findAll { it instanceof UnresolvedDependencyResult }.collect { f ->
+                def causes=[];def cause=f.failure
+                for(int i=0;cause!=null&&i<12;i++,cause=cause.cause) {
+                    causes.add([type:cause.class.name,message:cause.message ?: '(no message)'])
+                }
+                [from:f.from.id.displayName,requested:f.requested.displayName,causes:causes]
+            }
+            def target=new File(System.getenv('SELECTIVE_GRAPH'))
+            def report=[configuration:config.name,consumerAttributes:attrs(config.attributes),components:components,edges:edges,failures:failures,artifacts:[]]
+            target.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
+            if(!failures.isEmpty()) throw new GradleException("Strict graph unresolved: "+JsonOutput.toJson(failures))
+            report.artifacts=config.incoming.artifactView {
+                componentFilter { id -> id instanceof ModuleComponentIdentifier }
+                lenient(false)
+            }.artifacts.artifacts.collect { a ->
+                def sha=MessageDigest.getInstance('SHA-256')
+                a.file.withInputStream { stream ->
+                    byte[] buf=new byte[65536];int n
+                    while((n=stream.read(buf))!=-1) sha.update(buf,0,n)
+                }
+                [component:a.id.componentIdentifier.displayName,file:a.file.name,sha256:sha.digest().encodeHex().toString()]
+            }.sort { it.component+'|'+it.file }
+            target.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
+            logger.lifecycle("13C_P0_SELECTIVE_GRAPH components="+components.size()+" artifacts="+report.artifacts.size())
+        }
+    }
+}
+GROOVY
+    cp "$scratch/selective-readonly.init.gradle" "$evidence/readonly.init.gradle.txt"
+    # The exact certified lock and verification seed are retained. Every case
+    # gets a separate source archive. Replay gets a separate source archive
+    # and a separate Gradle user home for a clean-cache check.
+    selective_case() {
+        local name="$1" mode="$2" input="$3" module="$4" cache="$5"
+        local project="$scratch/selective-$name/android-admin" code
+        local -a args=(--no-daemon --dependency-verification strict --stacktrace --console=plain --rerun-tasks)
+        mkdir -p "$scratch/selective-$name" "$cache"
+        git -C "$root" archive "$base" android-admin | tar -xf - -C "$scratch/selective-$name"
+        cmp "$out/baseline-verification.xml" "$project/gradle/verification-metadata.xml"
+        cmp "$out/baseline.lock" "$project/app/gradle.lockfile"
+        cp "$input" "$project/app/gradle.lockfile"
+        cp "$input" "$evidence/$name-input.lock"
+        case "$mode" in
+            selective)
+                case "$module" in
+                    org.jetbrains.kotlin:kotlin-stdlib|androidx.core:core-ktx|androidx.compose.runtime:runtime-android) ;;
+                    *) echo "Unapproved selective coordinate: $module"; return 1 ;;
+                esac
+                # --update-locks is a native Gradle lock generation operation.
+                # It is not a version override or a manual lock modification.
+                args+=(--update-locks "$module")
+                ;;
+            full) args+=(--write-locks) ;;
+            replay) ;;
+            *) return 1 ;;
+        esac
+        set +e
+        (cd "$project"; GRADLE_USER_HOME="$cache" ./gradlew "${args[@]}" :app:checkDebugAarMetadata :app:processDebugMainManifest) > "$evidence/$name-native.log" 2>&1
+        code=$?
+        set -e
+        printf '%s\n' "$code" > "$evidence/$name-native.exit"
+        cp "$project/app/gradle.lockfile" "$evidence/$name.lock"
+        cmp "$out/baseline-verification.xml" "$project/gradle/verification-metadata.xml"
+        if [[ "$mode" = replay ]]; then cmp "$input" "$evidence/$name.lock"; fi
+        echo "13C_P0_SELECTIVE_NATIVE $name $mode module=$module exit=$code"
+        if [[ "$code" = 0 ]]; then
+            python3 - "$project" "$evidence" "$name" <<'PY'
+import pathlib,sys,xml.etree.ElementTree as E
+p=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2]);name=sys.argv[3]
+files=list((p/"app/build/intermediates/merged_manifest").rglob("AndroidManifest.xml"))
+assert len(files)==1,files
+data=files[0].read_bytes();(out/(name+"-merged.xml")).write_bytes(data)
+app=E.fromstring(data).find("application");ns="{http://schemas.android.com/apk/res/android}"
+assert app is not None and app.get(ns+"allowBackup")=="false" and app.get(ns+"usesCleartextTraffic")=="false"
+PY
+        fi
+        # Separate strict no-write observation; never generates the lock.
+        set +e
+        (cd "$project"; GRADLE_USER_HOME="$cache" SELECTIVE_GRAPH="$evidence/$name-graph.json" ./gradlew --no-daemon --dependency-verification strict --stacktrace --console=plain --init-script "$scratch/selective-readonly.init.gradle" :app:p0SelectiveReadOnlyGraph) > "$evidence/$name-graph.log" 2>&1
+        code=$?
+        set -e
+        printf '%s\n' "$code" > "$evidence/$name-graph.exit"
+        cmp "$evidence/$name.lock" "$project/app/gradle.lockfile"
+        cmp "$out/baseline-verification.xml" "$project/gradle/verification-metadata.xml"
+        echo "13C_P0_SELECTIVE_GRAPH_CASE $name exit=$code"
+        # Native Gradle report for Kotlin metadata, constraints and variants.
+        set +e
+        (cd "$project"; GRADLE_USER_HOME="$cache" ./gradlew --no-daemon --dependency-verification strict --console=plain :app:dependencyInsight --configuration debugRuntimeClasspath --dependency org.jetbrains.kotlin:kotlin-stdlib-common --all-variants) > "$evidence/$name-kotlin-insight.log" 2>&1
+        code=$?
+        set -e
+        printf '%s\n' "$code" > "$evidence/$name-kotlin-insight.exit"
+        cmp "$evidence/$name.lock" "$project/app/gradle.lockfile"
+        cmp "$out/baseline-verification.xml" "$project/gradle/verification-metadata.xml"
+    }
+    selective_case certified replay "$out/baseline.lock" none "$scratch/selective-generation-cache"
+    test "$(cat "$evidence/certified-native.exit")" = 0
+    test "$(cat "$evidence/certified-graph.exit")" = 0
+    # A full-generation reference confirms whether the original failure is
+    # reproduced with this exact runner. It cannot approve any strategy.
+    selective_case full-reference full "$out/baseline.lock" none "$scratch/selective-generation-cache"
+    if [[ "$(cat "$evidence/full-reference-native.exit")" = 0 ]]; then
+        selective_case full-reference-replay replay "$evidence/full-reference.lock" none "$scratch/selective-generation-cache"
+    fi
+    for item in kotlin-stdlib core-ktx compose-runtime; do
+        case "$item" in
+            kotlin-stdlib) coordinate=org.jetbrains.kotlin:kotlin-stdlib ;;
+            core-ktx) coordinate=androidx.core:core-ktx ;;
+            compose-runtime) coordinate=androidx.compose.runtime:runtime-android ;;
+        esac
+        selective_case "$item-generate" selective "$out/baseline.lock" "$coordinate" "$scratch/selective-generation-cache"
+        if [[ "$(cat "$evidence/$item-generate-native.exit")" = 0 ]]; then
+            # Refuse to replay changed selected version sets. No new trust.
+            if python3 - "$out/baseline.lock" "$evidence/$item-generate.lock" <<'PY'
+import pathlib,sys
+def coords(path):
+    return {l.split("=",1)[0] for l in pathlib.Path(path).read_text().splitlines() if l and not l.startswith(("#","empty="))}
+a,b=map(coords,sys.argv[1:])
+assert a==b,"Selected coordinate set changed; review without further replay"
+PY
+            then
+                selective_case "$item-replay" replay "$evidence/$item-generate.lock" none "$scratch/selective-generation-cache"
+                if [[ "$(cat "$evidence/$item-replay-native.exit")" = 0 && "$(cat "$evidence/$item-replay-graph.exit")" = 0 ]]; then
+                    selective_case "$item-clean-replay" replay "$evidence/$item-generate.lock" none "$scratch/selective-clean-$item-cache"
+                fi
+            else
+                echo "13C_P0_SELECTIVE_REPLAY_BLOCKED_COORDINATE_DELTA $item"
+            fi
+        fi
+    done
+    python3 - "$out" <<'PY'
+import pathlib,sys,hashlib,json,xml.etree.ElementTree as E
+out=pathlib.Path(sys.argv[1]);p=out/"selective-13b"
+ns={"v":"https://schema.gradle.org/dependency-verification"}
+seed={}
+for c in E.parse(out/"baseline-verification.xml").findall("v:components/v:component",ns):
+    coord=":".join(c.get(k) for k in ("group","name","version"))
+    for a in c.findall("v:artifact",ns):
+        seed[(coord,a.get("name"))]={h.get("value") for h in a.findall("v:sha256",ns)}
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+def lock(path):
+    return {k:sorted(v.split(",")) for k,v in (l.split("=",1) for l in path.read_text().splitlines() if l and not l.startswith("#"))}
+baseline=lock(out/"baseline.lock")
+control=json.loads((p/"certified-graph.json").read_text())
+def projection(g):
+    return {c["id"]:c["variants"] for c in g.get("components",[])}
+def edges(g):
+    ids=set(projection(g))
+    return sorted((e["from"],e["requested"],e["selected"],e["constraint"]) for e in g.get("edges",[]) if e["from"] in ids)
+def artifacts(g):
+    return sorted((a["component"],a["file"],a["sha256"]) for a in g.get("artifacts",[]))
+def exitcode(name,phase):
+    f=p/(name+"-"+phase+".exit")
+    return int(f.read_text()) if f.exists() else None
+results={}
+for f in sorted(p.glob("*-native.exit")):
+    name=f.name.removesuffix("-native.exit")
+    current=lock(p/(name+".lock"))
+    graphpath=p/(name+"-graph.json")
+    g=json.loads(graphpath.read_text()) if graphpath.exists() else {}
+    aa=artifacts(g)
+    bad=[{"component":c,"file":n,"sha256":h} for c,n,h in aa if h not in seed.get((c,n),set())]
+    common="org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21"
+    manifest=p/(name+"-merged.xml")
+    report={"native_exit":exitcode(name,"native"),"graph_exit":exitcode(name,"graph"),"insight_exit":exitcode(name,"kotlin-insight"),
+        "lock_sha256":sha(p/(name+".lock")),"lock_matches_certified":current==baseline,
+        "added_lock_rows":sorted(set(current)-set(baseline)),"removed_lock_rows":sorted(set(baseline)-set(current)),
+        "changed_configuration_memberships":sorted(k for k in set(current)&set(baseline) if current[k]!=baseline[k]),
+        "components":len(projection(g)),"common_metadata_variants":projection(g).get(common,[]),
+        "same_components_variants":projection(g)==projection(control),"same_external_edges":edges(g)==edges(control),
+        "artifact_count":len(aa),"sha256_matches_certified_inventory":bool(aa) and not bad,
+        "checksum_mismatches_or_unlisted":bad,"same_artifact_bytes":aa==artifacts(control),
+        "manifest_matches_certified":manifest.exists() and manifest.read_bytes()==(p/"certified-merged.xml").read_bytes(),
+        "failures":g.get("failures",[])}
+    results[name]=report
+def passed(r):
+    return r is not None and r["native_exit"]==r["graph_exit"]==r["insight_exit"]==0 and all(r[k] for k in ("lock_matches_certified","same_components_variants","same_external_edges","sha256_matches_certified_inventory","same_artifact_bytes","manifest_matches_certified"))
+strategies={}
+for item in ("kotlin-stdlib","core-ktx","compose-runtime"):
+    phases=[results.get(item+"-"+phase) for phase in ("generate","replay","clean-replay")]
+    strategies[item]="REPRODUCIBLE_BASELINE_ONLY" if passed(results.get("certified")) and all(passed(r) for r in phases) else "BLOCKED_OR_INCOMPLETE"
+summary={"scope":"13B only; no P0 or lock promotion","certified_lock_sha256":sha(out/"baseline.lock"),"verification_seed_sha256":sha(out/"baseline-verification.xml"),"cases":results,"strategies":strategies}
+(p/"summary.json").write_text(json.dumps(summary,indent=2))
+print("13C_P0_SELECTIVE_SUMMARY",json.dumps(summary),flush=True)
+assert passed(results.get("certified")),"Certified graph/checksum control failed"
+assert "REPRODUCIBLE_BASELINE_ONLY" in strategies.values(),"No selective strategy reproduced the certified lock and graph"
+PY
+    git -C "$root" diff --exit-code
+    echo '13C_P0_SELECTIVE_13B_EXPERIMENT_COMPLETE — BASELINE ONLY; NO P0 OR LOCK PROMOTION'
+    echo '### Selective native update: 13B-only experiment. Inspect per-case evidence; full P0, manifest review, full lock coverage, licenses and 86 regressions remain pending.' >> "$GITHUB_STEP_SUMMARY"
+    exit 0
+fi
+
 # Native AGP lock experiment: only compile-free metadata and manifest tasks.
 # No custom resolver, KSP processor execution, APK, app execution or lock edits.
 native_dir="$out/native-agp"
