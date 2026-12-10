@@ -289,6 +289,12 @@ p0_native_case() {
     echo "13C_P0_NATIVE_AGP_CASE $name $mode exit=$code"
     if [[ "$code" != 0 ]]; then
         tail -n 35 "$native_dir/$name.log"
+        # Record both independent Gradle outcomes; only defer the native
+        # exit decision for these two exact candidate replay cases.
+        # Seed/lock integrity checks above still fail closed immediately.
+        if [[ "$P0_SELECTIVE_MODE" = 1 && "$mode" = replay && ( "$name" = p0-replay || "$name" = p0-replay-two ) ]]; then
+            return 0
+        fi
         return "$code"
     fi
     python3 - "$project" "$native_dir" "$name" <<'PY'
@@ -863,16 +869,66 @@ removed={k:sorted(v-new.get(k,set())) for k,v in old.items() if v-new.get(k,set(
 added={k:sorted(v-old.get(k,set())) for k,v in new.items() if v-old.get(k,set())}
 unknown=sorted(set(new)-seed)
 unexplained=sorted(k for k in added if k not in discovered)
-report={"removed_memberships":removed,"added_memberships":added,"unverified":unknown,"outside_discovered_graph":unexplained}
+# Owner authorization SentinelX rev24: exactly one reviewed transitive
+# membership substitution; all other baseline memberships remain mandatory.
+runtime="debugRuntimeClasspath"
+prior="androidx.concurrent:concurrent-futures:1.1.0"
+upgrade="androidx.concurrent:concurrent-futures:1.2.0"
+expected_removed={prior:[runtime]}
+# Pin the exact additions previously observed in artifact 16452241949,
+# not a module wildcard or general permission to change the graph.
+expected_added={k:[runtime] for k in (
+    "androidx.concurrent:concurrent-futures-ktx:1.2.0",
+    upgrade,
+    "androidx.lifecycle:lifecycle-livedata-core-ktx:2.9.4",
+    "androidx.lifecycle:lifecycle-livedata:2.9.4",
+    "androidx.lifecycle:lifecycle-service:2.9.4",
+    "androidx.room:room-common-jvm:2.8.4",
+    "androidx.room:room-common:2.8.4",
+    "androidx.room:room-runtime-android:2.8.4",
+    "androidx.room:room-runtime:2.8.4",
+    "androidx.sqlite:sqlite-android:2.6.2",
+    "androidx.sqlite:sqlite-framework-android:2.6.2",
+    "androidx.sqlite:sqlite-framework:2.6.2",
+    "androidx.sqlite:sqlite:2.6.2",
+    "androidx.tracing:tracing-ktx:1.2.0",
+    "androidx.work:work-runtime:2.12.0",
+)}
+def empty(path):
+    return sorted(l.split("=",1)[1] for l in path.read_text().splitlines() if l.startswith("empty="))
+expected_edges={
+    ("androidx.work:work-runtime:2.12.0","androidx.concurrent:concurrent-futures-ktx:1.2.0"),
+    ("androidx.concurrent:concurrent-futures-ktx:1.2.0",upgrade),
+}
+runtime_discovery=discovery.get(runtime,{})
+observed_edges={(e["from"],e["to"]) for e in runtime_discovery.get("edges",[])}
+empty_preserved=empty(p/"baseline.lock")==empty(p/"native-agp/p0-generate.lock")
+chain_present=expected_edges<=observed_edges
+report={"removed_memberships":removed,"added_memberships":added,"unverified":unknown,"outside_discovered_graph":unexplained,
+        "authorization":"SentinelX rev24 exact debugRuntimeClasspath upgrade",
+        "expected_removed_memberships":expected_removed,"expected_added_memberships":expected_added,
+        "empty_configurations_preserved":empty_preserved,"reviewed_discovery_chain_present":chain_present}
 (p/"selective-lock-scope.json").write_text(json.dumps(report,indent=2))
 print("13C_P0_SELECTIVE_LOCK_SCOPE",json.dumps(report),flush=True)
-assert not removed,"Certified memberships removed or changed; separate review required"
+assert removed==expected_removed,"Unapproved baseline membership removal or reviewed substitution absent"
+assert added==expected_added,"Unexpected or missing previously reviewed runtime addition"
+assert old[prior]=={runtime,"debugAndroidTestCompileClasspath","debugAndroidTestRuntimeClasspath","debugUnitTestRuntimeClasspath"},"Certified prior memberships differ"
+assert new[prior]==old[prior]-{runtime},"Prior version changed outside authorized configuration"
+assert new[upgrade]==old.get(upgrade,set())|{runtime},"Upgrade version changed outside authorized configuration"
+assert empty_preserved,"Baseline empty configurations changed"
+assert chain_present and prior not in runtime_discovery.get("components",[]),"Reviewed discovery chain absent or old runtime version selected"
 assert not unknown and not unexplained,"Unverified or unexplained dependency addition"
 for k,configs in added.items():
     assert all(k in discovery.get(c,{}).get("components",[]) for c in configs),"Addition outside named discovered configuration: "+k
+print("13C_P0_AUTHORIZED_TRANSITIVE_UPGRADE_PASS",prior,upgrade,runtime,flush=True)
 PY
+    test ! -e "$scratch/p0-clean-replay-one"
+    test ! -e "$scratch/p0-clean-replay-two"
     p0_native_case p0-replay "$GITHUB_SHA" "$out/candidate-verification.xml" "$native_dir/p0-generate.lock" replay "$scratch/p0-clean-replay-one"
+    test ! -e "$scratch/p0-clean-replay-two"
     p0_native_case p0-replay-two "$GITHUB_SHA" "$out/candidate-verification.xml" "$native_dir/p0-generate.lock" replay "$scratch/p0-clean-replay-two"
+    test "$(cat "$native_dir/p0-replay.exit")" = 0
+    test "$(cat "$native_dir/p0-replay-two.exit")" = 0
     cmp "$native_dir/p0-generate.lock" "$native_dir/p0-replay-two.lock"
     cmp "$native_dir/p0-generate-merged.xml" "$native_dir/p0-replay-two-merged.xml"
 else
