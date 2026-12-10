@@ -8,6 +8,8 @@ test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 out="$RUNNER_TEMP/13c-preflight"
 mkdir -p "$out"
 export P0_OUT="$out"
+export P0_SELECTIVE_MODE=0
+if [[ "${1:-}" = --selective-p0 ]]; then export P0_SELECTIVE_MODE=1; fi
 python3 - "$base" <<'PY'
 import sys,subprocess
 base=sys.argv[1]
@@ -260,6 +262,7 @@ mkdir -p "$native_dir"
 p0_native_case() {
     local name="$1" revision="$2" seed="$3" initial_lock="$4" mode="$5"
     local project="$scratch/native-$name/android-admin" code
+    local cache="${6:-$GRADLE_USER_HOME}"
     local -a args=(--no-daemon --dependency-verification strict --stacktrace --console=plain --rerun-tasks)
     mkdir -p "$scratch/native-$name"
     git -C "$root" archive "$revision" android-admin | tar -xf - -C "$scratch/native-$name"
@@ -269,15 +272,18 @@ p0_native_case() {
     cp "$initial_lock" "$project/app/gradle.lockfile"
     cp "$project/app/gradle.lockfile" "$native_dir/$name-input.lock"
     if [[ "$mode" = generate ]]; then args+=(--write-locks); fi
+    if [[ "$mode" = selective ]]; then
+        args+=(--update-locks "androidx.room:room-runtime,androidx.room:room-compiler,androidx.room:room-testing,androidx.work:work-runtime,androidx.work:work-testing")
+    fi
     args+=(:app:checkDebugAarMetadata :app:processDebugMainManifest)
     set +e
-    (cd "$project"; ./gradlew "${args[@]}") > "$native_dir/$name.log" 2>&1
+    (cd "$project"; GRADLE_USER_HOME="$cache" ./gradlew "${args[@]}") > "$native_dir/$name.log" 2>&1
     code=$?
     set -e
     printf '%s\n' "$code" > "$native_dir/$name.exit"
     cp "$project/app/gradle.lockfile" "$native_dir/$name.lock"
     cmp "$seed" "$project/gradle/verification-metadata.xml"
-    if [[ "$mode" != generate ]]; then
+    if [[ "$mode" = replay ]]; then
         cmp "$initial_lock" "$native_dir/$name.lock"
     fi
     echo "13C_P0_NATIVE_AGP_CASE $name $mode exit=$code"
@@ -305,6 +311,7 @@ PY
 # tasks and replay in a separate archived project. Require original lock and
 # merged manifest unchanged; any drift is evidence and blocks candidate tests.
 p0_native_case b13-certified "$base" "$out/baseline-verification.xml" "$out/baseline.lock" replay
+if [[ "$P0_SELECTIVE_MODE" = 0 ]]; then
 p0_native_case b13-generate "$base" "$out/baseline-verification.xml" "$out/baseline.lock" generate
 p0_native_case b13-replay "$base" "$out/baseline-verification.xml" "$native_dir/b13-generate.lock" replay
 python3 - "$native_dir" "$out/baseline.lock" <<'PY'
@@ -320,6 +327,7 @@ assert a==b,"Native 13B lock differs semantically from certified baseline; revie
 assert (p/"b13-certified-merged.xml").read_bytes()==(p/"b13-generate-merged.xml").read_bytes()==(p/"b13-replay-merged.xml").read_bytes(),"13B merged manifest drift"
 print("13C_P0_NATIVE_13B_CONTROL_PASSED",flush=True)
 PY
+fi
 
 # Before discovery, configure only with the existing strict verification seed:
 # KSP plugin graph must be covered. No application tasks executed.
@@ -385,6 +393,7 @@ import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.result.UnresolvedDependencyResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import groovy.json.JsonOutput
+import java.security.MessageDigest
 
 gradle.projectsEvaluated {
     def app = gradle.rootProject.project(':app')
@@ -467,9 +476,17 @@ gradle.projectsEvaluated {
                     lenient(false)
                 }
                 def artifacts = view.artifacts.artifacts.collect { a ->
-                    [component:a.id.componentIdentifier.displayName, file:a.file.name]
+                    def sha=MessageDigest.getInstance('SHA-256')
+                    a.file.withInputStream { stream ->
+                        byte[] buf=new byte[65536]; int n
+                        while((n=stream.read(buf))!=-1) sha.update(buf,0,n)
+                    }
+                    [component:a.id.componentIdentifier.displayName, file:a.file.name, sha256:sha.digest().encodeHex().toString()]
                 }.sort { it.component + '|' + it.file }
-                report[name] = [status:'RESOLVED', components:nodes, edges:edges, artifacts:artifacts]
+                def attrs={ a -> a.keySet().collectEntries { k -> [(k.name):String.valueOf(a.getAttribute(k))] } }
+                def variants=external.collect { component -> [id:component.id.displayName,variants:component.variants.collect { variant -> [name:variant.displayName,attributes:attrs(variant.attributes)] }.sort { it.name }] }.sort { it.id }
+                def requestedEdges=resolution.allDependencies.findAll { it instanceof ResolvedDependencyResult }.collect { e -> [from:e.from.id.displayName,requested:e.requested.displayName,selected:e.selected.id.displayName,constraint:e.isConstraint()] }.sort { it.from+'|'+it.requested+'|'+it.selected+'|'+it.constraint }
+                report[name] = [status:'RESOLVED', components:nodes, edges:edges, artifacts:artifacts, variants:variants, requestedEdges:requestedEdges, consumerAttributes:attrs(c.attributes)]
                 evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
                 logger.lifecycle("13C_P0_RESOLVED " + name + " components=" + nodes.size() + " artifacts=" + artifacts.size())
             }
@@ -477,7 +494,7 @@ gradle.projectsEvaluated {
             assert runtime.contains('androidx.work:work-runtime:2.12.0') : 'WorkManager runtime not selected'
             assert runtime.contains('androidx.room:room-runtime:2.8.4') : 'Room runtime not selected'
             assert runtime.contains('androidx.concurrent:concurrent-futures-ktx:1.2.0') : 'Previously certified concurrent-futures-ktx not retained'
-            ['debugRuntimeClasspath','debugUnitTestRuntimeClasspath'].each { name ->
+            if (System.getenv('P0_SELECTIVE_MODE') != '1') ['debugRuntimeClasspath','debugUnitTestRuntimeClasspath'].each { name ->
                 assert report[name].components.contains('org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21') : 'Kotlin common metadata missing from ' + name
                 assert report[name].edges.any { edge -> edge.from == 'androidx.compose.runtime:runtime-android:1.9.4' && edge.to == 'org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21' } : 'Expected Compose common metadata edge missing in ' + name
             }
@@ -829,8 +846,39 @@ PY
 # No application compile or install is permitted before manifest review.
 cp "$out/baseline.lock" app/gradle.lockfile
 cmp "$out/candidate-verification.xml" gradle/verification-metadata.xml
-p0_native_case p0-generate "$GITHUB_SHA" "$out/candidate-verification.xml" "$out/baseline.lock" generate
-p0_native_case p0-replay "$GITHUB_SHA" "$out/candidate-verification.xml" "$native_dir/p0-generate.lock" replay
+if [[ "$P0_SELECTIVE_MODE" = 1 ]]; then
+    # Only exact approved direct modules are update targets. No broad glob,
+    # manual lock rewrite, version override or candidate promotion.
+    p0_native_case p0-generate "$GITHUB_SHA" "$out/candidate-verification.xml" "$out/baseline.lock" selective "$scratch/p0-generation-cache"
+    python3 - "$out" <<'PY'
+import pathlib,sys,json,xml.etree.ElementTree as E
+p=pathlib.Path(sys.argv[1]);ns={"v":"https://schema.gradle.org/dependency-verification"}
+def rows(path):
+    return {k:set(v.split(",")) for k,v in (l.split("=",1) for l in path.read_text().splitlines() if l and not l.startswith(("#","empty=")))}
+old=rows(p/"baseline.lock");new=rows(p/"native-agp/p0-generate.lock")
+seed={":".join(c.get(k) for k in ("group","name","version")) for c in E.parse(p/"candidate-verification.xml").findall("v:components/v:component",ns)}
+discovery=json.loads((p/"discovered-external-graph.json").read_text())
+discovered={c for g in discovery.values() for c in g["components"]}
+removed={k:sorted(v-new.get(k,set())) for k,v in old.items() if v-new.get(k,set())}
+added={k:sorted(v-old.get(k,set())) for k,v in new.items() if v-old.get(k,set())}
+unknown=sorted(set(new)-seed)
+unexplained=sorted(k for k in added if k not in discovered)
+report={"removed_memberships":removed,"added_memberships":added,"unverified":unknown,"outside_discovered_graph":unexplained}
+(p/"selective-lock-scope.json").write_text(json.dumps(report,indent=2))
+print("13C_P0_SELECTIVE_LOCK_SCOPE",json.dumps(report),flush=True)
+assert not removed,"Certified memberships removed or changed; separate review required"
+assert not unknown and not unexplained,"Unverified or unexplained dependency addition"
+for k,configs in added.items():
+    assert all(k in discovery.get(c,{}).get("components",[]) for c in configs),"Addition outside named discovered configuration: "+k
+PY
+    p0_native_case p0-replay "$GITHUB_SHA" "$out/candidate-verification.xml" "$native_dir/p0-generate.lock" replay "$scratch/p0-clean-replay-one"
+    p0_native_case p0-replay-two "$GITHUB_SHA" "$out/candidate-verification.xml" "$native_dir/p0-generate.lock" replay "$scratch/p0-clean-replay-two"
+    cmp "$native_dir/p0-generate.lock" "$native_dir/p0-replay-two.lock"
+    cmp "$native_dir/p0-generate-merged.xml" "$native_dir/p0-replay-two-merged.xml"
+else
+    p0_native_case p0-generate "$GITHUB_SHA" "$out/candidate-verification.xml" "$out/baseline.lock" generate
+    p0_native_case p0-replay "$GITHUB_SHA" "$out/candidate-verification.xml" "$native_dir/p0-generate.lock" replay
+fi
 # Evidence only; never promote this partial native lock into tracked files.
 cp "$native_dir/p0-generate.lock" "$out/native-candidate.lock"
 cmp "$native_dir/p0-generate.lock" "$native_dir/p0-replay.lock"
@@ -885,6 +933,55 @@ assert after["allow_backup"]=="false" and after["cleartext"]=="false"
 # Additional permissions and automatic WorkManager initialization require
 # owner review; no runtime tests are executed here.
 PY
+if [[ "$P0_SELECTIVE_MODE" = 1 ]]; then
+    # No-write audit in generation and each clean replay. Capture all named
+    # configurations, variants, constraints, edges and actual artifact hashes.
+    # If native compile-free tasks did not populate other locks, fail closed.
+    graph_failed=0
+    for name in p0-generate p0-replay p0-replay-two; do
+        case "$name" in
+            p0-generate) cache="$scratch/p0-generation-cache" ;;
+            p0-replay) cache="$scratch/p0-clean-replay-one" ;;
+            p0-replay-two) cache="$scratch/p0-clean-replay-two" ;;
+        esac
+        project="$scratch/native-$name/android-admin"
+        mkdir -p "$out/selective-graphs/$name"
+        cp "$out/baseline.lock" "$out/selective-graphs/$name/baseline.lock"
+        set +e
+        (cd "$project"; P0_OUT="$out/selective-graphs/$name" GRADLE_USER_HOME="$cache" ./gradlew --no-daemon --dependency-verification strict --stacktrace --console=plain --init-script "$scratch/p0-resolver.init.gradle" :app:p0ResolveExternalGraph) > "$out/selective-graphs/$name/graph.log" 2>&1
+        code=$?
+        set -e
+        printf '%s\n' "$code" > "$out/selective-graphs/$name/graph.exit"
+        if [[ "$code" != 0 ]]; then graph_failed=1; fi
+        cmp "$out/native-candidate.lock" "$project/app/gradle.lockfile"
+        cmp "$out/candidate-verification.xml" "$project/gradle/verification-metadata.xml"
+    done
+    test "$graph_failed" = 0 || { echo "13C_P0_SELECTIVE_FULL_NAMED_GRAPH_BLOCKED"; exit 1; }
+    python3 - "$out" <<'PY'
+import pathlib,sys,json,xml.etree.ElementTree as E
+p=pathlib.Path(sys.argv[1]);ns={"v":"https://schema.gradle.org/dependency-verification"}
+names=("p0-generate","p0-replay","p0-replay-two")
+graphs=[json.loads((p/"selective-graphs"/n/"resolved-external-graph.json").read_text()) for n in names]
+assert graphs[0]==graphs[1]==graphs[2],"Graph, variants, edges or artifact checksum drift"
+seed={}
+for c in E.parse(p/"candidate-verification.xml").findall("v:components/v:component",ns):
+    coord=":".join(c.get(k) for k in ("group","name","version"))
+    for a in c.findall("v:artifact",ns):
+        seed[(coord,a.get("name"))]={h.get("value") for h in a.findall("v:sha256",ns)}
+for name,g in graphs[0].items():
+    for a in g["artifacts"]:
+        assert a["sha256"] in seed.get((a["component"],a["file"]),set()),"Unverified selected artifact: "+str(a)
+deferred=[k for k,g in graphs[0].items() if g["status"]!="RESOLVED"]
+licenses=json.loads((p/"new-selected-license-review.json").read_text())
+pending=[x["purl"] for x in licenses if not x.get("licenses") or any("NOASSERTION" in a.get("value","") for a in x.get("properties",[]))]
+report={"named_configurations":len(graphs[0]),"deferred_configurations":deferred,"unresolved_license_evidence":pending,"same_graph_variants_edges_checksums":True,"manifest_status":"OWNER_REVIEW_REQUIRED_BEFORE_RUNTIME","status":"EVIDENCE_ONLY_NOT_PROMOTED","full_native_build_and_86_regressions":"PENDING"}
+(p/"selective-p0-review.json").write_text(json.dumps(report,indent=2))
+print("13C_P0_SELECTIVE_REVIEW",json.dumps(report),flush=True)
+PY
+    git -C "$root" diff --exit-code
+    echo '### Selective P0 compile-free evidence only. Manifest policy, license review, deferred and complete native configuration coverage and all 86 regressions remain gated; no promotion.' >> "$GITHUB_STEP_SUMMARY"
+    exit 0
+fi
 # Complete the previously interrupted comparative diagnostic matrix using
 # the historical synthetic discovery lock, not the native candidate. Its
 # write-locks cases remain disposable experiments only.
