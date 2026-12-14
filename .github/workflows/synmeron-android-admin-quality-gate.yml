@@ -455,16 +455,16 @@ jobs:
           set -euo pipefail
           umask 077
           mkdir -p "$RUNNER_TEMP/13c-preflight"
-          echo "Pinned source artifact 16728752053; no fallback or dependency generation." > "$RUNNER_TEMP/13c-preflight/pinned-input.txt"
+          echo "Pinned manifest evidence artifact 16737180473; no fallback or regeneration of reviewed candidate." > "$RUNNER_TEMP/13c-preflight/pinned-input.txt"
           test "$GITHUB_REPOSITORY" = "PrintiumStudio/lirocha-cleaning-services"
           curl --fail --silent --show-error --location --retry 2 --proto '=https' --proto-redir '=https' \
             --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' \
-            --output "$RUNNER_TEMP/13c-reviewed-candidate.zip" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16728752053/zip"
-          echo 'a235ac12dfd33d3e9d36518075f8b8e278770b4e304a26b87f276dafee652b38  13c-reviewed-candidate.zip' | (cd "$RUNNER_TEMP"; sha256sum -c -)
-      - name: Manifest Policy Hardening and Native Build Readiness (13C-P0 evidence only)
+            --output "$RUNNER_TEMP/13c-reviewed-manifest.zip" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16737180473/zip"
+          echo '2406d7bdec6b2530b50e454d9505072aa11368a6dbfa8e8f84ea157b59be4fbb  13c-reviewed-manifest.zip' | (cd "$RUNNER_TEMP"; sha256sum -c -)
+      - name: Native Release Configuration Coverage (13C-P0 evidence only)
         shell: bash
-        run: bash -n android-admin/scripts/preflight-13c.sh && bash android-admin/scripts/preflight-13c.sh --manifest-policy
+        run: bash -n android-admin/scripts/preflight-13c.sh && bash android-admin/scripts/preflight-13c.sh --native-release-coverage
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
