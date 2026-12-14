@@ -455,16 +455,16 @@ jobs:
           set -euo pipefail
           umask 077
           mkdir -p "$RUNNER_TEMP/13c-preflight"
-          echo "Pinned manifest evidence artifact 16737180473; no fallback or regeneration of reviewed candidate." > "$RUNNER_TEMP/13c-preflight/pinned-input.txt"
+          echo "Pinned Release diagnostic artifact 16811775198; quarantine diagnostic only, no fallback." > "$RUNNER_TEMP/13c-preflight/pinned-input.txt"
           test "$GITHUB_REPOSITORY" = "PrintiumStudio/lirocha-cleaning-services"
           curl --fail --silent --show-error --location --retry 2 --proto '=https' --proto-redir '=https' \
             --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' \
-            --output "$RUNNER_TEMP/13c-reviewed-manifest.zip" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16737180473/zip"
-          echo '2406d7bdec6b2530b50e454d9505072aa11368a6dbfa8e8f84ea157b59be4fbb  13c-reviewed-manifest.zip' | (cd "$RUNNER_TEMP"; sha256sum -c -)
-      - name: Native Release Configuration Coverage (13C-P0 evidence only)
+            --output "$RUNNER_TEMP/13c-release-diagnostic.zip" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16811775198/zip"
+          echo 'f19899eebdb4f4501c84d7a0c44b4e368a32fafaf2ffa1c44d397ef0ed2a5c47  13c-release-diagnostic.zip' | (cd "$RUNNER_TEMP"; sha256sum -c -)
+      - name: Native Release Metadata Reconciliation (13C-P0 evidence only)
         shell: bash
-        run: bash -n android-admin/scripts/preflight-13c.sh && bash android-admin/scripts/preflight-13c.sh --native-release-coverage
+        run: bash -n android-admin/scripts/preflight-13c.sh && bash android-admin/scripts/preflight-13c.sh --native-release-metadata-reconciliation
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
