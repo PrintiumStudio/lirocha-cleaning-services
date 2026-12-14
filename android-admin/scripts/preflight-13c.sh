@@ -11,9 +11,11 @@ export P0_OUT="$out"
 export P0_SELECTIVE_MODE=0
 export P0_KSP_COVERAGE=0
 export P0_MEMBERSHIP_COVERAGE=0
-if [[ "${1:-}" = --selective-p0 || "${1:-}" = --native-ksp-coverage || "${1:-}" = --native-membership-coverage ]]; then export P0_SELECTIVE_MODE=1; fi
-if [[ "${1:-}" = --native-ksp-coverage || "${1:-}" = --native-membership-coverage ]]; then export P0_KSP_COVERAGE=1; fi
+export P0_CONTROLLED_TRANSITIVE=0
+if [[ "${1:-}" = --selective-p0 || "${1:-}" = --native-ksp-coverage || "${1:-}" = --native-membership-coverage || "${1:-}" = --controlled-transitive-kotlin ]]; then export P0_SELECTIVE_MODE=1; fi
+if [[ "${1:-}" = --native-ksp-coverage || "${1:-}" = --native-membership-coverage || "${1:-}" = --controlled-transitive-kotlin ]]; then export P0_KSP_COVERAGE=1; fi
 if [[ "${1:-}" = --native-membership-coverage ]]; then export P0_MEMBERSHIP_COVERAGE=1; fi
+if [[ "${1:-}" = --controlled-transitive-kotlin ]]; then export P0_CONTROLLED_TRANSITIVE=1; fi
 python3 - "$base" <<'PY'
 import sys,subprocess
 base=sys.argv[1]
@@ -296,7 +298,7 @@ p0_native_case() {
         # Record both independent Gradle outcomes; only defer the native
         # exit decision for these two exact candidate replay cases.
         # Seed/lock integrity checks above still fail closed immediately.
-        if [[ "$P0_SELECTIVE_MODE" = 1 && "$mode" = replay && ( "$name" = p0-replay || "$name" = p0-replay-two || "$name" = ksp-replay-one || "$name" = ksp-replay-two ) ]]; then
+        if [[ "$P0_SELECTIVE_MODE" = 1 && "$mode" = replay && ( "$name" = p0-replay || "$name" = p0-replay-two || "$name" = ksp-replay-one || "$name" = ksp-replay-two || "$name" = controlled-replay-one || "$name" = controlled-replay-two ) ]]; then
             return 0
         fi
         return "$code"
@@ -436,6 +438,16 @@ gradle.projectsEvaluated {
             assert names.any { it.toLowerCase(Locale.ROOT).contains('ksp') }
             def kspOnly=System.getenv('P0_GRAPH_SCOPE') == 'KSP_ONLY'
             def membershipOnly=System.getenv('P0_GRAPH_SCOPE') == 'MEMBERSHIP_ONE'
+            def controlledSet=System.getenv('P0_GRAPH_SCOPE') == 'CONTROLLED_SET'
+            if (controlledSet) {
+                def targets=[
+                    'debugAndroidTestCompileClasspath','debugAndroidTestRuntimeClasspath',
+                    'debugCompileClasspath','debugUnitTestCompileClasspath','debugUnitTestRuntimeClasspath',
+                    'kotlinCompilerPluginClasspathDebug','kotlinCompilerPluginClasspathDebugAndroidTest',
+                    'kotlinCompilerPluginClasspathDebugUnitTest']
+                assert names.containsAll(targets)
+                names.retainAll(targets)
+            }
             if (membershipOnly) {
                 def target=System.getenv('P0_MEMBERSHIP_TARGET')
                 def permitted=[
@@ -525,7 +537,7 @@ gradle.projectsEvaluated {
                 evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
                 logger.lifecycle("13C_P0_RESOLVED " + name + " components=" + nodes.size() + " artifacts=" + artifacts.size())
             }
-            if (kspOnly || membershipOnly) {
+            if (kspOnly || membershipOnly || controlledSet) {
                 assert report.keySet()==names
                 assert report.values().every { it.status=='RESOLVED' }
                 evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
@@ -1180,6 +1192,238 @@ report={'configurations':8,'graph_cases':3,'same_graph_variants_edges_checksums'
 (coverage/'ksp-review.json').write_text(json.dumps(report,indent=2))
 print('13C_P0_KSP_COVERAGE_PASS',json.dumps(report),flush=True)
 PY
+    fi
+    if [[ "$P0_CONTROLLED_TRANSITIVE" = 1 ]]; then
+        # Rev34: authorized version substitutions are exactly concurrent-futures
+        # 1.1.0 -> 1.2.0 in three test configurations. Kotlin common evidence
+        # is a separate disposable experiment, never a candidate input.
+        controlled="$out/controlled-transitive-kotlin"
+        mkdir -p "$controlled"
+        reference="$coverage/native-ksp-candidate.lock"
+        seed="$out/candidate-verification.xml"
+        echo 'd43803df0f4c82836b7714bd74304d8327062b19605fd8532f393b4f700ce8da  native-ksp-candidate.lock' | (cd "$coverage";sha256sum -c -)
+        echo '4e11e3b3928d1c892f77a91a47719b1cb9863cb1072985db8325acd4bb905c22  candidate-verification.xml' | (cd "$out";sha256sum -c -)
+        controlled_project() {
+            local project="$1" input="$2" cache="$3"
+            test ! -e "$project"
+            test ! -e "$cache"
+            mkdir -p "$project"
+            git -C "$root" archive "$GITHUB_SHA" android-admin | tar -xf - -C "$project"
+            cp "$input" "$project/android-admin/app/gradle.lockfile"
+            cp "$seed" "$project/android-admin/gradle/verification-metadata.xml"
+        }
+        controlled_graph() {
+            local project="$1" cache="$2" target="$3" scope="$4" config="$5"
+            shift 5
+            local code
+            mkdir -p "$target"
+            cp "$out/baseline.lock" "$target/baseline.lock"
+            set +e
+            (cd "$project"; P0_GRAPH_SCOPE="$scope" P0_MEMBERSHIP_TARGET="$config" P0_OUT="$target" GRADLE_USER_HOME="$cache" ./gradlew --no-daemon --dependency-verification strict --stacktrace --console=plain --init-script "$scratch/p0-resolver.init.gradle" "$@" :app:p0ResolveExternalGraph) > "$target/graph.log" 2>&1
+            code=$?
+            set -e
+            printf '%s\n' "$code" > "$target/graph.exit"
+            cmp "$seed" "$project/gradle/verification-metadata.xml"
+            echo "13C_P0_CONTROLLED_GRAPH $target exit=$code"
+            grep -m 8 -E '13C_P0_KOTLIN_METADATA|13C_P0_RESOLUTION_CAUSE|LockOutOfDateException|MissingLockStateException' "$target/graph.log" || true
+        }
+        cat > "$scratch/controlled-delta.py" <<'PY'
+import hashlib,json,pathlib,sys,xml.etree.ElementTree as E
+p=pathlib.Path(sys.argv[1]);base=pathlib.Path(sys.argv[2]);proposal=pathlib.Path(sys.argv[3]);mode=sys.argv[4];report_path=pathlib.Path(sys.argv[5])
+common='org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21'
+oldcf='androidx.concurrent:concurrent-futures:1.1.0'
+newcf='androidx.concurrent:concurrent-futures:1.2.0'
+approved={'debugAndroidTestCompileClasspath','debugAndroidTestRuntimeClasspath','debugUnitTestRuntimeClasspath'}
+# Exact reviewed coordinate digests from ZIP16721864810, excluding the two
+# unapproved common memberships. Existing KSP and all other states remain fixed.
+expected={
+'debugAndroidTestCompileClasspath':'b1c49065de0f9f727473916ebddcacde50707dd5f5336cb7fe3a1791d9fb8757',
+'debugAndroidTestRuntimeClasspath':'6619fb857cc413db17f78d8c92b02ad5605c0afda368c7f74564bcb206e8f874',
+'debugCompileClasspath':'aecdff9d06bd47dc1fd05261324a4739fc918ff3aa0c0b0fa5fc86e4475f5642',
+'debugRuntimeClasspath':'76867cbee9d5fe1c2ec4c21cb09578958ac6806e6ae930250b4c382ac335cac8',
+'debugUnitTestCompileClasspath':'d8ca34feeb54eb7426315be3df4e5df7ae7537839a6a77730fc2bd3445171d82',
+'debugUnitTestRuntimeClasspath':'f0315f3c873b7e17a22a79d895a89b7f518c79882689f223d76fb800e68b1a98',
+'kotlinCompilerPluginClasspathDebug':'4fcda0024177556ff4cfc4b40c6d5501a60d62eadcd1d6d3f3f06cc6e040bb07',
+'kotlinCompilerPluginClasspathDebugAndroidTest':'4fcda0024177556ff4cfc4b40c6d5501a60d62eadcd1d6d3f3f06cc6e040bb07',
+'kotlinCompilerPluginClasspathDebugUnitTest':'4fcda0024177556ff4cfc4b40c6d5501a60d62eadcd1d6d3f3f06cc6e040bb07'}
+def by_config(path):
+    result={};empty=set();seen=set()
+    for line in path.read_text().splitlines():
+        if not line or line.startswith('#'):continue
+        coord,sep,configs=line.partition('=')
+        assert sep and coord not in seen
+        seen.add(coord)
+        for c in filter(None,configs.split(',')):
+            result.setdefault(c,set())
+            if coord=='empty':empty.add(c)
+            else:result[c].add(coord)
+    assert all(not result[c] for c in empty)
+    return result
+def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+def digest(items):return hashlib.sha256('\n'.join(sorted(items)).encode()).hexdigest()
+def diff(a,b):
+    return {k:{'added':sorted(b.get(k,set())-a.get(k,set())),'removed':sorted(a.get(k,set())-b.get(k,set())),'before_present':k in a,'after_present':k in b} for k in sorted(set(a)|set(b)) if a.get(k)!=b.get(k) or (k in a)!=(k in b)}
+old=by_config(base);actual=by_config(proposal)
+graph=json.loads((p/'discovered-external-graph.json').read_text())
+wanted={k:set(v) for k,v in old.items()}
+for k,h in expected.items():
+    assert graph[k]['status']=='RESOLVED'
+    selected=set(graph[k]['components'])-{common}
+    assert digest(selected)==h,'Previously reviewed target drift: '+k
+    wanted[k]=selected
+delta=diff(old,wanted)
+assert sum(len(v['added']) for v in delta.values())==88
+assert {k: v['removed'] for k,v in delta.items() if v['removed']}=={k:[oldcf] for k in approved}
+assert all(newcf in delta[k]['added'] for k in approved)
+ns={'v':'https://schema.gradle.org/dependency-verification'}
+verified={':'.join(c.get(k) for k in ('group','name','version')) for c in E.parse(p/'candidate-verification.xml').findall('v:components/v:component',ns)}
+unknown=sorted(set().union(*actual.values())-verified)
+observed=diff(old,actual)
+metadata={k:sorted(v) for k,v in actual.items() if common in v}
+# Diagnostic write experiments may be replayed only if their sole delta is
+# the disputed runtime membership. This is not authorization to adopt it.
+meta_wanted={k:set(v) for k,v in old.items()}
+meta_wanted['debugRuntimeClasspath'].add(common)
+if mode=='metadata':
+    eligible=(actual==old or actual==meta_wanted) and not unknown
+    status='METADATA_DIAGNOSTIC_ONLY' if eligible else 'QUARANTINED_METADATA_SCOPE'
+else:
+    eligible=actual==wanted and not unknown and not metadata
+    status='EXACT_CONTROLLED_DELTA_EVIDENCE_ONLY' if eligible else 'QUARANTINED_CONTROLLED_DELTA'
+report={'mode':mode,'reference_sha256':sha(base),'proposal_sha256':sha(proposal),'expected_controlled_delta':delta,'observed_delta':observed,'unverified_coordinates':unknown,'common_memberships':sorted(metadata),'eligible_for_no_write_diagnostic':eligible,'status':status,'adoption':'NONE'}
+report_path.write_text(json.dumps(report,indent=2))
+print('13C_P0_CONTROLLED_DELTA',json.dumps(report),flush=True)
+PY
+        cp "$scratch/controlled-delta.py" "$controlled/delta-guard.py.txt"
+        # Lane A: compare strict control, native write and selective common
+        # generation. Fresh projects, no version forcing and no seed change.
+        # Every admissible proposal is replayed in two empty Gradle homes.
+        for method in strict-control native-write selective-common; do
+            case_dir="$controlled/metadata/$method"
+            project="$scratch/metadata-$method"
+            cache="$scratch/metadata-cache-$method"
+            mkdir -p "$case_dir"
+            controlled_project "$project" "$reference" "$cache"
+            args=()
+            if [[ "$method" = native-write ]]; then args+=(--write-locks); fi
+            if [[ "$method" = selective-common ]]; then args+=(--update-locks org.jetbrains.kotlin:kotlin-stdlib-common); fi
+            controlled_graph "$project/android-admin" "$cache" "$case_dir/generation" MEMBERSHIP_ONE debugRuntimeClasspath "${args[@]}"
+            cp "$project/android-admin/app/gradle.lockfile" "$case_dir/proposal.lock"
+            if [[ "$method" = strict-control ]]; then cmp "$reference" "$case_dir/proposal.lock"; fi
+            python3 "$scratch/controlled-delta.py" "$out" "$reference" "$case_dir/proposal.lock" metadata "$case_dir/delta.json"
+            eligible="$(python3 -c 'import json,sys;print(int(json.load(open(sys.argv[1]))["eligible_for_no_write_diagnostic"]))' "$case_dir/delta.json")"
+            if [[ "$eligible" = 1 && "$(cat "$case_dir/generation/graph.exit")" = 0 ]]; then
+                for replay in one two; do
+                    rp="$scratch/metadata-$method-replay-$replay"
+                    rc="$scratch/metadata-cache-$method-replay-$replay"
+                    controlled_project "$rp" "$case_dir/proposal.lock" "$rc"
+                    controlled_graph "$rp/android-admin" "$rc" "$case_dir/replay-$replay" MEMBERSHIP_ONE debugRuntimeClasspath
+                    cmp "$case_dir/proposal.lock" "$rp/android-admin/app/gradle.lockfile"
+                    rm -rf "$rp" "$rc"
+                done
+            fi
+            rm -rf "$project" "$cache"
+        done
+        # Lane B: independent selective native generation strategies.
+        # Do not seed with a metadata proposal or manually edit a lock.
+        # One precise target and one original five-module set plus target.
+        chosen=""
+        for method in futures-only futures-plus-p0; do
+            case_dir="$controlled/upgrade/$method"
+            project="$scratch/upgrade-$method"
+            cache="$scratch/upgrade-cache-$method"
+            mkdir -p "$case_dir"
+            controlled_project "$project" "$reference" "$cache"
+            modules="androidx.concurrent:concurrent-futures"
+            if [[ "$method" = futures-plus-p0 ]]; then
+                modules+=",androidx.room:room-runtime,androidx.room:room-compiler,androidx.room:room-testing,androidx.work:work-runtime,androidx.work:work-testing"
+            fi
+            printf '%s\n' "$modules" > "$case_dir/update-targets.txt"
+            controlled_graph "$project/android-admin" "$cache" "$case_dir/generation" CONTROLLED_SET "" --update-locks "$modules"
+            cp "$project/android-admin/app/gradle.lockfile" "$case_dir/proposal.lock"
+            python3 "$scratch/controlled-delta.py" "$out" "$reference" "$case_dir/proposal.lock" upgrade "$case_dir/delta.json"
+            eligible="$(python3 -c 'import json,sys;print(int(json.load(open(sys.argv[1]))["eligible_for_no_write_diagnostic"]))' "$case_dir/delta.json")"
+            if [[ "$eligible" = 1 && "$(cat "$case_dir/generation/graph.exit")" = 0 && -z "$chosen" ]]; then
+                chosen="$method"
+            fi
+            rm -rf "$project" "$cache"
+        done
+        printf '%s\n' "$chosen" > "$controlled/selected-method.txt"
+        if [[ -n "$chosen" ]]; then
+            proposal="$controlled/upgrade/$chosen/proposal.lock"
+            # Both fresh native replays are recorded before evaluating outcomes.
+            test ! -e "$scratch/controlled-cache-one"
+            test ! -e "$scratch/controlled-cache-two"
+            p0_native_case controlled-replay-one "$GITHUB_SHA" "$seed" "$proposal" replay "$scratch/controlled-cache-one"
+            test ! -e "$scratch/controlled-cache-two"
+            p0_native_case controlled-replay-two "$GITHUB_SHA" "$seed" "$proposal" replay "$scratch/controlled-cache-two"
+            for replay in one two; do
+                rp="$scratch/native-controlled-replay-$replay/android-admin"
+                rc="$scratch/controlled-cache-$replay"
+                controlled_graph "$rp" "$rc" "$controlled/strict-replay-$replay/ksp" KSP_ONLY ""
+                controlled_graph "$rp" "$rc" "$controlled/strict-replay-$replay/full" FULL ""
+                cmp "$proposal" "$rp/app/gradle.lockfile"
+            done
+        fi
+        python3 - "$out" "$chosen" <<'PY'
+import hashlib,json,pathlib,sys,xml.etree.ElementTree as E
+p=pathlib.Path(sys.argv[1]);d=p/'controlled-transitive-kotlin';chosen=sys.argv[2]
+def read(f):return json.loads(f.read_text())
+def result(dir):
+    f=dir/'graph.exit';g=dir/'resolved-external-graph.json';err=dir/'resolution-failure.json'
+    return {'exit':int(f.read_text()) if f.exists() else None,'graph_sha256':hashlib.sha256(g.read_bytes()).hexdigest() if g.exists() else None,'failure_json_present':err.exists()}
+def graph(dir):
+    return read(dir/'resolved-external-graph.json')
+meta={}
+for method in ('strict-control','native-write','selective-common'):
+    c=d/'metadata'/method
+    meta[method]={'delta':read(c/'delta.json'),'generation':result(c/'generation'),'replays':[result(c/('replay-'+n)) for n in ('one','two')]}
+    if all(r['exit']==0 for r in meta[method]['replays']):
+        meta[method]['strict_graphs_equal']=graph(c/'replay-one')==graph(c/'replay-two')
+        meta[method]['generation_equals_strict']=graph(c/'generation')==graph(c/'replay-one')
+upgrade={m:{'delta':read(d/'upgrade'/m/'delta.json'),'generation':result(d/'upgrade'/m/'generation')} for m in ('futures-only','futures-plus-p0')}
+report={'metadata':meta,'upgrade':upgrade,'selected_method':chosen or None,'status':'EVIDENCE_ONLY_OWNER_REVIEW_REQUIRED','promotion':False}
+if chosen:
+    native=[int((p/'native-agp'/('controlled-replay-'+n+'.exit')).read_text()) for n in ('one','two')]
+    ksp=[d/('strict-replay-'+n)/'ksp' for n in ('one','two')]
+    full=[d/('strict-replay-'+n)/'full' for n in ('one','two')]
+    report['native_replay_exits']=native
+    report['ksp_replays']=[result(q) for q in ksp]
+    report['full_replays']=[result(q) for q in full]
+    manifest_equal=False
+    if native==[0,0]:
+        original=(p/'native-agp/p0-generate-merged.xml').read_bytes()
+        manifest_equal=all((p/'native-agp'/('controlled-replay-'+n+'-merged.xml')).read_bytes()==original for n in ('one','two'))
+    report['manifest_equal_to_reviewed']=manifest_equal
+    report['ksp_graphs_equal_to_reviewed']=all(result(q)['exit']==0 and graph(q)==read(p/'native-ksp-coverage/graphs/ksp-generate/resolved-external-graph.json') for q in ksp)
+    report['full_graphs_equal']=all(result(q)['exit']==0 for q in full) and graph(full[0])==graph(full[1])
+    if report['full_graphs_equal']:
+        ns={'v':'https://schema.gradle.org/dependency-verification'}
+        verified={}
+        for c in E.parse(p/'candidate-verification.xml').findall('v:components/v:component',ns):
+            coord=':'.join(c.get(k) for k in ('group','name','version'))
+            for a in c.findall('v:artifact',ns):
+                verified[(coord,a.get('name'))]={h.get('value') for h in a.findall('v:sha256',ns)}
+        actual=graph(full[0]);discovery=read(p/'discovered-external-graph.json')
+        common='org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21'
+        comparison={}
+        for name,g in actual.items():
+            expected_components=[c for c in discovery[name]['components'] if c!=common]
+            comparison[name]={'status':g['status']==discovery[name]['status'],'components':g['components']==expected_components,'artifacts':g['artifacts']==discovery[name]['artifacts'],'consumerAttributes':g.get('consumerAttributes')==discovery[name].get('consumerAttributes'),'variants':g.get('variants',[])==[v for v in discovery[name].get('variants',[]) if v['id']!=common],'verified_artifacts':all(a['sha256'] in verified.get((a['component'],a['file']),set()) for a in g['artifacts'])}
+        report['full_comparison']=comparison
+        report['full_graph_verified']=set(actual)==set(discovery) and all(all(v.values()) for v in comparison.values())
+        report['deferred_configs']=[name for name,g in actual.items() if g['status']!='RESOLVED']
+    report['candidate_evidence_pass']=native==[0,0] and manifest_equal and report['ksp_graphs_equal_to_reviewed'] and report['full_graphs_equal'] and report.get('full_graph_verified',False)
+else:
+    report['candidate_evidence_pass']=False
+(d/'controlled-review.json').write_text(json.dumps(report,indent=2))
+print('13C_P0_CONTROLLED_REVIEW',json.dumps({'selected_method':report['selected_method'],'candidate_evidence_pass':report['candidate_evidence_pass'],'metadata':{k:[v['generation']['exit']]+[r['exit'] for r in v['replays']] for k,v in meta.items()},'upgrade':{k:[v['generation']['exit'],v['delta']['status']] for k,v in upgrade.items()},'promotion':False}),flush=True)
+PY
+        cmp "$reference" "$graph_lock"
+        echo 'd43803df0f4c82836b7714bd74304d8327062b19605fd8532f393b4f700ce8da  native-ksp-candidate.lock' | (cd "$coverage";sha256sum -c -)
+        git -C "$root" diff --exit-code
+        echo '### Controlled transitive and metadata experiments: evidence only. No promotion, P0 remains gated on review and remaining controls.' >> "$GITHUB_STEP_SUMMARY"
+        exit 1
     fi
     if [[ "$P0_MEMBERSHIP_COVERAGE" = 1 ]]; then
         # Rev32: diagnostic only. Each proposal starts from identical KSP
