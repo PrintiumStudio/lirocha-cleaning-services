@@ -10,8 +10,10 @@ mkdir -p "$out"
 export P0_OUT="$out"
 export P0_SELECTIVE_MODE=0
 export P0_KSP_COVERAGE=0
-if [[ "${1:-}" = --selective-p0 || "${1:-}" = --native-ksp-coverage ]]; then export P0_SELECTIVE_MODE=1; fi
-if [[ "${1:-}" = --native-ksp-coverage ]]; then export P0_KSP_COVERAGE=1; fi
+export P0_MEMBERSHIP_COVERAGE=0
+if [[ "${1:-}" = --selective-p0 || "${1:-}" = --native-ksp-coverage || "${1:-}" = --native-membership-coverage ]]; then export P0_SELECTIVE_MODE=1; fi
+if [[ "${1:-}" = --native-ksp-coverage || "${1:-}" = --native-membership-coverage ]]; then export P0_KSP_COVERAGE=1; fi
+if [[ "${1:-}" = --native-membership-coverage ]]; then export P0_MEMBERSHIP_COVERAGE=1; fi
 python3 - "$base" <<'PY'
 import sys,subprocess
 base=sys.argv[1]
@@ -433,6 +435,18 @@ gradle.projectsEvaluated {
             assert names.contains('debugAndroidTestRuntimeClasspath')
             assert names.any { it.toLowerCase(Locale.ROOT).contains('ksp') }
             def kspOnly=System.getenv('P0_GRAPH_SCOPE') == 'KSP_ONLY'
+            def membershipOnly=System.getenv('P0_GRAPH_SCOPE') == 'MEMBERSHIP_ONE'
+            if (membershipOnly) {
+                def target=System.getenv('P0_MEMBERSHIP_TARGET')
+                def permitted=[
+                    'debugAndroidTestCompileClasspath','debugAndroidTestRuntimeClasspath',
+                    'debugCompileClasspath','debugRuntimeClasspath',
+                    'debugUnitTestCompileClasspath','debugUnitTestRuntimeClasspath',
+                    'kotlinCompilerPluginClasspathDebug','kotlinCompilerPluginClasspathDebugAndroidTest',
+                    'kotlinCompilerPluginClasspathDebugUnitTest']
+                assert permitted.contains(target) && names.contains(target)
+                names.retainAll([target])
+            }
             if (kspOnly) {
                 def exactKsp = new TreeSet<String>([
                     '_agp_internal_javaPreCompileDebugAndroidTest_kspClasspath',
@@ -511,7 +525,7 @@ gradle.projectsEvaluated {
                 evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
                 logger.lifecycle("13C_P0_RESOLVED " + name + " components=" + nodes.size() + " artifacts=" + artifacts.size())
             }
-            if (kspOnly) {
+            if (kspOnly || membershipOnly) {
                 assert report.keySet()==names
                 assert report.values().every { it.status=='RESOLVED' }
                 evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
@@ -1166,6 +1180,161 @@ report={'configurations':8,'graph_cases':3,'same_graph_variants_edges_checksums'
 (coverage/'ksp-review.json').write_text(json.dumps(report,indent=2))
 print('13C_P0_KSP_COVERAGE_PASS',json.dumps(report),flush=True)
 PY
+    fi
+    if [[ "$P0_MEMBERSHIP_COVERAGE" = 1 ]]; then
+        # Rev32: diagnostic only. Each proposal starts from identical KSP
+        # evidence, never another proposal. No consolidated candidate is made.
+        membership="$out/native-membership-coverage"
+        mkdir -p "$membership"
+        echo 'd43803df0f4c82836b7714bd74304d8327062b19605fd8532f393b4f700ce8da  native-ksp-candidate.lock' | (cd "$coverage";sha256sum -c -)
+        echo '4e11e3b3928d1c892f77a91a47719b1cb9863cb1072985db8325acd4bb905c22  candidate-verification.xml' | (cd "$out";sha256sum -c -)
+        membership_configs=(
+            debugAndroidTestCompileClasspath
+            debugAndroidTestRuntimeClasspath
+            debugCompileClasspath
+            debugRuntimeClasspath
+            debugUnitTestCompileClasspath
+            debugUnitTestRuntimeClasspath
+            kotlinCompilerPluginClasspathDebug
+            kotlinCompilerPluginClasspathDebugAndroidTest
+            kotlinCompilerPluginClasspathDebugUnitTest
+        )
+        cat > "$scratch/membership-review.py" <<'PY'
+import hashlib,json,pathlib,sys,xml.etree.ElementTree as E
+p=pathlib.Path(sys.argv[1]);case=pathlib.Path(sys.argv[2]);name=sys.argv[3]
+# Exact coordinate sets from independently recovered ZIP 16712269543.
+expected={
+ 'debugAndroidTestCompileClasspath':('d80c274128c4a1e3affc3d71adcff6c8b129ff653b4f36b87161dd237b368c4d','b1c49065de0f9f727473916ebddcacde50707dd5f5336cb7fe3a1791d9fb8757'),
+ 'debugAndroidTestRuntimeClasspath':('a6529d4eb9bac3026c5fdf1fcb85d3f1b51a3b49caa7485e701681ea3f1a889c','6619fb857cc413db17f78d8c92b02ad5605c0afda368c7f74564bcb206e8f874'),
+ 'debugCompileClasspath':('68651b5562b3547546be735587252bd6430795fe79e67c140569c4a962941836','aecdff9d06bd47dc1fd05261324a4739fc918ff3aa0c0b0fa5fc86e4475f5642'),
+ 'debugRuntimeClasspath':('76867cbee9d5fe1c2ec4c21cb09578958ac6806e6ae930250b4c382ac335cac8','227857f2be409e7ea9e0e8961080bfd16b5e546c0a39859a68646c28b9906d1f'),
+ 'debugUnitTestCompileClasspath':('dc8e3308c01dae29cebc1dd8e62aaec47306d28a76c4aa01aeb4df9dacfc8a34','d8ca34feeb54eb7426315be3df4e5df7ae7537839a6a77730fc2bd3445171d82'),
+ 'debugUnitTestRuntimeClasspath':('8697acef8315264204f71de4a5828ea427366235100bd02c3c6aad7cbc14ef93','3eeadd933ce6b48373a836806747b41be40679ec47595a112d0246861b7d8b4b'),
+ 'kotlinCompilerPluginClasspathDebug':('390308ad6bef45561bd94e61a0cbab86a14cbf975ee0114855986d44c43ff59d','4fcda0024177556ff4cfc4b40c6d5501a60d62eadcd1d6d3f3f06cc6e040bb07'),
+ 'kotlinCompilerPluginClasspathDebugAndroidTest':('390308ad6bef45561bd94e61a0cbab86a14cbf975ee0114855986d44c43ff59d','4fcda0024177556ff4cfc4b40c6d5501a60d62eadcd1d6d3f3f06cc6e040bb07'),
+ 'kotlinCompilerPluginClasspathDebugUnitTest':('390308ad6bef45561bd94e61a0cbab86a14cbf975ee0114855986d44c43ff59d','4fcda0024177556ff4cfc4b40c6d5501a60d62eadcd1d6d3f3f06cc6e040bb07'),
+}
+def by_config(path):
+    result={};empty=set();seen=set()
+    for line in path.read_text().splitlines():
+        if not line or line.startswith('#'):continue
+        coord,sep,configs=line.partition('=')
+        assert sep and coord not in seen
+        seen.add(coord)
+        for config in filter(None,configs.split(',')):
+            result.setdefault(config,set())
+            if coord=='empty':empty.add(config)
+            else:result[config].add(coord)
+    assert all(not result[k] for k in empty)
+    return result
+def digest(items):return hashlib.sha256('\n'.join(sorted(items)).encode()).hexdigest()
+old=by_config(case/'before.lock');new=by_config(case/'proposal.lock')
+discovery=json.loads((p/'discovered-external-graph.json').read_text())
+assert discovery[name]['status']=='RESOLVED'
+selected=set(discovery[name]['components'])
+assert (digest(old[name]),digest(selected))==expected[name],'Reviewed coordinate sets drifted'
+ns={'v':'https://schema.gradle.org/dependency-verification'}
+seed={':'.join(c.get(k) for k in ('group','name','version')) for c in E.parse(p/'candidate-verification.xml').findall('v:components/v:component',ns)}
+added=sorted(new.get(name,set())-old[name]);removed=sorted(old[name]-new.get(name,set()))
+changes={k:{'added':sorted(new.get(k,set())-old.get(k,set())),'removed':sorted(old.get(k,set())-new.get(k,set())),'before_present':k in old,'after_present':k in new} for k in sorted(set(old)|set(new)) if old.get(k)!=new.get(k) or (k in old)!=(k in new)}
+outside=sorted(set(changes)-{name})
+unknown=sorted({coord for k in new for coord in new[k]}-seed)
+substitutions=[{'before':a,'after':b} for a in removed for b in added if a.rsplit(':',1)[0]==b.rsplit(':',1)[0]]
+native_exit=int((case/'native.exit').read_text())
+report_failed=(case/'native-report-failed').exists()
+matches=name in new and new[name]==selected
+# Any removal/substitution requires explicit owner approval. Even additions
+# are proposals only and will never be copied into another case or a tracked lock.
+status=('BLOCKED_NATIVE_REPORT' if native_exit or report_failed else
+        'BLOCKED_UNEXPECTED_SCOPE_OR_SEED' if outside or unknown or name not in new else
+        'OWNER_AUTHORIZATION_REQUIRED' if removed else
+        'BLOCKED_DISCOVERY_MISMATCH' if not matches else 'ADDITIONS_ONLY_DIAGNOSTIC')
+report={'configuration':name,'native_exit':native_exit,'report_failed':report_failed,'strict_before_exit':int((case/'before-strict'/'graph.exit').read_text()),'before_sha256':hashlib.sha256((case/'before.lock').read_bytes()).hexdigest(),'proposal_sha256':hashlib.sha256((case/'proposal.lock').read_bytes()).hexdigest(),'native_added':added,'native_removed':removed,'version_substitutions':substitutions,'discovery_added':sorted(selected-old[name]),'discovery_removed':sorted(old[name]-selected),'outside_target':outside,'unverified_coordinates':unknown,'native_matches_discovery':matches,'changed_configurations':changes,'status':status,'adoption':'NONE'}
+(case/'delta.json').write_text(json.dumps(report,indent=2))
+print('13C_P0_MEMBERSHIP_DELTA',json.dumps(report),flush=True)
+PY
+        cp "$scratch/membership-review.py" "$membership/review.py.txt"
+        for config in "${membership_configs[@]}"; do
+            target="$membership/$config"
+            project="$scratch/membership-$config/android-admin"
+            cache="$scratch/membership-cache-$config"
+            test ! -e "$cache"
+            mkdir -p "$scratch/membership-$config" "$target/before-strict"
+            git -C "$root" archive "$GITHUB_SHA" android-admin | tar -xf - -C "$scratch/membership-$config"
+            cp "$graph_lock" "$project/app/gradle.lockfile"
+            cp "$graph_lock" "$target/before.lock"
+            cp "$out/candidate-verification.xml" "$project/gradle/verification-metadata.xml"
+            cp "$out/baseline.lock" "$target/before-strict/baseline.lock"
+            set +e
+            (cd "$project"; P0_GRAPH_SCOPE=MEMBERSHIP_ONE P0_MEMBERSHIP_TARGET="$config" P0_OUT="$target/before-strict" GRADLE_USER_HOME="$cache" ./gradlew --no-daemon --dependency-verification strict --stacktrace --console=plain --init-script "$scratch/p0-resolver.init.gradle" :app:p0ResolveExternalGraph) > "$target/before-strict/graph.log" 2>&1
+            code=$?
+            set -e
+            printf '%s\n' "$code" > "$target/before-strict/graph.exit"
+            cmp "$graph_lock" "$project/app/gradle.lockfile"
+            cmp "$out/candidate-verification.xml" "$project/gradle/verification-metadata.xml"
+            echo "13C_P0_MEMBERSHIP_STRICT_BEFORE $config exit=$code"
+            # Isolated diagnostic proposal only. No forced versions or
+            # substitutions. A native removal is quarantined, not replayed.
+            set +e
+            (cd "$project"; GRADLE_USER_HOME="$cache" ./gradlew --no-daemon --dependency-verification strict --stacktrace --console=plain :app:dependencies --configuration "$config" --write-locks) > "$target/native.log" 2>&1
+            code=$?
+            set -e
+            printf '%s\n' "$code" > "$target/native.exit"
+            cp "$project/app/gradle.lockfile" "$target/proposal.lock"
+            cmp "$out/candidate-verification.xml" "$project/gradle/verification-metadata.xml"
+            if grep -Eq '(^|[[:space:]])FAILED([[:space:]]|$)' "$target/native.log"; then touch "$target/native-report-failed"; fi
+            python3 "$scratch/membership-review.py" "$out" "$target" "$config"
+            status="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["status"])' "$target/delta.json")"
+            if [[ "$status" = ADDITIONS_ONLY_DIAGNOSTIC ]]; then
+                mkdir -p "$target/after-strict"
+                cp "$out/baseline.lock" "$target/after-strict/baseline.lock"
+                set +e
+                (cd "$project"; P0_GRAPH_SCOPE=MEMBERSHIP_ONE P0_MEMBERSHIP_TARGET="$config" P0_OUT="$target/after-strict" GRADLE_USER_HOME="$cache" ./gradlew --no-daemon --dependency-verification strict --stacktrace --console=plain --init-script "$scratch/p0-resolver.init.gradle" :app:p0ResolveExternalGraph) > "$target/after-strict/graph.log" 2>&1
+                code=$?
+                set -e
+                printf '%s\n' "$code" > "$target/after-strict/graph.exit"
+                cmp "$target/proposal.lock" "$project/app/gradle.lockfile"
+                cmp "$out/candidate-verification.xml" "$project/gradle/verification-metadata.xml"
+                echo "13C_P0_MEMBERSHIP_STRICT_AFTER $config exit=$code"
+                if [[ "$code" = 0 ]]; then
+                    python3 - "$out" "$target" "$config" <<'PY'
+import json,pathlib,sys
+p=pathlib.Path(sys.argv[1]);target=pathlib.Path(sys.argv[2]);name=sys.argv[3]
+actual=json.loads((target/'after-strict/resolved-external-graph.json').read_text())[name]
+reviewed=json.loads((p/'discovered-external-graph.json').read_text())[name]
+result={key:actual.get(key)==reviewed.get(key) for key in ('status','components','artifacts','variants','consumerAttributes')}
+(target/'after-strict/comparison.json').write_text(json.dumps(result,indent=2))
+print('13C_P0_MEMBERSHIP_GRAPH_COMPARE',name,json.dumps(result),flush=True)
+PY
+                fi
+            else
+                echo "13C_P0_MEMBERSHIP_QUARANTINED $config $status"
+            fi
+            # The independent project is not a source of any later proposal.
+            rm -rf "$scratch/membership-$config" "$cache"
+        done
+        python3 - "$membership" "${membership_configs[@]}" <<'PY'
+import json,pathlib,sys
+p=pathlib.Path(sys.argv[1]);names=sys.argv[2:]
+rows=[]
+for name in names:
+    case=p/name
+    row=json.loads((case/'delta.json').read_text())
+    f=case/'after-strict/graph.exit'
+    row['strict_after_exit']=int(f.read_text()) if f.exists() else None
+    f=case/'after-strict/comparison.json'
+    row['strict_after_comparison']=json.loads(f.read_text()) if f.exists() else None
+    rows.append(row)
+assert len(rows)==9
+report={'cases':rows,'status':'DIAGNOSTIC_ONLY_OWNER_REVIEW_REQUIRED','consolidated_candidate_created':False,'promotion':False}
+(p/'membership-review.json').write_text(json.dumps(report,indent=2))
+print('13C_P0_MEMBERSHIP_REVIEW',json.dumps({'cases':[{k:r[k] for k in ('configuration','status','native_exit','strict_before_exit','strict_after_exit','version_substitutions')} for r in rows],'status':report['status']}),flush=True)
+PY
+        echo 'd43803df0f4c82836b7714bd74304d8327062b19605fd8532f393b4f700ce8da  native-ksp-candidate.lock' | (cd "$coverage";sha256sum -c -)
+        git -C "$root" diff --exit-code
+        echo '### Nine independent membership diagnostics only. No consolidated candidate, no new authorization, P0 blocked pending review.' >> "$GITHUB_STEP_SUMMARY"
+        # Deliberately keep the P0 gate blocked until owner reviews deltas.
+        exit 1
     fi
     # No-write audit in generation and each clean replay. Capture all named
     # configurations, variants, constraints, edges and actual artifact hashes.
