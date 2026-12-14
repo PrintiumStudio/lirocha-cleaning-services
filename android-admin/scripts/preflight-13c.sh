@@ -8,6 +8,226 @@ test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 out="$RUNNER_TEMP/13c-preflight"
 mkdir -p "$out"
 export P0_OUT="$out"
+# Rev38: exact previously validated candidate; no dependency generation.
+if [[ "${1:-}" = --manifest-policy ]]; then
+    reviewed=712c4713ef3a36c8785356cbb18d9c0546cd1fac
+    prior=cac8962d4a9b8e605fc9f20ed832ad46c2fdd37f
+    evidence="$out/manifest-policy"
+    mkdir -p "$evidence"
+    python3 - "$base" "$prior" <<'PY'
+import sys,subprocess
+base,prior=sys.argv[1:]
+old_allowed={
+"android-admin/settings.gradle.kts","android-admin/build.gradle.kts","android-admin/gradle/libs.versions.toml",
+"android-admin/gradle/verification-metadata.xml","android-admin/app/build.gradle.kts","android-admin/app/gradle.lockfile",
+".github/workflows/synmeron-android-admin-quality-gate.yml","android-admin/scripts/preflight-13c.sh","docs/admin/STAGE-13C-OFFLINE-SYNC.md"}
+new_allowed={"android-admin/app/src/main/AndroidManifest.xml","android-admin/app/src/main/res/xml/backup_rules.xml","android-admin/app/src/main/res/xml/data_extraction_rules.xml"}
+paths=set(subprocess.check_output(["git","diff","--name-only",base,"HEAD"],text=True).splitlines())
+delta=set(subprocess.check_output(["git","diff","--name-only",prior,"HEAD"],text=True).splitlines())
+assert paths<=old_allowed|new_allowed and len(paths)<=12,paths
+assert delta==new_allowed|{".github/workflows/synmeron-android-admin-quality-gate.yml","android-admin/scripts/preflight-13c.sh","docs/admin/STAGE-13C-OFFLINE-SYNC.md"},delta
+print("13C_P0_MANIFEST_SCOPE",len(paths),"/12; delta",len(delta))
+PY
+    git diff --exit-code "$base" HEAD -- android-admin/app/gradle.lockfile android-admin/gradle/verification-metadata.xml android-admin/app/src/main/res/xml/network_security_config.xml android-admin/app/src/main/java android-admin/app/src/test android-admin/app/src/androidTest
+    git diff --exit-code "$reviewed" HEAD -- android-admin/build.gradle.kts android-admin/app/build.gradle.kts android-admin/settings.gradle.kts android-admin/gradle/libs.versions.toml
+    scratch="$(mktemp -d "$RUNNER_TEMP/13c-manifest.XXXXXX")"
+    trap 'rm -rf "$scratch"' EXIT
+    archive="$RUNNER_TEMP/13c-reviewed-candidate.zip"
+    python3 - "$archive" "$evidence" <<'PY'
+import hashlib,json,pathlib,sys,zipfile
+archive,p=map(pathlib.Path,sys.argv[1:])
+def sha(data):return hashlib.sha256(data).hexdigest()
+assert sha(archive.read_bytes())=="a235ac12dfd33d3e9d36518075f8b8e278770b4e304a26b87f276dafee652b38","Pinned ZIP hash mismatch"
+entries={
+"controlled-transitive-kotlin/upgrade/futures-only/proposal.lock":("reviewed.lock","008d3c5dd71084f4cfcb587b37068e76cbbb9abdeb1e04fbf32229b08ac46588"),
+"candidate-verification.xml":("reviewed-verification.xml","4e11e3b3928d1c892f77a91a47719b1cb9863cb1072985db8325acd4bb905c22"),
+"native-agp/controlled-replay-one-merged.xml":("reviewed-debug.xml","2d9183f0e42bf375a9b663943097f994f042cc67e16f9f19f31dc54b6cbec980"),
+"native-agp/controlled-replay-two-merged.xml":("reviewed-debug-two.xml","2d9183f0e42bf375a9b663943097f994f042cc67e16f9f19f31dc54b6cbec980"),
+"controlled-transitive-kotlin/strict-replay-one/ksp/resolved-external-graph.json":("reviewed-ksp.json","b14ee1dfc44fd02adf2d3beedee3c632c50ba6fdc2341600a372b832be5b40d0"),
+"controlled-transitive-kotlin/strict-replay-one/full/resolved-external-graph.json":("reviewed-full.json","2a5f66d5c15f1ae9670de85bcaa41835209b1de4510d4e591952f481f5dbc0ac"),
+"controlled-transitive-kotlin/controlled-review.json":("prior-review.json","116dbcc18806e370c74657987eaecd02eee37b96f2885ac99ee47fb4600ea369")}
+with zipfile.ZipFile(archive) as z:
+    assert len(z.namelist())==197 and len(set(z.namelist()))==197 and z.testzip() is None
+    for source,(dest,expected) in entries.items():
+        data=z.read(source)
+        assert sha(data)==expected,source
+        (p/dest).write_bytes(data)
+review=json.loads((p/"prior-review.json").read_text())
+assert review["candidate_evidence_pass"] is True and review["promotion"] is False and review["native_replay_exits"]==[0,0]
+print("13C_P0_MANIFEST_PINNED_EVIDENCE_PASS",flush=True)
+PY
+    git show "$base:android-admin/app/gradle.lockfile" > "$evidence/baseline.lock"
+    git show "$reviewed:android-admin/scripts/preflight-13c.sh" > "$scratch/reviewed-script.sh"
+    python3 - "$scratch" <<'PY'
+import pathlib,sys
+p=pathlib.Path(sys.argv[1]);s=(p/"reviewed-script.sh").read_text()
+anchor="cat > \"$scratch/p0-resolver.init.gradle\" <<'GROOVY'\n"
+# Extract only the previously reviewed Groovy observer, not executable shell.
+assert s.count(anchor)==1
+body=s.split(anchor,1)[1].split("\nGROOVY\n",1)[0]
+assert "p0ResolveExternalGraph" in body and len(body)>5000
+(p/"reviewed-resolver.init.gradle").write_text(body+"\n")
+PY
+    cat > "$scratch/manifest-policy.py" <<'PY'
+import sys,pathlib,json,xml.etree.ElementTree as E
+a="{http://schemas.android.com/apk/res/android}";t="{http://schemas.android.com/tools}"
+p=pathlib.Path(sys.argv[1]);mode=sys.argv[2]
+def canon(x):
+    return (x.tag,tuple(sorted(x.attrib.items())),(x.text or "").strip(),tuple(sorted((canon(c) for c in x),key=repr)))
+def component(app,tag,name):
+    matches=[x for x in app.findall(tag) if x.get(a+"name")==name]
+    assert len(matches)==1,(tag,name,len(matches))
+    return matches[0]
+def check_resources(project):
+    domains={"root","file","database","sharedpref","external","device_root","device_file","device_database","device_sharedpref"}
+    r=project/"app/src/main/res/xml"
+    legacy=E.parse(r/"backup_rules.xml").getroot()
+    modern=E.parse(r/"data_extraction_rules.xml").getroot()
+    assert legacy.tag=="full-backup-content" and not legacy.attrib
+    assert modern.tag=="data-extraction-rules" and not modern.attrib
+    assert [x.tag for x in modern]==["cloud-backup","device-transfer"]
+    assert modern[0].attrib=={"disableIfNoEncryptionCapabilities":"true"} and not modern[1].attrib
+    for section in (legacy,*modern):
+        assert len(section)==9 and all(x.tag=="exclude" and x.attrib=={"domain":x.get("domain"),"path":"."} and not len(x) for x in section)
+        assert {x.get("domain") for x in section}==domains
+    security=E.parse(r/"network_security_config.xml").getroot()
+    assert security.find("base-config").get("cleartextTrafficPermitted")=="false"
+    assert [x.get("src") for x in security.findall(".//certificates")]==["system"] and security.find("debug-overrides") is None
+    return {"backup_domains":sorted(domains),"legacy_cloud_d2d":True,"network_config_preserved":True}
+if mode=="source":
+    project=pathlib.Path(sys.argv[3]);report=check_resources(project)
+    f=project/"app/src/main/AndroidManifest.xml";m=E.parse(f).getroot();app=m.find("application")
+    provider=component(app,"provider","androidx.startup.InitializationProvider")
+    assert provider.get(a+"exported")=="false" and provider.get(t+"node")=="merge"
+    assert len(provider)==1 and provider[0].get(a+"name")=="androidx.work.WorkManagerInitializer" and provider[0].get(t+"node")=="remove"
+    assert component(app,"receiver","androidx.work.impl.diagnostics.DiagnosticsReceiver").get(t+"node")=="remove"
+    if sys.argv[4]=="foreground":
+        E.SubElement(m,"uses-permission",{a+"name":"android.permission.FOREGROUND_SERVICE",t+"node":"remove"})
+        E.SubElement(app,"service",{a+"name":"androidx.work.impl.foreground.SystemForegroundService",t+"node":"remove"})
+    if sys.argv[4]=="directboot":
+        E.SubElement(app,"service",{a+"name":"androidx.room.MultiInstanceInvalidationService",a+"directBootAware":"false",t+"replace":"android:directBootAware"})
+    if sys.argv[4] in ("foreground","directboot"):
+        E.register_namespace("android",a[1:-1]);E.register_namespace("tools",t[1:-1]);E.ElementTree(m).write(f,encoding="utf-8",xml_declaration=True)
+    (p/"source-review.json").write_text(json.dumps(report,indent=2))
+    sys.exit(0)
+actual=E.parse(p).getroot();old=E.parse(sys.argv[3]).getroot();case=sys.argv[4];variant=sys.argv[5]
+app=actual.find("application");expected=old.find("application")
+if case!="control":
+    provider=component(expected,"provider","androidx.startup.InitializationProvider")
+    provider.remove(component(provider,"meta-data","androidx.work.WorkManagerInitializer"))
+    expected.remove(component(expected,"receiver","androidx.work.impl.diagnostics.DiagnosticsReceiver"))
+    if case=="foreground":
+        old.remove(component(old,"uses-permission","android.permission.FOREGROUND_SERVICE"))
+        expected.remove(component(expected,"service","androidx.work.impl.foreground.SystemForegroundService"))
+    if case=="directboot":
+        component(expected,"service","androidx.room.MultiInstanceInvalidationService").set(a+"directBootAware","false")
+assert canon(actual)==canon(old),"Unexpected merged manifest delta"
+assert app.get(a+"allowBackup")=="false" and app.get(a+"usesCleartextTraffic")=="false"
+assert app.get(a+"networkSecurityConfig")=="@xml/network_security_config"
+assert app.get(a+"fullBackupContent")=="@xml/backup_rules" and app.get(a+"dataExtractionRules")=="@xml/data_extraction_rules"
+assert component(app,"provider","androidx.startup.InitializationProvider").get(a+"exported")=="false"
+assert component(app,"service","androidx.work.impl.background.systemjob.SystemJobService").get(a+"permission")=="android.permission.BIND_JOB_SERVICE"
+if variant=="release":
+    assert app.get(a+"debuggable","false")=="false"
+    assert not any(x.get(a+"name")=="androidx.activity.ComponentActivity" for x in app.findall("activity"))
+print("13C_P0_MANIFEST_EXACT_DELTA_PASS",case,variant,flush=True)
+PY
+    run_task() {
+        local project="$1" cache="$2" target="$3" task="$4" code
+        set +e
+        (cd "$project"; GRADLE_USER_HOME="$cache" ./gradlew --no-daemon --dependency-verification strict --stacktrace --console=plain "$task") > "$target.log" 2>&1
+        code=$?
+        set -e
+        printf '%s\n' "$code" > "$target.exit"
+        cmp "$evidence/reviewed.lock" "$project/app/gradle.lockfile"
+        cmp "$evidence/reviewed-verification.xml" "$project/gradle/verification-metadata.xml"
+        echo "13C_P0_MANIFEST_TASK $task $target exit=$code"
+        if [[ "$code" != 0 ]]; then grep -m 10 -E 'MissingLockStateException|LockOutOfDateException|Could not resolve|What went wrong|Execution failed' "$target.log" || true; fi
+    }
+    for name in control hardened-one hardened-two foreground directboot; do
+        target="$evidence/$name"
+        project="$scratch/$name/android-admin"
+        cache="$scratch/cache-$name"
+        mkdir -p "$scratch/$name" "$target"
+        test ! -e "$cache"
+        revision="$GITHUB_SHA"
+        if [[ "$name" = control ]]; then revision="$reviewed"; fi
+        git -C "$root" archive "$revision" android-admin | tar -xf - -C "$scratch/$name"
+        cp "$evidence/reviewed.lock" "$project/app/gradle.lockfile"
+        cp "$evidence/reviewed-verification.xml" "$project/gradle/verification-metadata.xml"
+        echo '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar' | (cd "$project";sha256sum -c -)
+        grep -Fx 'distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78' "$project/gradle/wrapper/gradle-wrapper.properties"
+        if [[ "$name" != control ]]; then python3 "$scratch/manifest-policy.py" "$target" source "$project" "$name"; fi
+        cp "$project/app/src/main/AndroidManifest.xml" "$target/source.xml"
+        cp "$project/app/src/main/res/xml/backup_rules.xml" "$target/backup_rules.xml"
+        cp "$project/app/src/main/res/xml/data_extraction_rules.xml" "$target/data_extraction_rules.xml"
+        for variant in debug release; do
+            case "$variant" in debug) cap=Debug;; release) cap=Release;; esac
+            run_task "$project" "$cache" "$target/$variant-manifest" ":app:process${cap}MainManifest"
+            if [[ "$(cat "$target/$variant-manifest.exit")" = 0 ]]; then
+                python3 - "$project" "$target" "$variant" <<'PY'
+import pathlib,sys
+project,target=map(pathlib.Path,sys.argv[1:3]);variant=sys.argv[3]
+files=list((project/"app/build/intermediates/merged_manifest"/variant).rglob("AndroidManifest.xml"))
+assert len(files)==1,files
+(target/(variant+"-merged.xml")).write_bytes(files[0].read_bytes())
+PY
+                if [[ "$name" = control && "$variant" = debug ]]; then cmp "$evidence/reviewed-debug.xml" "$target/debug-merged.xml"; fi
+                baseline="$evidence/control/$variant-merged.xml"
+                if [[ -s "$baseline" ]]; then
+                    set +e
+                    python3 "$scratch/manifest-policy.py" "$target/$variant-merged.xml" compare "$baseline" "$name" "$variant" > "$target/$variant-policy.log" 2>&1
+                    code=$?
+                    set -e
+                    printf '%s\n' "$code" > "$target/$variant-policy.exit"
+                    cat "$target/$variant-policy.log"
+                fi
+            fi
+            run_task "$project" "$cache" "$target/$variant-resources" ":app:merge${cap}Resources"
+        done
+        if [[ "$name" = hardened-one || "$name" = hardened-two ]]; then
+            mkdir -p "$target/full-graph"
+            cp "$evidence/baseline.lock" "$target/full-graph/baseline.lock"
+            set +e
+            (cd "$project"; P0_OUT="$target/full-graph" P0_SELECTIVE_MODE=1 P0_GRAPH_SCOPE=FULL GRADLE_USER_HOME="$cache" ./gradlew --no-daemon --dependency-verification strict --stacktrace --console=plain --init-script "$scratch/reviewed-resolver.init.gradle" :app:p0ResolveExternalGraph) > "$target/full-graph/graph.log" 2>&1
+            code=$?
+            set -e
+            printf '%s\n' "$code" > "$target/full-graph/graph.exit"
+            cmp "$evidence/reviewed.lock" "$project/app/gradle.lockfile"
+            cmp "$evidence/reviewed-verification.xml" "$project/gradle/verification-metadata.xml"
+            echo "13C_P0_MANIFEST_GRAPH $name exit=$code"
+        fi
+        rm -rf "$scratch/$name" "$cache"
+    done
+    python3 - "$evidence" <<'PY'
+import pathlib,sys,json,hashlib
+p=pathlib.Path(sys.argv[1])
+def outcome(path):
+    return int(path.read_text()) if path.exists() else None
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+cases={}
+for name in ("control","hardened-one","hardened-two","foreground","directboot"):
+    d=p/name
+    cases[name]={v:{"manifest_exit":outcome(d/(v+"-manifest.exit")),"resources_exit":outcome(d/(v+"-resources.exit")),"policy_exit":outcome(d/(v+"-policy.exit")),"manifest_sha256":digest(d/(v+"-merged.xml"))} for v in ("debug","release")}
+    if name.startswith("hardened"):
+        g=d/"full-graph"
+        cases[name]["full_graph_exit"]=outcome(g/"graph.exit")
+        cases[name]["full_graph_exact"]=digest(g/"resolved-external-graph.json")==digest(p/"reviewed-full.json")
+def passed(name,variant):
+    c=cases[name][variant]
+    return all(c[k]==0 for k in ("manifest_exit","resources_exit","policy_exit"))
+primary=all(passed(n,"debug") and passed(n,"release") and cases[n]["full_graph_exit"]==0 and cases[n]["full_graph_exact"] for n in ("hardened-one","hardened-two"))
+repro=all(cases["hardened-one"][v]["manifest_sha256"] is not None and cases["hardened-one"][v]["manifest_sha256"]==cases["hardened-two"][v]["manifest_sha256"] for v in ("debug","release"))
+report={"cases":cases,"tracked_policy_static_evidence_pass":primary and repro,"foreground_experiment_only":True,"directboot_experiment_only":True,"runtime_security_and_86_regressions":"PENDING","promotion":False,"status":"EVIDENCE_ONLY_OWNER_REVIEW_REQUIRED"}
+(p/"manifest-policy-review.json").write_text(json.dumps(report,indent=2))
+print("13C_P0_MANIFEST_POLICY_REVIEW",json.dumps(report),flush=True)
+PY
+    git -C "$root" diff --exit-code
+    echo '### Manifest policy evidence only; no promotion, no full build or P1. Release missing locks and runtime security remain gated.' >> "$GITHUB_STEP_SUMMARY"
+    # Intentional hold, even if all static evidence passes.
+    exit 1
+fi
 export P0_SELECTIVE_MODE=0
 export P0_KSP_COVERAGE=0
 export P0_MEMBERSHIP_COVERAGE=0
