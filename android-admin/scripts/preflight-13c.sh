@@ -9,7 +9,9 @@ out="$RUNNER_TEMP/13c-preflight"
 mkdir -p "$out"
 export P0_OUT="$out"
 export P0_SELECTIVE_MODE=0
-if [[ "${1:-}" = --selective-p0 ]]; then export P0_SELECTIVE_MODE=1; fi
+export P0_KSP_COVERAGE=0
+if [[ "${1:-}" = --selective-p0 || "${1:-}" = --native-ksp-coverage ]]; then export P0_SELECTIVE_MODE=1; fi
+if [[ "${1:-}" = --native-ksp-coverage ]]; then export P0_KSP_COVERAGE=1; fi
 python3 - "$base" <<'PY'
 import sys,subprocess
 base=sys.argv[1]
@@ -292,7 +294,7 @@ p0_native_case() {
         # Record both independent Gradle outcomes; only defer the native
         # exit decision for these two exact candidate replay cases.
         # Seed/lock integrity checks above still fail closed immediately.
-        if [[ "$P0_SELECTIVE_MODE" = 1 && "$mode" = replay && ( "$name" = p0-replay || "$name" = p0-replay-two ) ]]; then
+        if [[ "$P0_SELECTIVE_MODE" = 1 && "$mode" = replay && ( "$name" = p0-replay || "$name" = p0-replay-two || "$name" = ksp-replay-one || "$name" = ksp-replay-two ) ]]; then
             return 0
         fi
         return "$code"
@@ -430,6 +432,19 @@ gradle.projectsEvaluated {
             assert names.contains('debugRuntimeClasspath')
             assert names.contains('debugAndroidTestRuntimeClasspath')
             assert names.any { it.toLowerCase(Locale.ROOT).contains('ksp') }
+            def kspOnly=System.getenv('P0_GRAPH_SCOPE') == 'KSP_ONLY'
+            if (kspOnly) {
+                def exactKsp = new TreeSet<String>([
+                    '_agp_internal_javaPreCompileDebugAndroidTest_kspClasspath',
+                    '_agp_internal_javaPreCompileDebugUnitTest_kspClasspath',
+                    '_agp_internal_javaPreCompileDebug_kspClasspath',
+                    'kspDebugAndroidTestKotlinProcessorClasspath',
+                    'kspDebugKotlinProcessorClasspath',
+                    'kspDebugUnitTestKotlinProcessorClasspath',
+                    'kspPluginClasspath','kspPluginClasspathNonEmbeddable'])
+                assert names.containsAll(exactKsp)
+                names.retainAll(exactKsp)
+            }
             def report = [:]
             names.each { name ->
                 def c = app.configurations.findByName(name)
@@ -495,6 +510,12 @@ gradle.projectsEvaluated {
                 report[name] = [status:'RESOLVED', components:nodes, edges:edges, artifacts:artifacts, variants:variants, requestedEdges:requestedEdges, consumerAttributes:attrs(c.attributes)]
                 evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
                 logger.lifecycle("13C_P0_RESOLVED " + name + " components=" + nodes.size() + " artifacts=" + artifacts.size())
+            }
+            if (kspOnly) {
+                assert report.keySet()==names
+                assert report.values().every { it.status=='RESOLVED' }
+                evidence.text=JsonOutput.prettyPrint(JsonOutput.toJson(report))
+                return
             }
             def runtime=report['debugRuntimeClasspath'].components
             assert runtime.contains('androidx.work:work-runtime:2.12.0') : 'WorkManager runtime not selected'
@@ -990,15 +1011,174 @@ assert after["allow_backup"]=="false" and after["cleartext"]=="false"
 # owner review; no runtime tests are executed here.
 PY
 if [[ "$P0_SELECTIVE_MODE" = 1 ]]; then
+    graph_lock="$out/native-candidate.lock"
+    graph_names=(p0-generate p0-replay p0-replay-two)
+    if [[ "$P0_KSP_COVERAGE" = 1 ]]; then
+        # Rev30: only these eight previously absent configurations may gain
+        # lock state. Native Gradle dependency reports write it; Python below
+        # reads and validates, never writes a lockfile. No runtime compilation.
+        coverage="$out/native-ksp-coverage"
+        mkdir -p "$coverage"
+        echo 'f4b0356b5788cc383b23957eaca31fc3ed5c1416473b7acce03b92c02eaa3439  native-candidate.lock' | (cd "$out";sha256sum -c -)
+        echo '4e11e3b3928d1c892f77a91a47719b1cb9863cb1072985db8325acd4bb905c22  candidate-verification.xml' | (cd "$out";sha256sum -c -)
+        ksp_configs=(
+            _agp_internal_javaPreCompileDebugAndroidTest_kspClasspath
+            _agp_internal_javaPreCompileDebugUnitTest_kspClasspath
+            _agp_internal_javaPreCompileDebug_kspClasspath
+            kspDebugAndroidTestKotlinProcessorClasspath
+            kspDebugKotlinProcessorClasspath
+            kspDebugUnitTestKotlinProcessorClasspath
+            kspPluginClasspath
+            kspPluginClasspathNonEmbeddable
+        )
+        cat > "$scratch/ksp-lock-guard.py" <<'PY'
+import hashlib,json,pathlib,sys,xml.etree.ElementTree as E
+p=pathlib.Path(sys.argv[1]);before=pathlib.Path(sys.argv[2]);after=pathlib.Path(sys.argv[3]);name=sys.argv[4]
+evidence=pathlib.Path(sys.argv[5])
+# Digests of sorted coordinates (newline-separated, no trailing newline),
+# independently recovered from reviewed ZIP 16710790286, not the new discovery alone.
+empty='e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+processor='25e42a720dcf8e105a84241d87e74c9c661aef6b58261080a96e97488689eee9'
+plugin='7e1e6a8d369c0512188eefafec89791060b606449778fa2bfe2bcedc234cf2e6'
+expected={
+    '_agp_internal_javaPreCompileDebugAndroidTest_kspClasspath':empty,
+    '_agp_internal_javaPreCompileDebugUnitTest_kspClasspath':empty,
+    '_agp_internal_javaPreCompileDebug_kspClasspath':processor,
+    'kspDebugAndroidTestKotlinProcessorClasspath':empty,
+    'kspDebugKotlinProcessorClasspath':processor,
+    'kspDebugUnitTestKotlinProcessorClasspath':empty,
+    'kspPluginClasspath':plugin,
+    'kspPluginClasspathNonEmbeddable':plugin,
+}
+def by_config(path):
+    result={}; empties=set(); seen=set()
+    for line in path.read_text().splitlines():
+        if not line or line.startswith('#'): continue
+        coord,sep,configs=line.partition('=')
+        assert sep and coord not in seen, 'Invalid or duplicate lock row'
+        seen.add(coord)
+        for config in filter(None,configs.split(',')):
+            if coord=='empty':
+                empties.add(config); result.setdefault(config,set())
+            else: result.setdefault(config,set()).add(coord)
+    assert all(not result[c] for c in empties),'Populated config marked empty'
+    return result
+old=by_config(before);new=by_config(after)
+graph=json.loads((p/'discovered-external-graph.json').read_text())
+assert name in expected and graph[name]['status']=='RESOLVED'
+selected=set(graph[name]['components'])
+digest=hashlib.sha256('\n'.join(sorted(selected)).encode()).hexdigest()
+ns={'v':'https://schema.gradle.org/dependency-verification'}
+seed={':'.join(c.get(k) for k in ('group','name','version')) for c in E.parse(p/'candidate-verification.xml').findall('v:components/v:component',ns)}
+assert digest==expected[name], 'Previously reviewed KSP coordinates changed'
+assert selected<=seed, 'Unverified selected KSP component'
+assert name not in old, 'Target configuration already has lock state'
+wanted={**old,name:selected}
+changed={k:{'before':sorted(old[k]) if k in old else None,'after':sorted(new[k]) if k in new else None} for k in sorted(set(old)|set(new)) if old.get(k)!=new.get(k) or (k in old)!=(k in new)}
+report={'target':name,'expected_components_sha256':expected[name],'observed_components_sha256':digest,'changed_configurations':changed,'exact_delta':new==wanted,'before_sha256':hashlib.sha256(before.read_bytes()).hexdigest(),'after_sha256':hashlib.sha256(after.read_bytes()).hexdigest()}
+evidence.write_text(json.dumps(report,indent=2))
+print('13C_P0_KSP_NATIVE_DELTA',json.dumps(report),flush=True)
+assert new==wanted, 'Native generation changed or omitted unapproved lock state'
+PY
+        cp "$scratch/ksp-lock-guard.py" "$coverage/lock-guard.py.txt"
+        project="$scratch/native-ksp-generate/android-admin"
+        test ! -e "$scratch/ksp-generation-cache"
+        mkdir -p "$scratch/native-ksp-generate"
+        git -C "$root" archive "$GITHUB_SHA" android-admin | tar -xf - -C "$scratch/native-ksp-generate"
+        cp "$out/native-candidate.lock" "$project/app/gradle.lockfile"
+        cp "$out/candidate-verification.xml" "$project/gradle/verification-metadata.xml"
+        for config in "${ksp_configs[@]}"; do
+            case_dir="$coverage/$config"
+            mkdir -p "$case_dir"
+            cp "$project/app/gradle.lockfile" "$case_dir/before.lock"
+            set +e
+            (cd "$project"; GRADLE_USER_HOME="$scratch/ksp-generation-cache" ./gradlew --no-daemon --dependency-verification strict --stacktrace --console=plain :app:dependencies --configuration "$config" --write-locks) > "$case_dir/native.log" 2>&1
+            code=$?
+            set -e
+            printf '%s\n' "$code" > "$case_dir/native.exit"
+            cp "$project/app/gradle.lockfile" "$case_dir/after.lock"
+            cmp "$out/candidate-verification.xml" "$project/gradle/verification-metadata.xml"
+            echo "13C_P0_KSP_NATIVE_CASE $config exit=$code"
+            if [[ "$code" != 0 ]] || grep -Eq '(^|[[:space:]])FAILED([[:space:]]|$)' "$case_dir/native.log"; then
+                tail -n 45 "$case_dir/native.log"
+                echo "13C_P0_KSP_NATIVE_REPORT_BLOCKED $config"
+                exit 1
+            fi
+            python3 "$scratch/ksp-lock-guard.py" "$out" "$case_dir/before.lock" "$case_dir/after.lock" "$config" "$case_dir/delta.json"
+        done
+        cp "$project/app/gradle.lockfile" "$coverage/native-ksp-candidate.lock"
+        graph_lock="$coverage/native-ksp-candidate.lock"
+        test ! -e "$scratch/ksp-clean-replay-one"
+        test ! -e "$scratch/ksp-clean-replay-two"
+        p0_native_case ksp-replay-one "$GITHUB_SHA" "$out/candidate-verification.xml" "$graph_lock" replay "$scratch/ksp-clean-replay-one"
+        test ! -e "$scratch/ksp-clean-replay-two"
+        p0_native_case ksp-replay-two "$GITHUB_SHA" "$out/candidate-verification.xml" "$graph_lock" replay "$scratch/ksp-clean-replay-two"
+        test "$(cat "$native_dir/ksp-replay-one.exit")" = 0
+        test "$(cat "$native_dir/ksp-replay-two.exit")" = 0
+        cmp "$native_dir/p0-generate-merged.xml" "$native_dir/ksp-replay-one-merged.xml"
+        cmp "$native_dir/p0-generate-merged.xml" "$native_dir/ksp-replay-two-merged.xml"
+        graph_names=(ksp-generate ksp-replay-one ksp-replay-two)
+        # Targeted no-write graph comparison is independent of the remaining
+        # named configurations. Full graph audit below is mandatory too.
+        ksp_graph_failed=0
+        for name in "${graph_names[@]}"; do
+            case "$name" in
+                ksp-generate) cache="$scratch/ksp-generation-cache" ;;
+                ksp-replay-one) cache="$scratch/ksp-clean-replay-one" ;;
+                ksp-replay-two) cache="$scratch/ksp-clean-replay-two" ;;
+            esac
+            project="$scratch/native-$name/android-admin"
+            target="$coverage/graphs/$name"
+            mkdir -p "$target"
+            cp "$out/baseline.lock" "$target/baseline.lock"
+            set +e
+            (cd "$project"; P0_GRAPH_SCOPE=KSP_ONLY P0_OUT="$target" GRADLE_USER_HOME="$cache" ./gradlew --no-daemon --dependency-verification strict --stacktrace --console=plain --init-script "$scratch/p0-resolver.init.gradle" :app:p0ResolveExternalGraph) > "$target/graph.log" 2>&1
+            code=$?
+            set -e
+            printf '%s\n' "$code" > "$target/graph.exit"
+            echo "13C_P0_KSP_STRICT_GRAPH $name exit=$code"
+            if [[ "$code" != 0 ]]; then ksp_graph_failed=1; tail -n 35 "$target/graph.log"; fi
+            cmp "$graph_lock" "$project/app/gradle.lockfile"
+            cmp "$out/candidate-verification.xml" "$project/gradle/verification-metadata.xml"
+        done
+        test "$ksp_graph_failed" = 0 || { echo "13C_P0_KSP_STRICT_GRAPH_BLOCKED"; exit 1; }
+        python3 - "$out" <<'PY'
+import hashlib,json,pathlib,sys,xml.etree.ElementTree as E
+p=pathlib.Path(sys.argv[1]);coverage=p/'native-ksp-coverage'
+names=('ksp-generate','ksp-replay-one','ksp-replay-two')
+graphs=[json.loads((coverage/'graphs'/n/'resolved-external-graph.json').read_text()) for n in names]
+assert graphs[0]==graphs[1]==graphs[2],'KSP graph/variants/edges/checksum drift'
+discovery=json.loads((p/'discovered-external-graph.json').read_text())
+assert len(graphs[0])==8
+ns={'v':'https://schema.gradle.org/dependency-verification'}
+seed={}
+for c in E.parse(p/'candidate-verification.xml').findall('v:components/v:component',ns):
+    coord=':'.join(c.get(k) for k in ('group','name','version'))
+    for a in c.findall('v:artifact',ns):
+        seed[(coord,a.get('name'))]={h.get('value') for h in a.findall('v:sha256',ns)}
+for name,g in graphs[0].items():
+    assert g['status']=='RESOLVED'
+    assert g['components']==discovery[name]['components'],'KSP selected version drift'
+    assert g['artifacts']==discovery[name]['artifacts'],'KSP physical artifact drift'
+    for a in g['artifacts']:
+        assert a['sha256'] in seed.get((a['component'],a['file']),set()),'Unverified selected artifact'
+report={'configurations':8,'graph_cases':3,'same_graph_variants_edges_checksums':True,'candidate_sha256':hashlib.sha256((coverage/'native-ksp-candidate.lock').read_bytes()).hexdigest(),'status':'KSP_ONLY_EVIDENCE_FULL_GRAPH_STILL_REQUIRED'}
+(coverage/'ksp-review.json').write_text(json.dumps(report,indent=2))
+print('13C_P0_KSP_COVERAGE_PASS',json.dumps(report),flush=True)
+PY
+    fi
     # No-write audit in generation and each clean replay. Capture all named
     # configurations, variants, constraints, edges and actual artifact hashes.
     # If native compile-free tasks did not populate other locks, fail closed.
     graph_failed=0
-    for name in p0-generate p0-replay p0-replay-two; do
+    for name in "${graph_names[@]}"; do
         case "$name" in
             p0-generate) cache="$scratch/p0-generation-cache" ;;
             p0-replay) cache="$scratch/p0-clean-replay-one" ;;
             p0-replay-two) cache="$scratch/p0-clean-replay-two" ;;
+            ksp-generate) cache="$scratch/ksp-generation-cache" ;;
+            ksp-replay-one) cache="$scratch/ksp-clean-replay-one" ;;
+            ksp-replay-two) cache="$scratch/ksp-clean-replay-two" ;;
         esac
         project="$scratch/native-$name/android-admin"
         mkdir -p "$out/selective-graphs/$name"
@@ -1008,15 +1188,21 @@ if [[ "$P0_SELECTIVE_MODE" = 1 ]]; then
         code=$?
         set -e
         printf '%s\n' "$code" > "$out/selective-graphs/$name/graph.exit"
-        if [[ "$code" != 0 ]]; then graph_failed=1; fi
-        cmp "$out/native-candidate.lock" "$project/app/gradle.lockfile"
+        echo "13C_P0_FULL_STRICT_GRAPH $name exit=$code"
+        if [[ "$code" != 0 ]]; then
+            graph_failed=1
+            if [[ "$P0_KSP_COVERAGE" = 1 ]]; then
+                grep -m 8 -E 'MissingLockStateException|LockOutOfDateException|13C_P0_RESOLUTION_CAUSE|Could not resolve|Unresolved dependency' "$out/selective-graphs/$name/graph.log" || true
+            fi
+        fi
+        cmp "$graph_lock" "$project/app/gradle.lockfile"
         cmp "$out/candidate-verification.xml" "$project/gradle/verification-metadata.xml"
     done
     test "$graph_failed" = 0 || { echo "13C_P0_SELECTIVE_FULL_NAMED_GRAPH_BLOCKED"; exit 1; }
-    python3 - "$out" <<'PY'
+    python3 - "$out" "${graph_names[@]}" <<'PY'
 import pathlib,sys,json,xml.etree.ElementTree as E
 p=pathlib.Path(sys.argv[1]);ns={"v":"https://schema.gradle.org/dependency-verification"}
-names=("p0-generate","p0-replay","p0-replay-two")
+names=tuple(sys.argv[2:]);assert len(names)==3
 graphs=[json.loads((p/"selective-graphs"/n/"resolved-external-graph.json").read_text()) for n in names]
 assert graphs[0]==graphs[1]==graphs[2],"Graph, variants, edges or artifact checksum drift"
 seed={}
