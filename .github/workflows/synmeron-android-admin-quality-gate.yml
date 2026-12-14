@@ -444,9 +444,9 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
-      - name: Native Configuration Membership Coverage (13C-P0 diagnostics only)
+      - name: Controlled Transitive Upgrade and Kotlin Metadata Consistency (13C-P0 evidence only)
         shell: bash
-        run: bash -n android-admin/scripts/preflight-13c.sh && bash android-admin/scripts/preflight-13c.sh --native-membership-coverage
+        run: bash -n android-admin/scripts/preflight-13c.sh && bash android-admin/scripts/preflight-13c.sh --controlled-transitive-kotlin
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
