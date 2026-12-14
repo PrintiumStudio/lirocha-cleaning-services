@@ -431,6 +431,9 @@ jobs:
     if: github.ref_name == 'feature/synmeron-android-admin-13c'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -444,9 +447,24 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
-      - name: Controlled Transitive Upgrade and Kotlin Metadata Consistency (13C-P0 evidence only)
+      - name: Retrieve exact previously validated candidate evidence
         shell: bash
-        run: bash -n android-admin/scripts/preflight-13c.sh && bash android-admin/scripts/preflight-13c.sh --controlled-transitive-kotlin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/13c-preflight"
+          echo "Pinned source artifact 16728752053; no fallback or dependency generation." > "$RUNNER_TEMP/13c-preflight/pinned-input.txt"
+          test "$GITHUB_REPOSITORY" = "PrintiumStudio/lirocha-cleaning-services"
+          curl --fail --silent --show-error --location --retry 2 --proto '=https' --proto-redir '=https' \
+            --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' \
+            --output "$RUNNER_TEMP/13c-reviewed-candidate.zip" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16728752053/zip"
+          echo 'a235ac12dfd33d3e9d36518075f8b8e278770b4e304a26b87f276dafee652b38  13c-reviewed-candidate.zip' | (cd "$RUNNER_TEMP"; sha256sum -c -)
+      - name: Manifest Policy Hardening and Native Build Readiness (13C-P0 evidence only)
+        shell: bash
+        run: bash -n android-admin/scripts/preflight-13c.sh && bash android-admin/scripts/preflight-13c.sh --manifest-policy
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
