@@ -430,10 +430,14 @@ jobs:
   preflight-13c-discovery:
     if: github.ref_name == 'feature/synmeron-android-admin-13c'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        replay: [one, two]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -455,20 +459,297 @@ jobs:
           set -euo pipefail
           umask 077
           mkdir -p "$RUNNER_TEMP/13c-preflight"
-          echo "Pinned Release diagnostic artifact 16811775198; quarantine diagnostic only, no fallback." > "$RUNNER_TEMP/13c-preflight/pinned-input.txt"
+          echo "Pinned reconciled candidate artifact 16818986890; evidence only, no fallback." > "$RUNNER_TEMP/13c-preflight/pinned-input.txt"
           test "$GITHUB_REPOSITORY" = "PrintiumStudio/lirocha-cleaning-services"
           curl --fail --silent --show-error --location --retry 2 --proto '=https' --proto-redir '=https' \
             --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' \
-            --output "$RUNNER_TEMP/13c-release-diagnostic.zip" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16811775198/zip"
-          echo 'f19899eebdb4f4501c84d7a0c44b4e368a32fafaf2ffa1c44d397ef0ed2a5c47  13c-release-diagnostic.zip' | (cd "$RUNNER_TEMP"; sha256sum -c -)
-      - name: Native Release Metadata Reconciliation (13C-P0 evidence only)
+            --output "$RUNNER_TEMP/13c-reconciled.zip" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16818986890/zip"
+          echo '5f0aae12ad69168b6d1016f716c6968e0e6987176c6b927b427fbd528f19b383  13c-reconciled.zip' | (cd "$RUNNER_TEMP"; sha256sum -c -)
+      - name: Strict native full build (evidence only)
         shell: bash
-        run: bash -n android-admin/scripts/preflight-13c.sh && bash android-admin/scripts/preflight-13c.sh --native-release-metadata-reconciliation
+        run: bash -n android-admin/scripts/preflight-13c.sh && bash android-admin/scripts/preflight-13c.sh --native-full-build ${{ matrix.replay }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: synmeron-13c-p0-candidate-evidence
-          path: ${{ runner.temp }}/13c-preflight/
+          name: synmeron-13c-full-evidence-${{ matrix.replay }}
+          path: ${{ runner.temp }}/13c-preflight/native-full-${{ matrix.replay }}/
           if-no-files-found: error
           retention-days: 3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synmeron-13c-full-apks-${{ matrix.replay }}
+          path: ${{ runner.temp }}/full-apks/
+          if-no-files-found: error
+          retention-days: 3
+  full-13c-compare:
+    if: github.ref_name == 'feature/synmeron-android-admin-13c'
+    needs: preflight-13c-discovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: synmeron-13c-full-evidence-one
+          path: evidence/one
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: synmeron-13c-full-evidence-two
+          path: evidence/two
+      - name: Require independent native build agreement
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in commit.txt unit-cases.json debug-merged.xml release-merged.xml sdk-platform-sha256.txt native-cache.json native-resolution-normalized.json native-observed-sbom.cdx.json osv-review.json union/resolved-external-graph.json; do
+            cmp "evidence/one/$f" "evidence/two/$f"
+          done
+          test "$(cat evidence/one/commit.txt)" = "$GITHUB_SHA"
+          echo '13C_FULL_TWO_STRICT_BUILD_REPLAYS_MATCH (APK signing/timestamps not byte-equality test)'
+  full-13c-instrumented:
+    if: github.ref_name == 'feature/synmeron-android-admin-13c'
+    needs: full-13c-compare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26,36]
+        replay: [one, two]
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: synmeron-13c-full-apks-${{ matrix.replay }}
+          path: ${{ runner.temp }}/13a-apks
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare verified offline emulator helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/13a-offline.py" <<'PY'
+          import re, subprocess, time
+          
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+          
+          def offline():
+              # This procedure targets only the disposable Android emulator in CI.
+              def adb(*args, check=True):
+                  result=subprocess.run(["adb", *args], text=True, capture_output=True,
+                                        check=False, timeout=60)
+                  if check:
+                      require(result.returncode==0,"ADB failed: "+str(args)+" "+result.stderr)
+                  return result
+              def shell(*args, check=True):
+                  return adb("shell", *args, check=check)
+              def setting(key):
+                  return shell("settings","get","global",key).stdout.strip()
+              adb("wait-for-device")
+              require(adb("devices").stdout.count("emulator-")==1,"Expected exactly one CI emulator")
+              require(shell("getprop","ro.kernel.qemu").stdout.strip()=="1" or
+                      shell("getprop","ro.boot.qemu").stdout.strip()=="1","Refusing non-emulator device")
+              if setting("airplane_mode_on")!="1":
+                  result=shell("cmd","connectivity","airplane-mode","enable",check=False)
+                  if result.returncode or re.search(r"unknown|exception|not found|denied|error",result.stdout+result.stderr,re.I) or setting("airplane_mode_on")!="1":
+                      adb("root")
+                      adb("wait-for-device")
+                      require(shell("id","-u").stdout.strip()=="0","Legacy emulator root unavailable")
+                      shell("settings","put","global","airplane_mode_on","1")
+                      shell("am","broadcast","-a","android.intent.action.AIRPLANE_MODE","--ez","state","true")
+              # Allow airplane-mode transition to finish before invoking extra services.
+              # Do not invoke legacy svc wifi when Wi-Fi is already disabled (API26 returned 137).
+              for _ in range(10):
+                  if setting("airplane_mode_on")=="1" and setting("wifi_on")=="0":
+                      break
+                  time.sleep(2)
+              if setting("wifi_on")!="0":
+                  result=shell("cmd","wifi","set-wifi-enabled","disabled",check=False)
+                  if result.returncode or setting("wifi_on")!="0":
+                      result=shell("svc","wifi","disable",check=False)
+                      print("13A_WIFI_DISABLE",result.returncode,result.stderr,flush=True)
+              # mobile_data is a saved user preference, not the actual connection state.
+              # Require airplane mode, Wi-Fi disabled, no active default network AND no
+              # default route in the device's routing tables. Fail closed on query errors.
+              # svc data is best effort; actual network state is the acceptance criterion.
+              if setting("mobile_data")!="0":
+                  result=shell("svc","data","disable",check=False)
+                  print("13A_DATA_DISABLE",result.returncode,result.stderr,flush=True)
+              consecutive=0
+              for _ in range(20):
+                  airplane=setting("airplane_mode_on")
+                  wifi=setting("wifi_on")
+                  data=setting("mobile_data")
+                  connectivity=shell("dumpsys","connectivity").stdout
+                  default=re.search(r"Active default network:\s*([^\r\n]+)",connectivity,re.I)
+                  # Android may have dormant routes in non-default tables. Query main
+                  # table plus effective route lookup, rather than assuming preference=connection.
+                  # A default route on main or an effective route to a public address fails.
+                  routes4=shell("ip","-4","route","show","table","main").stdout
+                  routes6=shell("ip","-6","route","show","table","main").stdout
+                  route4=shell("ip","-4","route","get","1.1.1.1",check=False)
+                  route6=shell("ip","-6","route","get","2606:4700:4700::1111",check=False)
+                  def unreachable(result):
+                      # API26 iproute2 can return success for a kernel unreachable route.
+                      # Accept only explicit negative routing evidence; normal routes,
+                      # unknown errors, timeouts and empty successful output remain failures.
+                      output=(result.stdout+result.stderr).strip()
+                      if result.returncode!=0:
+                          return bool(re.fullmatch(r"(?:RTNETLINK answers:\s*)?(?:Network is unreachable|No route to host)",output,re.I))
+                      return bool(re.fullmatch(
+                          r"unreachable\s+\S+\s+dev\s+lo\s+proto\s+kernel\s+src\s+::1\s+metric\s+4294967295\s+error\s+-101",
+                          output,re.I))
+                  # Exercise the exact legacy kernel result and negative controls before
+                  # accepting it as evidence. No external network probe is sent.
+                  def simulated(code,stdout="",stderr=""):
+                      return subprocess.CompletedProcess([],code,stdout,stderr)
+                  require(unreachable(simulated(2,stderr="RTNETLINK answers: Network is unreachable\n")),"IPv4 unreachable parser regression")
+                  require(unreachable(simulated(0,"unreachable 2606:4700:4700::1111 dev lo  proto kernel  src ::1  metric 4294967295  error -101\n")),"API26 IPv6 unreachable parser regression")
+                  require(not unreachable(simulated(0,"2606:4700:4700::1111 via fe80::1 dev wlan0 src 2001:db8::1")),"Reachable IPv6 route must fail")
+                  require(not unreachable(simulated(0,"")),"Empty success must fail")
+                  require(not unreachable(simulated(1,stderr="Permission denied")),"Unknown error must fail")
+                  no_route=not re.search(r"(?m)^default\b",routes4+"\n"+routes6) and unreachable(route4) and unreachable(route6)
+                  no_default=default is not None and default.group(1).strip().lower() in ("none","null","-1")
+                  ok=airplane=="1" and wifi=="0" and no_default and no_route
+                  consecutive=consecutive+1 if ok else 0
+                  print("13A_OFFLINE_STATE",airplane,wifi,data,"default="+(default.group(1) if default else "unknown"),"no_route="+str(no_route),flush=True)
+                  if not no_route:
+                      print("13A_ROUTE_DIAG",repr(routes4),repr(routes6),route4.returncode,repr(route4.stdout+route4.stderr),route6.returncode,repr(route6.stdout+route6.stderr),flush=True)
+                  if consecutive>=2:
+                      print("Offline emulator verified twice: airplane enabled, Wi-Fi disabled, no active default network, no IPv4/IPv6 route to public addresses")
+                      return
+                  time.sleep(2)
+              raise SystemExit("Could not verify fully offline emulator; see 13A_OFFLINE_STATE evidence")
+          
+          offline()
+          PY
+          python3 -m py_compile "$RUNNER_TEMP/13a-offline.py"
+      - uses: ReactiveCircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -cores 2 -memory ${{ matrix.api == 26 && 1536 || 2048 }}
+          # The action invokes /usr/bin/sh separately for each script line.
+          # One folded command explicitly invokes Bash and preserves fail-closed semantics.
+          script: >-
+            env -u BASH_ENV -u ENV bash --noprofile --norc -euo pipefail -c '
+            trap "rc=\$?; echo 13A_EMULATOR_EXIT=\$rc; free -m; adb devices -l; adb logcat -d -t 150 > \"$RUNNER_TEMP/13a-logcat.txt\" 2>&1 || true; exit \$rc" EXIT;
+            cd "$RUNNER_TEMP/13a-apks";
+            test "$(cat commit.txt)" = "$GITHUB_SHA";
+            sha256sum -c SHA256SUMS;
+            test "$(adb devices | grep -c "^emulator-")" = 1;
+            echo 13A_DEVICE_READY;
+            adb shell getprop ro.build.version.sdk;
+            free -m;
+            for attempt in $(seq 1 30); do if adb shell service check package | grep -q "found"; then break; fi; sleep 2; done;
+            adb shell service check package | grep -q "found";
+            echo 13A_OFFLINE_BEFORE;
+            python3 "$RUNNER_TEMP/13a-offline.py" | tee "$RUNNER_TEMP/13a-offline-before.txt";
+            echo 13A_INSTALL_APP;
+            adb install --no-streaming app.apk;
+            echo 13A_INSTALL_TEST;
+            adb install --no-streaming test.apk;
+            echo 13A_RUN_INSTRUMENTATION;
+            classes=com.synmeron.admin.ui.AppShellTest,com.synmeron.admin.security.SessionIsolationTest,com.synmeron.admin.security.RenderedAccessibilityTest;
+            count=11;
+            adb shell am instrument -w -r -e class "$classes" com.synmeron.admin.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/13a-instrumented.txt";
+            grep -E "OK \($count tests\)" "$RUNNER_TEMP/13a-instrumented.txt";
+            if grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED" "$RUNNER_TEMP/13a-instrumented.txt"; then exit 1; fi;
+            echo 13A_OFFLINE_AFTER;
+            python3 "$RUNNER_TEMP/13a-offline.py" | tee "$RUNNER_TEMP/13a-offline-after.txt"'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: synmeron-13c-full-offline-${{ matrix.replay }}-${{ matrix.api }}
+          retention-days: 3
+          path: |
+            ${{ runner.temp }}/13a-instrumented.txt
+            ${{ runner.temp }}/13a-logcat.txt
+            ${{ runner.temp }}/13a-offline-before.txt
+            ${{ runner.temp }}/13a-offline-after.txt
+  full-13c-real-tls:
+    if: github.ref_name == 'feature/synmeron-android-admin-13c'
+    needs: full-13c-compare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26,36]
+        replay: [one, two]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Prepare frozen SDK and JDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Retrieve exact previously validated candidate evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/13c-preflight"
+          echo "Pinned reconciled candidate artifact 16818986890; evidence only, no fallback." > "$RUNNER_TEMP/13c-preflight/pinned-input.txt"
+          test "$GITHUB_REPOSITORY" = "PrintiumStudio/lirocha-cleaning-services"
+          curl --fail --silent --show-error --location --retry 2 --proto '=https' --proto-redir '=https' \
+            --header "Authorization: Bearer $GH_TOKEN" --header 'Accept: application/vnd.github+json' \
+            --output "$RUNNER_TEMP/13c-reconciled.zip" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16818986890/zip"
+          echo '5f0aae12ad69168b6d1016f716c6968e0e6987176c6b927b427fbd528f19b383  13c-reconciled.zip' | (cd "$RUNNER_TEMP"; sha256sum -c -)
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -cores 2 -memory 2048
+          script: env -u BASH_ENV -u ENV bash --noprofile --norc android-admin/scripts/preflight-13c.sh --native-full-tls ${{ matrix.replay }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: synmeron-13c-full-tls-${{ matrix.replay }}-${{ matrix.api }}
+          path: ${{ runner.temp }}/13c-preflight/native-full-${{ matrix.replay }}/
+          if-no-files-found: error
+          retention-days: 3
+  full-13c-hold:
+    if: always() && github.ref_name == 'feature/synmeron-android-admin-13c'
+    needs: [preflight-13c-discovery, full-13c-compare, full-13c-instrumented, full-13c-real-tls]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Report readiness, never promote candidate
+        env:
+          BUILD: ${{ needs.preflight-13c-discovery.result }}
+          COMPARE: ${{ needs.full-13c-compare.result }}
+          OFFLINE: ${{ needs.full-13c-instrumented.result }}
+          TLS: ${{ needs.full-13c-real-tls.result }}
+        run: |
+          set -euo pipefail
+          echo "13C_FULL_RESULT build=$BUILD compare=$COMPARE offline=$OFFLINE real_tls=$TLS promotion=false"
+          test "$BUILD" = success
+          test "$COMPARE" = success
+          test "$OFFLINE" = success
+          test "$TLS" = success
+          echo "13C_FULL_AUTOMATED_EVIDENCE_PASS 86 executions per replay; license/coverage audit and owner decision pending"
+          exit 1
