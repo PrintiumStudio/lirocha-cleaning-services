@@ -111,7 +111,8 @@ gradle.addListener(new DependencyResolutionListener() {
     }
     void afterResolve(ResolvableDependencies d) {
         def result = d.resolutionResult
-        def nodes = result.allComponents.findAll { it.id instanceof ModuleComponentIdentifier }.collect { it.id.displayName }.sort()
+        def rootId = result.root.id
+        def nodes = result.allComponents.findAll { it.id != rootId && it.id instanceof ModuleComponentIdentifier }.collect { it.id.displayName }.sort()
         def edges = result.allDependencies.findAll { it instanceof ResolvedDependencyResult }.collect { e ->
             [from:e.from.id.displayName,requested:e.requested.displayName,selected:e.selected.id.displayName,constraint:e.isConstraint()]
         }.sort { it.from+'|'+it.requested+'|'+it.selected+'|'+it.constraint }
@@ -120,7 +121,7 @@ gradle.addListener(new DependencyResolutionListener() {
         def named = d.path == ':app:'+d.name && spec.lock.containsKey(d.name)
         def untracked = d.path == ':app:'+d.name && !named && d.name != 'classpath' && !d.name.startsWith('detachedConfiguration')
         def drift = named && nodes != spec.lock[d.name]
-        emit([phase:'end',path:d.path,name:d.name,nodes:nodes,edges:edges,unresolved:unresolved,unknown:unknown,named:named,untracked:untracked,drift:drift])
+        emit([phase:'end',path:d.path,name:d.name,root:rootId.displayName,nodes:nodes,edges:edges,unresolved:unresolved,unknown:unknown,named:named,untracked:untracked,drift:drift])
         if (!unknown.isEmpty() || !unresolved.isEmpty() || untracked || drift) {
             throw new GradleException("13C_FULL_RESOLUTION_BLOCKED "+d.path+" unknown="+unknown+" unresolved="+unresolved+" untracked="+untracked+" drift="+drift)
         }
