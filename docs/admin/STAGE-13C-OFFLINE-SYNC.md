@@ -342,3 +342,32 @@ Each successful build must run exact52 distinct existing unit cases without fail
 ### Native full readiness — first attempt (2026-12-15 EST)
 
 - Android run `49721264082` at `bad5e9a1e46bcee9ee27a870b0cf4a8b9e57ca50`: both clean jobs failed at task-plan, before compilation; artifacts `16963094074` (one), `16964101487` (two) both retrieved and inspected. Both logged `13C_FULL_SCOPE_PASS 10 /12`, `13C_FULL_PINNED_INPUT_PASS 56 1583 501`, wrapper and input checksum PASS. Both recorded only the synthetic resolution root `unspecified:unspecified:unspecified` as unknown in the initial empty classpath, with zero unresolved and zero edges. This was an observer classification bug, not established dependency drift. Correct only the observer to exclude the resolution root by component identity and record it separately; no name-based whitelist, no new dependencies/checksums, no change to strict Gradle verification, candidate, scope, manifests, or tests. Retry both fresh runners. Until actual evidence passes, Debug/Release build, 86 regressions, detached/androidApis discovery, SBOM/OSV/license review and promotion remain blocked.
+
+
+## Metadata Evidence Recovery & Integrity Gate — owner authorization rev46 (2026-12-25 US Eastern)
+
+25 Dec 2026 US Eastern / 26 Dec UTC. Result: metadata recovery/integrity PASS; overall P0 NOT HOMOLOGATED.
+
+### Recovered archive
+GitHub artifact 16818986890 returned HTTP 404 (expired). Exact archived copies retrieved from ChatGPT Library:
+- Original reconciliation 16818986890 SHA256 5f0aae12ad69168b6d1016f716c6968e0e6987176c6b927b427fbd528f19b383, 83 entries.
+- Original full-build lanes 16965075775 SHA256 aff003c8275e1e6cf7db2d7d6ec1a0242240345a9fc34510fa52918c0ed28d68 and 16964846801 SHA256 aa26f5724b6435f497d9d057c21d86362efd2bdfd12afd6006a9a22b1f8ceb71, 36 entries each.
+- All three archive SHA256 values independently rehashed and CRC checked; original reconciliation copy also matches the copy inside the archived evidence pack.
+
+### Independent local verification
+- Native reconciled lock SHA256 9e3d06e2c2598653059f668a13124282d68aa37c448693c8fcf073d74a720242; both native proposals identical. 56 states, 1583 memberships, all 37 prior states retained, including 8 historical KSP states. The full union includes 12 KSP-named states after Release expansion.
+- Reviewed seed SHA256 4e11e3b3928d1c892f77a91a47719b1cb9863cb1072985db8325acd4bb905c22; 501 components, 844 prior SHA256 entries, untouched.
+- Both previous build lanes at 6947cb472d8876eed247f174694993d1604e52a7 (run 49721460075) verified task-plan, UTP, Debug, Release and graph exits 0; identical union SHA b5f8a21701d20b092afdd7c8d851947f16f70ae504d3698eb53e8acb9bbde82b. Both had 918 cache records: 759 already seed-verified; 159 POM identities absent from seed, none hash-mismatched against existing entries; identical 159 POM sets. 52 distinct passing unit test identities per lane confirmed from XML. Full run failed after compilation at strict cache inventory guard; no new full 86 regression evidence, no instrumented or TLS runs, no final SBOM/OSV/notice clearance.
+- Recovered POM manifest (from both original lanes, cross-checked against archived audit) SHA256 5a448ec663568f5e25d5f7186260fe53aeca8e78c78e83c89cb8b5983d2dae74; 120 Google Maven and 39 Maven Central coordinates.
+
+### Two NEW independent disposable metadata runners
+Isolated lab branch lab/synmeron-13c-metadata-recovery-r46, commit b4eb071d0f3eed69152ac572cdb4456abc557fb3 (one new evidence-only workflow, no app file changes). Run 51885009286:
+- Job 160413022007 SUCCESS; 159/159 independently downloaded HTTPS POM hashes exactly match. Artifact 17887087191 SHA256 073db5d47d4272afadb0fc790d5364a5589d74861257c9a0223f64aa6d817475.
+- Job 160413022359 SUCCESS; 159/159 independently downloaded HTTPS POM hashes exactly match. Artifact 17887157008 SHA256 669ac7999c81d989ddbd2dbef4a34f3517bd9b5cc6b162451164c9881584c10c.
+- Both artifacts independently downloaded and verified against GitHub SHA256 and CRC; 160 entries each (159 raw POM plus report). Local rehash all 318 raw files, inspect XML artifactId, verify reports and exact expected set, both identical. No mismatch/error. No publisher signature validation claimed.
+- GitHub retention until 25 Jan 2027 UTC; durable Library evidence pack includes exact recovered and newly downloaded ZIPs, manifest, and audit report.
+
+### Hold
+New runs are metadata-only, not new Android builds and not 86 test executions. Full readiness gate remains blocked by metadata inventory policy until separate disposable seed-extension review; do not promote lockfile, verification seed or scope. The 159 new records are evidence only, not automatic trust; preserve all 844 prior hashes. No additional source/manifest/test edits, no P1, merge, VPS, production, install or deployment. No claim of final homologation.
+
+Durable evidence pack SHA256 `82c496dbb826be66c8dff0b679aec15851c3ab2a54868ebe50dd1273ed41f52a`. Metadata-only lab workflow branch distinct from the 13C feature branch; this feature branch change is documentation only.
